@@ -49,15 +49,23 @@ export function scoreLookalike(s: PageSignals): number {
 }
 
 export function collectSignals(doc: Document): PageSignals {
+  const title = doc.title.slice(0, 300);
+  const hasPasswordField = doc.querySelector('input[type="password"]') !== null;
+  const hasEmailField =
+    doc.querySelector('input[type="email"], input[name="loginfmt"], input[name="identifier"], input[autocomplete="username"]') !== null;
+  // No credential field means score 0 (see scoreLookalike). Return before reading innerText: it
+  // forces layout from the isolated world, which starts lazy image loads there and makes Chrome log
+  // "cross-world-for-csp" preload mismatches against the extension on ordinary pages.
+  if (!hasPasswordField && !hasEmailField) return { title, text: '', hasPasswordField, hasEmailField, markers: '' };
   const markers: string[] = [];
   for (const el of Array.from(doc.querySelectorAll('input[id], input[name], img, form[action]')).slice(0, 200)) {
     markers.push(el.id, el.getAttribute('name') ?? '', el.getAttribute('src') ?? '', el.getAttribute('alt') ?? '', el.getAttribute('action') ?? '');
   }
   return {
-    title: doc.title.slice(0, 300),
+    title,
     text: (doc.body?.innerText ?? '').slice(0, 20_000),
-    hasPasswordField: doc.querySelector('input[type="password"]') !== null,
-    hasEmailField: doc.querySelector('input[type="email"], input[name="loginfmt"], input[name="identifier"], input[autocomplete="username"]') !== null,
+    hasPasswordField,
+    hasEmailField,
     markers: markers.join(' ').toLowerCase().slice(0, 50_000),
   };
 }

@@ -6,7 +6,7 @@ import { buildRules, matchBlocked } from '../src/background/dnr.js';
 import { MAX_HOOK_TEXT, createRateLimiter, parseHookDetail } from '../src/content/clickfix-bridge.js';
 import { DLP_MAX_CHARS, addCounts, coveredBy, evaluate, fileExt, isScannableFile, stricter } from '../src/content/dlp-core.js';
 import { pageRole } from '../src/content/password.js';
-import { isOfficialHost, scoreLookalike, PHISHING_THRESHOLD } from '../src/content/phishing.js';
+import { collectSignals, isOfficialHost, scoreLookalike, PHISHING_THRESHOLD } from '../src/content/phishing.js';
 import { ContentMessage } from '../src/shared/messages.js';
 import { isSuspiciousCommand, looksLikeClickfixInstructions } from '../src/shared/clickfix-patterns.js';
 
@@ -194,5 +194,41 @@ describe('manifest', () => {
   it('has no externally_connectable and empty web_accessible_resources', () => {
     expect(manifest).not.toHaveProperty('externally_connectable');
     expect(manifest.web_accessible_resources).toEqual([]);
+  });
+});
+
+describe('phishing collectSignals', () => {
+  // Minimal Document stand-in: counts reads of the layout-forcing body.innerText.
+  const fakeDoc = (fields: { password?: boolean; email?: boolean }) => {
+    let innerTextReads = 0;
+    const doc = {
+      title: 'Page',
+      body: {
+        get innerText() {
+          innerTextReads += 1;
+          return 'Sign in to your account';
+        },
+      },
+      querySelector: (sel: string) =>
+        (sel.includes('password') && fields.password === true) || (sel.includes('email') && fields.email === true) ? {} : null,
+      querySelectorAll: () => [],
+    };
+    return { doc: doc as unknown as Document, reads: () => innerTextReads };
+  };
+
+  it('does not read innerText (forces layout) when the page has no credential field', () => {
+    const f = fakeDoc({});
+    const s = collectSignals(f.doc);
+    expect(f.reads()).toBe(0);
+    expect(s.text).toBe('');
+    expect(scoreLookalike(s)).toBe(0);
+  });
+
+  it('reads innerText on pages with a password or email field', () => {
+    const f = fakeDoc({ password: true });
+    const s = collectSignals(f.doc);
+    expect(f.reads()).toBe(1);
+    expect(s.text).toBe('Sign in to your account');
+    expect(s.hasPasswordField).toBe(true);
   });
 });
