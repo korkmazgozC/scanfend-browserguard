@@ -123,7 +123,14 @@ test.describe('ClickFix across JavaScript realms (S4-07)', () => {
       await page.goto('https://realms.sbg-test.com/');
       await page.evaluate(() => navigator.clipboard.writeText('before'));
       await page.click(`#${id}`);
-      await page.waitForTimeout(800);
+      if (id === 'iframe-exec') {
+        // A textarea in a display:none frame cannot take focus, so Chrome itself copies
+        // nothing: there is no write to block and no card to show.
+        await page.waitForTimeout(800);
+      } else {
+        // The block is reported to the visible page, not the hidden frame or popup.
+        await expect.poll(() => cardShown(page)).toBe(1);
+      }
       expect(await clip(page)).toBe('before');
     });
   }
