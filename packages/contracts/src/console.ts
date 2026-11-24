@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DataType } from './common.js';
-import { Domain, EventAction, EventChannel, EventType } from './event.js';
+import { Domain, EventAction, EventChannel, EventType, isHostname } from './event.js';
 import { Policy } from './policy.js';
 
 // Shapes exchanged between the API and the admin console SPA. The console parses every
@@ -54,11 +54,70 @@ export const ConsoleEventsResponse = z
 export type ConsoleEventsResponse = z.infer<typeof ConsoleEventsResponse>;
 
 export const ConsolePolicyResponse = z
-  .object({ version: z.number().int().min(0), policy: Policy, updatedAt: z.string().datetime().nullable() })
+  .object({
+    version: z.number().int().min(0),
+    policy: Policy,
+    updatedAt: z.string().datetime().nullable(),
+    /** E-mail of the admin who saved this version; null for the default or a removed admin. */
+    updatedBy: z.string().max(254).nullable(),
+  })
   .strict();
 export type ConsolePolicyResponse = z.infer<typeof ConsolePolicyResponse>;
 
-export const ConsolePolicyUpdate = z.object({ expectedVersion: z.number().int().min(0), policy: Policy }).strict();
+/** Top-level policy sections an admin can change; recorded in the audit log per version. */
+export const PolicySection = z.enum(['mode', 'dlp', 'password', 'phishing', 'clickfix', 'privacyNoticeUrl']);
+export type PolicySection = z.infer<typeof PolicySection>;
+
+/** Policy as written from the console: domain lists must be bare hostnames, https notice URL. */
+export const PolicyInput = Policy.superRefine((p, ctx) => {
+  for (const [key, list] of [['idpDomains', p.password.idpDomains], ['allowDomains', p.password.allowDomains]] as const) {
+    list.forEach((d, i) => {
+      if (!isHostname(d)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password', key, i], message: 'invalid domain' });
+    });
+    if (new Set(list).size !== list.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password', key], message: 'duplicate domain' });
+  }
+  if (p.password.enabled && p.password.idpDomains.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password', 'idpDomains'], message: 'at least one IdP domain' });
+  }
+  if (p.privacyNoticeUrl !== undefined && !p.privacyNoticeUrl.startsWith('https://')) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['privacyNoticeUrl'], message: 'https required' });
+  }
+});
+
+export const ConsolePolicyUpdate = z.object({ expectedVersion: z.number().int().min(0), policy: PolicyInput }).strict();
+
+/** PUT /console/policy response; changes = [] means nothing changed and no version was created. */
+export const ConsolePolicySaved = z.object({ version: z.number().int().min(0), changes: z.array(PolicySection) }).strict();
+export type ConsolePolicySaved = z.infer<typeof ConsolePolicySaved>;
+
+export const ConsolePolicyHistory = z
+  .object({
+    entries: z
+      .array(
+        z
+          .object({
+            version: z.number().int().min(1),
+            ts: z.string().datetime(),
+            actor: z.string().max(254).nullable(),
+            changes: z.array(PolicySection),
+          })
+          .strict(),
+      )
+      .max(100),
+  })
+  .strict();
+export type ConsolePolicyHistory = z.infer<typeof ConsolePolicyHistory>;
+
+/** Sections whose content differs (order-insensitive canonical JSON comparison). */
+export function changedSections(prev: Policy, next: Policy): PolicySection[] {
+  const canon = (v: unknown): string =>
+    JSON.stringify(v, (_k, val: unknown) =>
+      val !== null && typeof val === 'object' && !Array.isArray(val)
+        ? Object.fromEntries(Object.entries(val as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+        : val,
+    ) ?? 'undefined';
+  return PolicySection.options.filter((k) => canon(prev[k]) !== canon(next[k]));
+}
 export type ConsolePolicyUpdate = z.infer<typeof ConsolePolicyUpdate>;
 
 export const ApiError = z.object({ error: z.string().max(64), requestId: z.string().max(64) }).strict();

@@ -142,6 +142,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@sbg/ai-catalog':
+        specifier: workspace:*
+        version: link:../../packages/ai-catalog
       '@sbg/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -179,6 +182,9 @@ importers:
 
   apps/console:
     dependencies:
+      '@sbg/ai-catalog':
+        specifier: workspace:*
+        version: link:../../packages/ai-catalog
       '@sbg/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

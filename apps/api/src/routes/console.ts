@@ -1,8 +1,11 @@
 // Console data routes. Every route: session preHandler -> RBAC preHandler; tenant from session.
+import { AI_CATALOG } from '@sbg/ai-catalog';
 import {
   ConsoleEventsResponse,
+  ConsolePolicyHistory,
   ConsoleMe,
   ConsolePolicyResponse,
+  ConsolePolicySaved,
   ConsolePolicyUpdate,
   DEFAULT_POLICY,
   EventType,
@@ -22,6 +25,8 @@ export interface ConsoleDeps {
   sessionAuth: preHandlerAsyncHookHandler;
   sameOrigin: preHandlerAsyncHookHandler;
 }
+
+const AI_CATALOG_KEYS = new Set(AI_CATALOG.map((t) => t.key));
 
 const EventsQuery = z
   .object({
@@ -68,13 +73,24 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
   app.get('/api/v1/console/policy', { preHandler: [auth, requirePermission('policy:read')] }, async (request, reply) => {
     const admin = requireAdmin(request);
     const stored = await deps.store.getPolicy(admin.tenantId);
-    if (stored === null) return ConsolePolicyResponse.parse({ version: 0, policy: DEFAULT_POLICY, updatedAt: null });
+    if (stored === null) return ConsolePolicyResponse.parse({ version: 0, policy: DEFAULT_POLICY, updatedAt: null, updatedBy: null });
     const policy = Policy.safeParse(stored.body);
     if (!policy.success) {
       request.log.error({ policyInvalid: true }, 'stored policy failed validation');
       return sendError(request, reply, 500, 'internal_error');
     }
-    return ConsolePolicyResponse.parse({ version: stored.version, policy: policy.data, updatedAt: stored.updatedAt.toISOString() });
+    return ConsolePolicyResponse.parse({
+      version: stored.version,
+      policy: policy.data,
+      updatedAt: stored.updatedAt.toISOString(),
+      updatedBy: stored.updatedBy,
+    });
+  });
+
+  app.get('/api/v1/console/policy/history', { preHandler: [auth, requirePermission('policy:read')] }, async (request) => {
+    const admin = requireAdmin(request);
+    const entries = await deps.store.policyHistory(admin.tenantId, 50);
+    return ConsolePolicyHistory.parse({ entries: entries.map((e) => ({ ...e, ts: e.ts.toISOString() })) });
   });
 
   app.put(
@@ -84,9 +100,11 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
       const admin = requireAdmin(request);
       const body = ConsolePolicyUpdate.safeParse(request.body);
       if (!body.success) return sendError(request, reply, 400, 'invalid_request');
+      const unknownTool = body.data.policy.dlp.allowedAiTools.some((k) => !AI_CATALOG_KEYS.has(k));
+      if (unknownTool) return sendError(request, reply, 400, 'invalid_request');
       const result = await deps.store.updatePolicy(admin.tenantId, body.data.expectedVersion, body.data.policy, `admin:${admin.adminId}`);
       if (!result.ok) return sendError(request, reply, 409, 'conflict');
-      return { version: result.version };
+      return ConsolePolicySaved.parse({ version: result.version, changes: result.changes });
     },
   );
 }
