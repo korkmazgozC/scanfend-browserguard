@@ -29,6 +29,12 @@ describe('security lint gates', () => {
     expect(await errors(code)).toContain(rule);
   });
 
+  it('rejects HTML rendering in the console (React)', async () => {
+    const file = 'apps/console/src/probe.tsx';
+    expect(await errors('export const x = <div dangerouslySetInnerHTML={{ __html: "<b>x</b>" }} />;', file)).toContain('no-restricted-syntax');
+    expect(await errors('document.body.innerHTML = "x";', file)).toContain('no-restricted-properties');
+  });
+
   it('allows fetch only in background/transport.ts', async () => {
     expect(await errors('export const f = () => fetch("https://x.example");', 'apps/extension/src/background/transport.ts')).toEqual([]);
   });

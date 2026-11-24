@@ -1,0 +1,53 @@
+// The console's only network module. Every response is parsed with the shared Zod contract;
+// anything that does not match is treated as an error and never rendered.
+import {
+  ConsoleEventsResponse,
+  ConsoleMe,
+  ConsoleProviders,
+  type EventType,
+} from '@sbg/contracts';
+import type { z } from 'zod';
+
+export class ApiFailure extends Error {
+  constructor(readonly status: number) {
+    super(`api ${status}`);
+    this.name = 'ApiFailure';
+  }
+}
+
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export function createApi(fetchImpl: FetchLike) {
+  async function get<T extends z.ZodTypeAny>(path: string, schema: T): Promise<z.infer<T>> {
+    const res = await fetchImpl(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, redirect: 'error' });
+    if (!res.ok) throw new ApiFailure(res.status);
+    const parsed = schema.safeParse(await res.json());
+    if (!parsed.success) throw new ApiFailure(0);
+    return parsed.data;
+  }
+
+  return {
+    providers: () => get('/api/v1/console/auth/providers', ConsoleProviders),
+    me: () => get('/api/v1/console/me', ConsoleMe),
+    events: (opts: { type?: EventType; cursor?: { beforeTs: string; beforeId: string }; limit?: number }) => {
+      const q = new URLSearchParams({ limit: String(opts.limit ?? 50) });
+      if (opts.type !== undefined) q.set('type', opts.type);
+      if (opts.cursor !== undefined) {
+        q.set('beforeTs', opts.cursor.beforeTs);
+        q.set('beforeId', opts.cursor.beforeId);
+      }
+      return get(`/api/v1/console/events?${q.toString()}`, ConsoleEventsResponse);
+    },
+    logout: async () => {
+      const res = await fetchImpl('/api/v1/console/auth/logout', { method: 'POST', credentials: 'same-origin', redirect: 'error' });
+      if (!res.ok && res.status !== 401) throw new ApiFailure(res.status);
+    },
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
+
+/** Login is a full-page navigation (the API redirects to the IdP). */
+export function loginUrl(provider: string): string {
+  return `/api/v1/console/auth/login?provider=${encodeURIComponent(provider)}`;
+}

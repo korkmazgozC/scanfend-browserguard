@@ -21,7 +21,7 @@ const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].m
 }));
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/test-results/**', '**/playwright-report/**', 'apps/console/**', '**/*.d.ts'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/test-results/**', '**/playwright-report/**', '**/*.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   security.configs.recommended,
@@ -71,7 +71,7 @@ export default tseslint.config(
     rules: { 'security/detect-non-literal-fs-filename': 'off', 'security/detect-non-literal-regexp': 'off' },
   },
   {
-    files: ['scripts/**', '**/*.config.{js,ts,mjs}', 'apps/extension/build.mjs'],
+    files: ['scripts/**', '**/*.config.{js,ts,mjs}', 'apps/extension/build.mjs', 'apps/api/test/dev/*.mjs'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
   },
 );
