@@ -134,6 +134,7 @@ sayfa başlığı, DOM parçası.
 | `GET /api/v1/intel/blocklist` | cihaz | Kiracıya özel + genel engel listesi, sürümlü |
 | `/api/v1/console/*` | OIDC oturumu + RBAC | Konsol uçları |
 | `GET /api/v1/console/devices?health=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet |
+| `GET /api/v1/console/reports/kvkk.pdf?from=&to=&lang=` | `compliance:read` (owner, admin) | KVKK uyum kanıt paketi (ADR-0012): teknik tedbirler, dönemdeki politika değişiklikleri ve değiştiren yönetici e-postası, `audit_log_verify()` sonucu, olay sayıları, cihaz kapsaması; varsayılan 30 gün, en fazla 90; `report.download` denetim kaydı |
 | `GET /api/v1/console/reports/shadow-ai.pdf?from=&to=&lang=` | `reports:read` | Gölge AI Raporu PDF (sunucuda pdfkit + DejaVu Sans), İstanbul günleri, en fazla 90 gün, yönetici başına hız sınırı, `report.download` denetim kaydı; yalnızca sayılar |
 | `GET /api/v1/console/mfa`, `POST …/mfa/setup\|confirm\|verify\|reset` | oturum (tüm roller) | TOTP iki adımlı doğrulama: kurulum (girişten sonra 15 dk), onay + 10 kurtarma kodu, oturumu MFA'ya yükseltme, sıfırlama (MFA gerekli) — ADR-0007 |
 | `GET /api/v1/console/extensions` | `devices:read` | Eklenti envanteri, eklenti kimliği başına bir satır: en yüksek risk puanı, cihaz sayısı, son görülen ad/sürüm/izinler; en riskli önce, en fazla 500 |

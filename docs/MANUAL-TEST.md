@@ -120,6 +120,7 @@ Gerçek Google/Microsoft parolanızla da çalışır (`accounts.google.com` ve
 | 7.5 | **Eklentiler** | Cihazlardaki tarayıcı eklentileri, en riskli üstte; risk puanı (Yüksek ≥ 70, Orta ≥ 40), cihaz sayısı, izinler. Envanter günde bir kez gelir; ilk gün boş olabilir |
 | 7.6 | **Denetim kaydı** | Giriş, politika değişikliği, rapor indirme vb. kim/ne zaman; üstte "Hash zinciri doğrulandı" |
 | 7.7 | **Rapor** → TR ve EN PDF | Yapay zeka kullanımı, DLP özetleri, riskli eklentiler (yalnızca sayılar) |
+| 7.7a | **Rapor** → **KVKK Uyum Kanıt Paketi** → PDF indir (sahip/yönetici) | 4 bölüm: teknik tedbirler, politika geçmişi (değiştiren e-postası, "Hash zinciri doğrulandı"), olay özetleri, kapsama; görüntüleyici rolünde kart görünmez |
 | 7.8 | Dil düğmesi (English / Türkçe) | Bütün ekranlar dil değiştirir |
 
 ## 8. IBAN değişikliği dolandırıcılığı (web posta)

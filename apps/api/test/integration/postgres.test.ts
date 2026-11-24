@@ -599,6 +599,45 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(JSON.stringify(raw)).not.toMatch(/b-only|B only|gemini|beta/);
     });
 
+    it('ADR-0012: KVKK pack inputs are tenant-isolated, split messaging DLP and list policy changes with the admin', async () => {
+      const ev = async (tenant: { id: string; deviceId: string }, type: string, extra: Record<string, unknown>) => {
+        const id = randomUUID();
+        const ts = new Date().toISOString();
+        await owner.query('INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, $4, $5, $6)', [
+          id,
+          tenant.id,
+          tenant.deviceId,
+          type,
+          ts,
+          JSON.stringify({ id, type, ts, ...extra }),
+        ]);
+      };
+      await ev(A, 'dlp', { aiTool: 'chatgpt', domain: 'chatgpt.com', action: 'mask', counts: { iban: 2 } });
+      await ev(A, 'dlp', { domain: 'web.whatsapp.com', action: 'block', counts: { card: 1 } });
+      await ev(A, 'bec_warn', { domain: 'google.com', action: 'warn', channel: 'page' });
+      await ev(B, 'dlp', { domain: 'web.whatsapp.com', action: 'block', counts: { card: 40 } });
+      const adminA = (await owner.query<{ id: string; email: string }>('SELECT id, email FROM admins WHERE tenant_id = $1 ORDER BY email LIMIT 1', [A.id])).rows[0];
+      if (adminA === undefined) throw new Error('seed admin missing');
+      await withTenant(A.id, (c) =>
+        c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, $2, 'policy.update', 'v41:dlp,bec')", [A.id, `admin:${adminA.id}`]),
+      );
+      await withTenant(B.id, (c) => c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'operator', 'policy.update', 'v99:mode')", [B.id]));
+
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
+      const raw = await new PgConsoleStore(appPool).complianceData(A.id, { from: today, to: today });
+      expect(raw.tenantName).toBe('alpha');
+      expect(raw.chainBrokenAt).toBeNull();
+      expect(raw.policyChanges.at(-1)).toMatchObject({ version: 41, actor: adminA.email, changes: ['dlp', 'bec'] });
+      expect(raw.policyChanges.some((c) => c.version === 99)).toBe(false);
+      const dlp = raw.events.filter((e) => e.type === 'dlp');
+      expect(dlp.find((e) => e.messaging)).toMatchObject({ action: 'block', count: 1 });
+      expect(dlp.find((e) => !e.messaging && e.action === 'mask')).toMatchObject({ count: 1 });
+      expect(raw.events.find((e) => e.type === 'bec_warn')).toMatchObject({ count: 1 });
+      expect(raw.dlp.find((r) => r.type === 'card')).toEqual({ type: 'card', action: 'block', count: 1 });
+      expect(raw.reportingDevices).toBe(1);
+      expect(Object.values(raw.devices).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    });
+
     it('F8: audit log and extension inventory are tenant-isolated; actors resolve; the chain verifies', async () => {
       const store = new PgConsoleStore(appPool);
       const adminA = (await owner.query<{ id: string; email: string }>('SELECT id, email FROM admins WHERE tenant_id = $1 ORDER BY email LIMIT 1', [A.id])).rows[0];

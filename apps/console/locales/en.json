@@ -239,5 +239,13 @@
   "policy_bec": "IBAN fraud warning (web mail)",
   "policy_bec_hint": "Warns about IBANs in Gmail, Outlook, Yandex and Yahoo messages that announce an account change or come from a look-alike of a known sender. Sender addresses never leave the device.",
   "policy_dlp_messaging": "Also apply in messaging apps (WhatsApp Web, Telegram Web)",
-  "policy_dlp_messaging_hint": "The actions above also apply to pasting, sending and attaching files in the message box. These events are not counted as AI usage; contacts and chats are never recorded."
+  "policy_dlp_messaging_hint": "The actions above also apply to pasting, sending and attaching files in the message box. These events are not counted as AI usage; contacts and chats are never recorded.",
+  "kvkk_title": "KVKK Compliance Evidence Pack",
+  "kvkk_intro": "A PDF evidence pack showing that the technical measures under KVKK Article 12 are applied in the browser:",
+  "kvkk_part_measures": "Technical measures: each protection, its measure area, its state at the end of the period and event count",
+  "kvkk_part_history": "Policy history: version, date, changed sections, admin who changed it; audit log chain verification",
+  "kvkk_part_events": "Event summary: data type × action and other protections (counts only)",
+  "kvkk_part_coverage": "Coverage and data minimisation: device health, what the product never collects, 90-day retention",
+  "kvkk_hint": "Not legal advice; assess together with your other measures. The default period is the last 30 days.",
+  "kvkk_privacy": "The pack holds counts and policy state; the only personal data is the e-mail of admins who changed the policy. Only owners and admins can download it; every download is written to the audit log."
 }
