@@ -8,9 +8,21 @@ updates:
     groups:
       dev-tooling:
         dependency-type: development
+    ignore:
+      # typescript-eslint (typed security lint rules) does not support TypeScript 7 yet:
+      # https://github.com/typescript-eslint/typescript-eslint/issues/10940
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # Types follow the runtime: Node.js 22 LTS (CLAUDE.md). Move together with the runtime.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
     directory: /infra
     schedule: { interval: weekly }
+    ignore:
+      # Runtime stays on Node.js 22 LTS (CLAUDE.md) until a deliberate upgrade decision.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']

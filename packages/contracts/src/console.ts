@@ -69,7 +69,7 @@ export const ConsoleEvent = z
     aiTool: z.string().max(64).optional(),
     action: EventAction.optional(),
     channel: EventChannel.optional(),
-    counts: z.record(DataType, z.number().int().min(0).max(10000)).optional(),
+    counts: z.partialRecord(DataType, z.number().int().min(0).max(10000)).optional(),
     overrideReason: z.string().max(200).optional(),
     fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int().min(0) }).strict().optional(),
     extensionCount: z.number().int().min(0).optional(),
@@ -193,7 +193,7 @@ export const ConsoleDevicesResponse = z
   .object({
     devices: z.array(ConsoleDevice).max(DEVICES_PAGE_MAX),
     /** Counts over ALL devices of the tenant (not just this page). */
-    summary: z.record(DeviceHealth, z.number().int().min(0)),
+    summary: z.partialRecord(DeviceHealth, z.number().int().min(0)),
     /** More devices match than were returned (worst health first). */
     truncated: z.boolean(),
   })

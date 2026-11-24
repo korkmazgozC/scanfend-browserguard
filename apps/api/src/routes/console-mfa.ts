@@ -108,7 +108,7 @@ export function registerConsoleMfa(app: FastifyInstance, deps: ConsoleMfaDeps): 
     const t = await deps.store.getTotp(admin.tenantId, admin.adminId);
     if (hash === null || t === null || !t.confirmed) return sendError(request, reply, 409, 'conflict');
 
-    let ok = false;
+    let ok: boolean;
     let source = 'mfa:totp';
     if ('code' in body.data) {
       const secret = openTotpSecret(key, admin.adminId, t.secretEnc);
