@@ -420,7 +420,7 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
 
       const ok = await consoleApp.inject({ method: 'PUT', url: '/api/v1/console/policy', headers: headers(ownerSession, { origin: ORIGIN }), payload: body });
       expect(ok.statusCode).toBe(200);
-      expect(ok.json()).toEqual({ version: version + 1 });
+      expect(ok.json()).toEqual({ version: version + 1, changes: ['mode'] });
 
       const stored = await owner.query<{ version: number; mode: string }>("SELECT version, body->>'mode' AS mode FROM policies WHERE tenant_id = $1", [A.id]);
       expect(stored.rows[0]).toEqual({ version: version + 1, mode: 'monitor_only' });
@@ -428,10 +428,22 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(untouched.rows[0]?.version).toBe(3);
       await withTenant(A.id, async (c) => {
         const audit = await c.query<{ action: string; target: string }>('SELECT action, target FROM audit_log ORDER BY chain_seq DESC LIMIT 1');
-        expect(audit.rows[0]).toEqual({ action: 'policy.update', target: `v${version + 1}` });
+        expect(audit.rows[0]).toEqual({ action: 'policy.update', target: `v${version + 1}:mode` });
         const verify = await c.query<{ broken: string | null }>('SELECT audit_log_verify() AS broken');
         expect(verify.rows[0]?.broken).toBeNull();
       });
+      // S4-01: metadata + history resolve the actor; saving the same policy again adds no version.
+      const meta = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/policy', headers: headers(viewer) });
+      expect(meta.json()).toMatchObject({ version: version + 1, updatedBy: 'Owner@Alpha.example' });
+      const hist = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/policy/history', headers: headers(viewer) });
+      expect(hist.json<{ entries: unknown[] }>().entries[0]).toMatchObject({ version: version + 1, actor: 'Owner@Alpha.example', changes: ['mode'] });
+      const again = await consoleApp.inject({
+        method: 'PUT',
+        url: '/api/v1/console/policy',
+        headers: headers(ownerSession, { origin: ORIGIN }),
+        payload: { ...body, expectedVersion: version + 1 },
+      });
+      expect(again.json()).toEqual({ version: version + 1, changes: [] });
       // The device sees the new policy.
       const dev = await signedInject(app, { method: 'GET', url: '/api/v1/policy', deviceId: A.deviceId, secret: A.deviceSecret });
       expect(dev.json().policy).toMatchObject({ version: version + 1, mode: 'monitor_only' });

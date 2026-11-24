@@ -10,6 +10,7 @@
     "dev:console": "node test/dev/run.mjs"
   },
   "dependencies": {
+    "@sbg/ai-catalog": "workspace:*",
     "@sbg/contracts": "workspace:*",
     "@sbg/db": "workspace:*",
     "fastify": "5.12.8",

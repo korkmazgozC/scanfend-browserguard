@@ -1,7 +1,7 @@
 // Data access for the admin console. Like Store, routes depend on the interface only.
 // Every tenant-scoped method takes the tenant id from the authenticated SESSION (never from the
 // request) and runs inside withTenant, so RLS applies to every statement.
-import { Event, type Policy } from '@sbg/contracts';
+import { DEFAULT_POLICY, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
 import type pg from 'pg';
 import type { Role } from '../auth/rbac.js';
 import { createWithTenant, type WithTenant } from './with-tenant.js';
@@ -46,9 +46,44 @@ export interface StoredPolicy {
   version: number;
   body: unknown;
   updatedAt: Date;
+  /** E-mail of the saving admin (resolved from `admin:<id>`), null if unknown/removed. */
+  updatedBy: string | null;
 }
 
-export type PolicyUpdateResult = { ok: true; version: number } | { ok: false; currentVersion: number };
+export type PolicyUpdateResult =
+  | { ok: true; version: number; changes: PolicySection[] }
+  | { ok: false; currentVersion: number };
+
+export interface PolicyHistoryEntry {
+  version: number;
+  ts: Date;
+  actor: string | null;
+  changes: PolicySection[];
+}
+
+/** audit_log.target for policy.update: "v<version>:<section,section>". */
+export function policyAuditTarget(version: number, changes: readonly PolicySection[]): string {
+  return `v${version}:${changes.join(',')}`;
+}
+
+/** Inverse of policyAuditTarget; also accepts pre-S4-01 targets ("v<n>"). Unknown sections are dropped. */
+export function parsePolicyAuditTarget(target: string): { version: number; changes: PolicySection[] } | null {
+  if (target.length > 200 || !target.startsWith('v')) return null;
+  const sep = target.indexOf(':');
+  const num = target.slice(1, sep === -1 ? undefined : sep);
+  if (!/^\d{1,9}$/.test(num)) return null;
+  const rest = sep === -1 ? '' : target.slice(sep + 1);
+  const changes = rest.split(',').filter((c): c is PolicySection => PolicySection.safeParse(c).success);
+  return { version: Number(num), changes };
+}
+
+/**
+ * The next stored policy: version assigned by the server; phishing.blocklistVersion is
+ * server-managed and always carried over from the previous version.
+ */
+export function nextPolicy(prev: Policy, input: Policy, version: number): Policy {
+  return { ...input, version, phishing: { ...input.phishing, blocklistVersion: prev.phishing.blocklistVersion } };
+}
 
 export interface ConsoleStore {
   /** Pre-tenant (SECURITY DEFINER admin_login_lookup): bound identity, or claims a pending invite. */
@@ -59,8 +94,12 @@ export interface ConsoleStore {
   revokeSession(tenantId: string, idHash: Buffer): Promise<void>;
   listEvents(tenantId: string, query: EventQuery): Promise<EventRow[]>;
   getPolicy(tenantId: string): Promise<StoredPolicy | null>;
-  /** Optimistic concurrency on version; writes the audit log in the same transaction. */
+  /**
+   * Optimistic concurrency on version; writes the audit log (with the changed sections) in the
+   * same transaction. A save without changes creates no version (changes = []).
+   */
   updatePolicy(tenantId: string, expectedVersion: number, policy: Policy, actor: string): Promise<PolicyUpdateResult>;
+  policyHistory(tenantId: string, limit: number): Promise<PolicyHistoryEntry[]>;
   audit(tenantId: string, actor: string, action: string, target: string): Promise<void>;
 }
 
@@ -135,22 +174,31 @@ export class PgConsoleStore implements ConsoleStore {
 
   async getPolicy(tenantId: string): Promise<StoredPolicy | null> {
     return this.withTenant(tenantId, async (c) => {
-      const res = await c.query<{ version: number; body: unknown; updated_at: Date }>(
-        'SELECT version, body, updated_at FROM policies WHERE tenant_id = $1',
+      const res = await c.query<{ version: number; body: unknown; updated_at: Date; email: string | null }>(
+        `SELECT p.version, p.body, p.updated_at, a.email
+         FROM policies p LEFT JOIN admins a ON p.updated_by = 'admin:' || a.id::text
+         WHERE p.tenant_id = $1`,
         [tenantId],
       );
       const row = res.rows[0];
-      return row === undefined ? null : { version: row.version, body: row.body, updatedAt: row.updated_at };
+      return row === undefined ? null : { version: row.version, body: row.body, updatedAt: row.updated_at, updatedBy: row.email };
     });
   }
 
   async updatePolicy(tenantId: string, expectedVersion: number, policy: Policy, actor: string): Promise<PolicyUpdateResult> {
     return this.withTenant(tenantId, async (c) => {
-      const cur = await c.query<{ version: number }>('SELECT version FROM policies WHERE tenant_id = $1 FOR UPDATE', [tenantId]);
+      const cur = await c.query<{ version: number; body: unknown }>('SELECT version, body FROM policies WHERE tenant_id = $1 FOR UPDATE', [
+        tenantId,
+      ]);
       const currentVersion = cur.rows[0]?.version ?? 0;
       if (currentVersion !== expectedVersion) return { ok: false, currentVersion };
+      const stored = Policy.safeParse(cur.rows[0]?.body);
+      const prev = stored.success ? stored.data : DEFAULT_POLICY;
       const version = currentVersion + 1;
-      const body = JSON.stringify({ ...policy, version });
+      const next = nextPolicy(prev, policy, version);
+      const changes = changedSections(prev, next);
+      if (changes.length === 0) return { ok: true, version: currentVersion, changes };
+      const body = JSON.stringify(next);
       await c.query(
         `INSERT INTO policies (tenant_id, version, body, updated_by, updated_at) VALUES ($1, $2, $3, $4, now())
          ON CONFLICT (tenant_id) DO UPDATE SET version = EXCLUDED.version, body = EXCLUDED.body,
@@ -161,9 +209,28 @@ export class PgConsoleStore implements ConsoleStore {
         tenantId,
         actor,
         'policy.update',
-        `v${version}`,
+        policyAuditTarget(version, changes),
       ]);
-      return { ok: true, version };
+      return { ok: true, version, changes };
+    });
+  }
+
+  async policyHistory(tenantId: string, limit: number): Promise<PolicyHistoryEntry[]> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query<{ target: string; ts: Date; email: string | null }>(
+        `SELECT l.target, l.ts, a.email
+         FROM audit_log l LEFT JOIN admins a ON l.actor = 'admin:' || a.id::text
+         WHERE l.action = 'policy.update'
+         ORDER BY l.chain_seq DESC
+         LIMIT $1`,
+        [limit],
+      );
+      const out: PolicyHistoryEntry[] = [];
+      for (const r of res.rows) {
+        const t = parsePolicyAuditTarget(r.target);
+        if (t !== null) out.push({ version: t.version, ts: r.ts, actor: r.email, changes: t.changes });
+      }
+      return out;
     });
   }
 

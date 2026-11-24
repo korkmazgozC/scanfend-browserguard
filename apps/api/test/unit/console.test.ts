@@ -8,6 +8,7 @@ import { OpenIdService, emailFromClaims } from '../../src/auth/oidc.js';
 import { PERMISSIONS, can, permissionsOf, type Role } from '../../src/auth/rbac.js';
 import { loadConfig } from '../../src/config.js';
 import { buildServer } from '../../src/server.js';
+import { parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
 import { FakeConsoleStore } from '../helpers/fake-console-store.js';
 import { startFakeIdp, type FakeIdp, type FakeUser } from '../helpers/fake-oidc.js';
 import { FakeStore } from '../helpers/fake-store.js';
@@ -357,7 +358,7 @@ describe('console API', () => {
       for (const role of ['viewer', 'admin', 'owner'] as const) {
         const res = await app.inject({ method: 'GET', url: '/api/v1/console/policy', headers: asAdmin(await sessionFor(role)) });
         expect(res.statusCode).toBe(200);
-        expect(res.json()).toEqual({ version: 0, policy: DEFAULT_POLICY, updatedAt: null });
+        expect(res.json()).toEqual({ version: 0, policy: DEFAULT_POLICY, updatedAt: null, updatedBy: null });
       }
     });
 
@@ -379,11 +380,62 @@ describe('console API', () => {
       const policy = { ...DEFAULT_POLICY, mode: 'monitor_only' as const };
       const ok = await put(session, { expectedVersion: 0, policy });
       expect(ok.statusCode).toBe(200);
-      expect(ok.json()).toEqual({ version: 1 });
-      expect(store.auditLog.at(-1)).toMatchObject({ tenantId: A, action: 'policy.update', target: 'v1' });
+      expect(ok.json()).toEqual({ version: 1, changes: ['mode'] });
+      expect(store.auditLog.at(-1)).toMatchObject({ tenantId: A, action: 'policy.update', target: 'v1:mode' });
       const read = await app.inject({ method: 'GET', url: '/api/v1/console/policy', headers: asAdmin(session) });
       expect(read.json()).toMatchObject({ version: 1, policy: { ...policy, version: 1 } });
+      expect(read.json<{ updatedBy: string }>().updatedBy).toMatch(/^admin-.*@corp\.example\.test$/);
       expect((await put(session, { expectedVersion: 0, policy })).statusCode).toBe(409);
+    });
+
+    it('S4-01: history lists versions with actor and changed sections; viewers can read it', async () => {
+      const owner = await sessionFor('owner', { mfa: true });
+      const base = { ...DEFAULT_POLICY };
+      expect((await put(owner, { expectedVersion: 0, policy: { ...base, mode: 'monitor_only' } })).json()).toEqual({ version: 1, changes: ['mode'] });
+      const v2 = {
+        ...base,
+        mode: 'monitor_only' as const,
+        dlp: { ...base.dlp, actions: { ...base.dlp.actions, tckn: 'block' as const }, allowedAiTools: ['chatgpt'] },
+        clickfix: { enabled: true, action: 'warn' as const },
+      };
+      expect((await put(owner, { expectedVersion: 1, policy: v2 })).json()).toEqual({ version: 2, changes: ['dlp', 'clickfix'] });
+      const viewer = await sessionFor('viewer');
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/policy/history', headers: asAdmin(viewer) });
+      expect(res.statusCode).toBe(200);
+      const entries = res.json<{ entries: { version: number; actor: string; changes: string[] }[] }>().entries;
+      expect(entries.map((e) => [e.version, e.changes])).toEqual([
+        [2, ['dlp', 'clickfix']],
+        [1, ['mode']],
+      ]);
+      expect(entries[0]?.actor).toMatch(/^owner-/);
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/policy/history' })).statusCode).toBe(401);
+    });
+
+    it('S4-01: saving without changes creates no version; blocklistVersion is server-managed', async () => {
+      const owner = await sessionFor('owner', { mfa: true });
+      const same = await put(owner, { expectedVersion: 0, policy: DEFAULT_POLICY });
+      expect(same.json()).toEqual({ version: 0, changes: [] });
+      expect(store.policies.size).toBe(0);
+      const tampered = { ...DEFAULT_POLICY, mode: 'monitor_only' as const, phishing: { enabled: true, blocklistVersion: 'attacker' } };
+      expect((await put(owner, { expectedVersion: 0, policy: tampered })).json()).toEqual({ version: 1, changes: ['mode'] });
+      const read = await app.inject({ method: 'GET', url: '/api/v1/console/policy', headers: asAdmin(owner) });
+      expect(read.json<{ policy: { phishing: { blocklistVersion: string } } }>().policy.phishing.blocklistVersion).toBe(DEFAULT_POLICY.phishing.blocklistVersion);
+    });
+
+    it('S4-01: rejects invalid domains, unknown AI tools, non-https notice URLs and empty IdP lists', async () => {
+      const owner = await sessionFor('owner', { mfa: true });
+      const p = DEFAULT_POLICY;
+      const bad = [
+        { ...p, password: { ...p.password, idpDomains: ['https://login.example.com/path'] } },
+        { ...p, password: { ...p.password, allowDomains: ['intranet.example.com', 'intranet.example.com'] } },
+        { ...p, password: { ...p.password, idpDomains: [] } },
+        { ...p, dlp: { ...p.dlp, allowedAiTools: ['not-a-catalog-tool'] } },
+        { ...p, privacyNoticeUrl: 'http://example.com/kvkk' },
+      ];
+      for (const [i, policy] of bad.entries()) expect((await put(owner, { expectedVersion: 0, policy })).statusCode, `case ${i}`).toBe(400);
+      expect(store.policies.size).toBe(0);
+      const ok = { ...p, password: { ...p.password, enabled: false, idpDomains: [] }, privacyNoticeUrl: 'https://example.com/kvkk' };
+      expect((await put(owner, { expectedVersion: 0, policy: ok })).statusCode).toBe(200);
     });
 
     it('rejects invalid bodies and cross-site writes', async () => {
@@ -458,5 +510,16 @@ describe('console API', () => {
     it('requires a session', async () => {
       expect((await app.inject({ method: 'GET', url: '/api/v1/console/events' })).statusCode).toBe(401);
     });
+  });
+});
+
+describe('policy audit target (S4-01)', () => {
+  it('round-trips and tolerates legacy or unknown sections', () => {
+    expect(parsePolicyAuditTarget(policyAuditTarget(7, ['mode', 'dlp']))).toEqual({ version: 7, changes: ['mode', 'dlp'] });
+    expect(parsePolicyAuditTarget('v4')).toEqual({ version: 4, changes: [] });
+    expect(parsePolicyAuditTarget('v5:mode,bogus')).toEqual({ version: 5, changes: ['mode'] });
+    for (const junk of ['', 'x1', 'v', 'v-1', 'v1234567890', 'vabc:mode', `v1:${'a,'.repeat(200)}`]) {
+      expect(parsePolicyAuditTarget(junk), junk.slice(0, 20)).toBeNull();
+    }
   });
 });
