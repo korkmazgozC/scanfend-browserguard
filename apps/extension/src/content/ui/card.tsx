@@ -31,6 +31,43 @@ export function isOwnUiEvent(e: Event): boolean {
   return hostEl !== undefined && e.composedPath().includes(hostEl);
 }
 
+const SHIELDED_EVENTS = [
+  'keydown',
+  'keyup',
+  'keypress',
+  'beforeinput',
+  'input',
+  'compositionstart',
+  'compositionupdate',
+  'compositionend',
+  'paste',
+  'copy',
+  'cut',
+];
+
+/** Key events the card itself never listens to, so they can be stopped at the window. */
+const KEY_EVENTS = ['keydown', 'keyup', 'keypress'];
+
+/**
+ * Hides keystrokes typed into the card from the page. Must run at document_start, before any
+ * page script: a window capture listener registered first runs first, so stopping propagation
+ * here keeps pages that steal focus on keydown (chatgpt.com refocuses its composer) from moving
+ * the reason text into their own input. Only key events: stopping in the capture phase also
+ * hides the event from the card's own listeners, and the card reads `input`. Default actions
+ * (typing, Tab, Enter on a button) are untouched.
+ */
+export function installCardShield(): void {
+  for (const type of KEY_EVENTS) {
+    window.addEventListener(
+      type,
+      (e) => {
+        if (hostEl?.isConnected && isOwnUiEvent(e)) e.stopImmediatePropagation();
+      },
+      true,
+    );
+  }
+}
+
 function ensureHost(): HTMLElement {
   if (hostEl?.isConnected && mountEl) return mountEl;
   hostEl = document.createElement(HOST_TAG);
@@ -40,8 +77,9 @@ function ensureHost(): HTMLElement {
   style.textContent = CARD_CSS;
   mountEl = document.createElement('div');
   shadow.append(style, mountEl);
-  // Keep keystrokes typed into the card from bubbling out to page listeners.
-  for (const type of ['keydown', 'keyup', 'keypress', 'input', 'beforeinput', 'paste', 'copy', 'cut']) {
+  // Keep keystrokes typed into the card from bubbling out to page listeners (bubble phase; the
+  // capture phase is covered by installCardShield).
+  for (const type of SHIELDED_EVENTS) {
     shadow.addEventListener(type, (e) => e.stopPropagation());
   }
   (document.body ?? document.documentElement).append(hostEl);

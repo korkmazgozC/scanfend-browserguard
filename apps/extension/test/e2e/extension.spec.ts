@@ -43,6 +43,24 @@ test.describe('GenAI DLP', () => {
     await expect(page.locator('#prompt-textarea')).toHaveValue('TC 20433218148');
   });
 
+  test('warn: a page that steals focus on keydown (ChatGPT) cannot take the reason keystrokes', async ({ page }) => {
+    await page.goto('https://chatgpt.com/');
+    // Like chatgpt.com: a window capture-phase keydown handler that refocuses the composer
+    // whenever a key is pressed outside it.
+    await page.evaluate(() => {
+      const ta = document.getElementById('prompt-textarea') as HTMLTextAreaElement;
+      window.addEventListener('keydown', () => { if (document.activeElement !== ta) ta.focus(); }, true);
+    });
+    await pasteText(page, '#prompt-textarea', 'TC 20433218148');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.keyboard.type('test verisi');
+    await expect(page.locator('#prompt-textarea')).toHaveValue('');
+    await page.keyboard.press('Tab'); // → Cancel
+    await page.keyboard.press('Tab'); // → Continue
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#prompt-textarea')).toHaveValue('TC 20433218148');
+  });
+
   test('submit: Enter with a card number is blocked; clean text is sent', async ({ page }) => {
     await page.goto('https://chatgpt.com/');
     const ta = page.locator('#prompt-textarea');
