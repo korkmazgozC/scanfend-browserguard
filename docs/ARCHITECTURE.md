@@ -144,7 +144,8 @@ policies(tenant_id, version, body jsonb, updated_by, updated_at)
 events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümleme, 90 gün saklama
 ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)
 extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)
-admins(id, tenant_id, oidc_sub, email, role)
+admins(id, tenant_id, oidc_issuer, oidc_sub, email, role)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
+console_sessions(id_hash, tenant_id, admin_id, mfa, expires_at, revoked_at)   -- sadece SHA-256 özeti
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
 ```
 
