@@ -42,9 +42,16 @@ export function installPasswordGuard(host: string): void {
   let bypass = false;
 
   const role = () => (policyRef.current.password.enabled ? pageRole(host, policyRef.current) : 'allowed');
+  // monitor_only (trial / Shadow AI report): reuse is recorded, never blocked or shown (S4-03).
+  const monitorOnly = () => policyRef.current.mode === 'monitor_only';
 
-  async function onReuse(field: HTMLInputElement): Promise<void> {
-    blockedValue = field.value;
+  async function onReuse(field: HTMLInputElement, value: string): Promise<void> {
+    if (blockedValue === value) return; // one event per typed value
+    blockedValue = value;
+    if (monitorOnly()) {
+      sendEvent({ type: 'password_reuse', action: 'monitor', channel: 'submit' });
+      return;
+    }
     clearField(field);
     sendEvent({ type: 'password_reuse', action: 'block', channel: 'submit' });
     await showCard({ variant: 'block', title: t('pw_reuse_title'), body: t('pw_reuse_body', [host]) });
@@ -66,9 +73,10 @@ export function installPasswordGuard(host: string): void {
     if (timer) clearTimeout(timer);
     if (field.value.length < MIN_LENGTH) return;
     timer = setTimeout(() => {
+      const value = field.value;
       check(field)
         .then(async (reuse) => {
-          if (reuse && field.value.length > 0) await onReuse(field);
+          if (reuse && field.value === value) await onReuse(field, value);
         })
         .catch(() => reportError('pw_check'));
     }, CHECK_DEBOUNCE_MS);
@@ -86,13 +94,22 @@ export function installPasswordGuard(host: string): void {
     }
     if (r !== 'other' || field.value.length < MIN_LENGTH) return;
     if (last?.value === field.value && last.reuse === false) return; // known clean
+    if (monitorOnly()) {
+      // Never hold the submission; record in the background if it turns out to be reused.
+      const value = field.value;
+      check(field)
+        .then((reuse) => (reuse ? onReuse(field, value) : undefined))
+        .catch(() => reportError('pw_submit'));
+      return;
+    }
     // Reused or still unknown: hold this submission until we know.
     e.preventDefault();
     e.stopImmediatePropagation();
     if (blockedValue === field.value) return;
+    const value = field.value;
     check(field)
       .then((reuse) => {
-        if (reuse) return onReuse(field);
+        if (reuse) return onReuse(field, value);
         bypass = true;
         try {
           resend();

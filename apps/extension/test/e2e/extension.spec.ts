@@ -203,3 +203,59 @@ test.describe('Password reuse', () => {
     expect(await page.evaluate(() => (window as unknown as { submitted: number }).submitted)).toBe(0);
   });
 });
+
+test.describe('monitor_only mode (S4-03 trial)', () => {
+  async function setMonitorOnly(sw: Worker) {
+    await sw.evaluate(async (policy) => {
+      await chrome.storage.local.set({ policy: { policy, etag: 'test-monitor' } });
+    }, { ...DEFAULT_TEST_POLICY, mode: 'monitor_only' });
+  }
+  const queued = (sw: Worker) =>
+    sw.evaluate(async () => {
+      const { queue } = (await chrome.storage.local.get('queue')) as { queue?: { type: string; action?: string }[] };
+      return (queue ?? []).map((e) => `${e.type}:${e.action ?? ''}`);
+    });
+
+  test('password reuse is recorded as monitor; the field is kept and nothing is blocked', async ({ page, sw }) => {
+    await setMonitorOnly(sw);
+    const pw = 'Kurumsal-Sifre-2026!';
+    await page.goto('https://login.microsoftonline.com/');
+    await page.fill('#i0116', 'user@example.com');
+    await page.fill('#i0118', pw);
+    await page.click('#idSIButton9');
+    await page.waitForTimeout(2000);
+
+    await page.goto('https://evil.sbg-test.com/');
+    await page.locator('#i0118').pressSequentially(pw);
+    await expect.poll(() => queued(sw), { timeout: 10_000 }).toContain('password_reuse:monitor');
+    // (This fixture is also a Microsoft look-alike, so a phishing warning card may be present;
+    // the password card is identified by the field being cleared and a `block` event.)
+    await expect(page.locator('#i0118')).toHaveValue(pw);
+    expect(await queued(sw)).not.toContain('password_reuse:block');
+  });
+
+  test('DLP only records; phishing blocklist and ClickFix still block', async ({ page, sw }) => {
+    await setMonitorOnly(sw);
+    await page.goto('https://chatgpt.com/');
+    // A synthetic paste never inserts text by itself; what matters is that it is not cancelled.
+    const notCancelled = await page.evaluate(() => {
+      const el = document.querySelector('#prompt-textarea') as HTMLElement;
+      el.focus();
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'kart 4969653287101221');
+      return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    expect(notCancelled).toBe(true);
+    await expect.poll(() => queued(sw), { timeout: 10_000 }).toContain('dlp:monitor');
+    expect(await cardShown(page)).toBe(0);
+
+    await page.goto('https://clickfix.sbg-test.com/');
+    await page.evaluate(() => navigator.clipboard.writeText('before'));
+    await page.click('#verify');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('before');
+
+    await page.goto('https://phish.sbg-blocked.com/').catch(() => undefined);
+    await expect.poll(() => page.url()).toMatch(/\/pages\/blocked\.html\?d=sbg-blocked\.com$/);
+  });
+});
