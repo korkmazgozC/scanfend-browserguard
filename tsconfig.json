@@ -6,6 +6,7 @@
     { "path": "packages/ai-catalog" },
     { "path": "apps/extension" },
     { "path": "packages/db" },
-    { "path": "apps/api" }
+    { "path": "apps/api" },
+    { "path": "apps/console" }
   ]
 }
