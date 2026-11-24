@@ -1,0 +1,56 @@
+// Pure DLP decision logic (no DOM), unit-tested separately.
+import { strictestAction, type Action, type DataType, type Policy } from '@sbg/contracts';
+import { scan, type Counts, type Match } from '@sbg/detectors-tr';
+
+export interface Evaluation {
+  action: Action;
+  counts: Counts;
+  matches: Match[];
+  truncated: boolean;
+}
+
+export const TEXT_FILE_EXT = new Set(['txt', 'csv', 'json', 'md']);
+export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+
+export function detectedTypes(counts: Counts): DataType[] {
+  return (Object.keys(counts) as DataType[]).filter((k) => (counts[k] ?? 0) > 0);
+}
+
+/** True when every detected count is covered by what the user already approved. */
+export function coveredBy(counts: Counts, approved: Counts): boolean {
+  return detectedTypes(counts).every((k) => (counts[k] ?? 0) <= (approved[k] ?? 0));
+}
+
+export function addCounts(a: Counts, b: Counts): Counts {
+  const out: Counts = { ...a };
+  for (const k of detectedTypes(b)) out[k] = (out[k] ?? 0) + (b[k] ?? 0);
+  return out;
+}
+
+/**
+ * Returns undefined when nothing is detected or DLP is off. Masking a truncated scan would let
+ * the unscanned tail through, so `mask` is escalated to `block` in that case.
+ */
+export function evaluate(text: string, policy: Policy): Evaluation | undefined {
+  if (!policy.dlp.enabled || text.length === 0) return undefined;
+  const r = scan(text);
+  const types = detectedTypes(r.counts);
+  if (types.length === 0) return undefined;
+  let action = strictestAction(policy, types);
+  if (action === 'mask' && r.truncated) action = 'block';
+  return { action, counts: r.counts, matches: r.matches, truncated: r.truncated };
+}
+
+const RANK: Record<Action, number> = { monitor: 0, warn: 1, mask: 2, block: 3 };
+export function stricter(a: Action, b: Action): Action {
+  return RANK[b] > RANK[a] ? b : a;
+}
+
+export function fileExt(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot + 1).toLowerCase().slice(0, 10) : '';
+}
+
+export function isScannableFile(name: string, size: number): boolean {
+  return TEXT_FILE_EXT.has(fileExt(name)) && size <= MAX_TEXT_FILE_BYTES;
+}

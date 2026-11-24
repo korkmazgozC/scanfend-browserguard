@@ -1,0 +1,43 @@
+// Runtime message contracts between content scripts / pages and the service worker.
+// Every message is parsed with Zod on receipt (CLAUDE.md rules 5 and 8).
+import { DataType, EventAction, EventChannel, Policy } from '@sbg/contracts';
+import { z } from 'zod';
+
+const Counts = z.record(DataType, z.number().int().min(0).max(10000));
+
+/**
+ * What a content script may report. The service worker adds id, ts, domain and aiTool itself,
+ * derived from `sender.url` — the page can never choose them.
+ */
+export const EventDraft = z
+  .object({
+    type: z.enum(['dlp', 'ai_usage', 'password_reuse', 'phishing_warn', 'clickfix', 'error']),
+    action: EventAction.optional(),
+    channel: EventChannel.optional(),
+    counts: Counts.optional(),
+    overrideReason: z.string().max(200).optional(),
+    fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int().min(0) }).strict().optional(),
+    errorCode: z.string().max(64).optional(),
+  })
+  .strict();
+export type EventDraft = z.infer<typeof EventDraft>;
+
+const Password = z.string().min(1).max(512);
+
+export const ContentMessage = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('event'), event: EventDraft }).strict(),
+  z.object({ kind: z.literal('getPolicy') }).strict(),
+  z.object({ kind: z.literal('getWelcomeInfo') }).strict(),
+  // Passwords travel only content script → service worker over the extension IPC channel,
+  // are hashed immediately and are never stored, queued or logged.
+  z.object({ kind: z.literal('pwCapture'), password: Password }).strict(),
+  z.object({ kind: z.literal('pwCheck'), password: Password }).strict(),
+]);
+export type ContentMessage = z.infer<typeof ContentMessage>;
+
+export const PolicyReply = z.object({ policy: Policy }).strict();
+export type PolicyReply = z.infer<typeof PolicyReply>;
+export const PwCheckReply = z.object({ reuse: z.boolean() }).strict();
+export type PwCheckReply = z.infer<typeof PwCheckReply>;
+export const WelcomeInfoReply = z.object({ privacyNoticeUrl: z.string().url().optional() }).strict();
+export type WelcomeInfoReply = z.infer<typeof WelcomeInfoReply>;

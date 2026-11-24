@@ -1,0 +1,56 @@
+// Builds the extension into apps/extension/dist. `--dev` enables the storage.local test
+// config (S1-06); `--watch` rebuilds on change. Release builds never contain dev code paths.
+import { context, build } from 'esbuild';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const dev = process.argv.includes('--dev');
+const watch = process.argv.includes('--watch');
+const root = fileURLToPath(new URL('.', import.meta.url));
+const out = `${root}dist`;
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(`${out}/pages`, { recursive: true });
+
+const common = {
+  bundle: true,
+  minify: !dev,
+  sourcemap: dev ? 'inline' : false,
+  target: ['chrome120'],
+  legalComments: 'none',
+  jsx: 'automatic',
+  jsxImportSource: 'preact',
+  define: { __DEV__: JSON.stringify(dev) },
+  logLevel: 'info',
+};
+
+const entries = [
+  { entryPoints: [`${root}src/background/index.ts`], outfile: `${out}/background.js`, format: 'esm' },
+  { entryPoints: [`${root}src/content/index.ts`], outfile: `${out}/content.js`, format: 'iife' },
+  { entryPoints: [`${root}src/main-world/clipboard-hook.ts`], outfile: `${out}/clipboard-hook.js`, format: 'iife' },
+  { entryPoints: [`${root}src/pages/blocked.ts`], outfile: `${out}/pages/blocked.js`, format: 'iife' },
+  { entryPoints: [`${root}src/pages/welcome.ts`], outfile: `${out}/pages/welcome.js`, format: 'iife' },
+];
+
+function copyStatic() {
+  const manifest = JSON.parse(readFileSync(`${root}manifest.json`, 'utf8'));
+  manifest.version = JSON.parse(readFileSync(`${root}package.json`, 'utf8')).version;
+  writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest, null, 2));
+  cpSync(`${root}managed_schema.json`, `${out}/managed_schema.json`);
+  cpSync(`${root}src/pages/blocked.html`, `${out}/pages/blocked.html`);
+  cpSync(`${root}src/pages/welcome.html`, `${out}/pages/welcome.html`);
+  cpSync(`${root}src/pages/page.css`, `${out}/pages/page.css`);
+  for (const lang of ['tr', 'en']) {
+    // locales/<lang>.json is authored in chrome.i18n "messages.json" format.
+    mkdirSync(`${out}/_locales/${lang}`, { recursive: true });
+    cpSync(`${root}locales/${lang}.json`, `${out}/_locales/${lang}/messages.json`);
+  }
+}
+
+copyStatic();
+if (watch) {
+  for (const e of entries) await (await context({ ...common, ...e })).watch();
+  console.log('watching…');
+} else {
+  await Promise.all(entries.map((e) => build({ ...common, ...e })));
+}

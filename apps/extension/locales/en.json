@@ -1,0 +1,77 @@
+{
+  "appName": { "message": "Scanfend Browser Guard" },
+  "appDescription": { "message": "Enterprise browser protection: stops personal-data leaks to AI tools, phishing and ClickFix attacks on the device." },
+  "brand": { "message": "Scanfend Browser Guard" },
+
+  "type_tckn": { "message": "Turkish ID number" },
+  "type_vkn": { "message": "tax ID number" },
+  "type_iban": { "message": "IBAN" },
+  "type_card": { "message": "card number" },
+  "type_email_bulk": { "message": "bulk e-mail list" },
+  "type_phone_bulk": { "message": "bulk phone list" },
+
+  "btn_ok": { "message": "OK" },
+  "btn_cancel": { "message": "Cancel" },
+  "btn_continue": { "message": "Continue with reason" },
+  "reason_label": { "message": "Reason (required, max. 200 characters)" },
+  "reason_placeholder": { "message": "E.g. customer consent, test data…" },
+
+  "dlp_block_title": { "message": "Sensitive data blocked" },
+  "dlp_block_body": {
+    "message": "Company policy does not allow this content to be sent to $TOOL$. Detected: $TYPES$.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+  "dlp_warn_title": { "message": "Personal data warning" },
+  "dlp_warn_body": {
+    "message": "This content is about to be sent to $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; the action is recorded.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+  "dlp_mask_title": { "message": "Personal data masked" },
+  "dlp_mask_body": {
+    "message": "Personal data in the content for $TOOL$ was replaced with (*): $TYPES$. Review the text before sending.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+  "dlp_file_mask_body": {
+    "message": "The file was attached to $TOOL$ with personal data replaced by (*): $TYPES$.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+
+  "pw_reuse_title": { "message": "Your company password cannot be used here" },
+  "pw_reuse_body": {
+    "message": "$DOMAIN$ is not your company sign-in page and you typed your company password here. Submission was blocked. If this was a mistake, change your password and tell your IT team.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+
+  "phish_title": { "message": "Possible fake sign-in page" },
+  "phish_body": {
+    "message": "This page looks like a Microsoft or Google sign-in page but its address ($DOMAIN$) is not official. Do not enter your password or verification code.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+
+  "clickfix_title": { "message": "Suspicious command blocked" },
+  "clickfix_body": { "message": "This page tried to copy a command to your clipboard and was blocked. Pages that ask you to paste something into the Win+R box to \"verify\" or \"fix\" something are attacks. Do not paste anything." },
+  "clickfix_text_title": { "message": "Suspicious instructions" },
+  "clickfix_text_body": { "message": "This page asks you to run something with Windows+R and Ctrl+V. This is a known attack technique (ClickFix). Do not follow the instructions; close the page." },
+
+  "blocked_title": { "message": "This site is blocked" },
+  "blocked_body": {
+    "message": "$DOMAIN$ has been flagged as phishing or malicious by your company's security policy.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "blocked_unknown_domain": { "message": "This address" },
+  "blocked_hint": { "message": "If you think this is a mistake, contact your IT team." },
+
+  "welcome_title": { "message": "Your browser is now protected" },
+  "welcome_intro": { "message": "Your company installed Scanfend Browser Guard in this browser. This page is shown only once." },
+  "welcome_does_title": { "message": "What does it do?" },
+  "welcome_does_1": { "message": "Warns or blocks when personal data such as Turkish ID numbers, IBANs or card numbers is pasted into AI tools (ChatGPT, Gemini, Copilot, etc.)." },
+  "welcome_does_2": { "message": "Detects your company password being typed on another site and fake sign-in pages." },
+  "welcome_does_3": { "message": "Stops pages from copying malicious commands to your clipboard (ClickFix)." },
+  "welcome_does_4": { "message": "Reports which AI tools are used how often, and the installed extensions, to your company." },
+  "welcome_not_title": { "message": "What does it NOT collect?" },
+  "welcome_not_1": { "message": "Text you type or paste, file contents and your passwords never leave your device." },
+  "welcome_not_2": { "message": "Your browsing history is not collected; only daily visit counts to AI tools are reported." },
+  "welcome_not_3": { "message": "Only event summaries go to your company: event type, domain and the number of detected data types." },
+  "welcome_notice_link": { "message": "Your company's privacy notice" },
+  "welcome_ok": { "message": "Got it" }
+}

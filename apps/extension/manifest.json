@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_appName__",
+  "description": "__MSG_appDescription__",
+  "version": "0.1.0",
+  "default_locale": "tr",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "alarms", "management", "declarativeNetRequest", "identity", "identity.email"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "storage": { "managed_schema": "managed_schema.json" },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["clipboard-hook.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start", "all_frames": true }
+  ],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'" },
+  "web_accessible_resources": []
+}

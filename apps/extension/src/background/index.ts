@@ -1,0 +1,187 @@
+// Service worker entry. No state is kept in memory between wake-ups; everything is in
+// chrome.storage.local and driven by chrome.alarms (ARCHITECTURE "Service worker uykusu").
+import type { Event } from '@sbg/contracts';
+import { ContentMessage, type PolicyReply, type PwCheckReply, type WelcomeInfoReply } from '../shared/messages.js';
+import { errorCode, logCode } from '../shared/logger.js';
+import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
+import { readManagedConfig } from './config.js';
+import { blockedDomainFor } from './dnr.js';
+import { ensureEnrolled } from './enroll.js';
+import { buildEvent, hostOf, registrableDomain, systemEvent } from './events.js';
+import { collectInventory } from './inventory.js';
+import { capturePassword, isReusedPassword } from './password.js';
+import { currentPolicy, refreshPolicy } from './policy.js';
+import { FLUSH_THRESHOLD, enqueue, flush } from './queue.js';
+
+const ALARMS: Record<string, number> = { flush: 0.5, heartbeat: 1, policy: 5, inventory: 24 * 60 };
+const AI_VISIT_WINDOW_MS = 30 * 60_000;
+
+async function credsOrUndefined(): Promise<DeviceCreds | undefined> {
+  try {
+    return await ensureEnrolled();
+  } catch (err) {
+    logCode(errorCode('enroll', err));
+    return undefined;
+  }
+}
+
+async function record(event: Event | undefined): Promise<void> {
+  if (!event) return;
+  const len = await enqueue(event);
+  if (len >= FLUSH_THRESHOLD) void flush(credsOrUndefined);
+}
+
+async function recordError(code: string): Promise<void> {
+  await record(systemEvent('error', { errorCode: code.slice(0, 64) }));
+}
+
+/** Fail-open wrapper: errors become `error` events, never exceptions (CLAUDE.md rule 10). */
+async function guarded(code: string, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    logCode(errorCode(code, err));
+    await recordError(errorCode(code, err)).catch(() => undefined);
+  }
+}
+
+async function ensureAlarms(): Promise<void> {
+  for (const [name, period] of Object.entries(ALARMS)) {
+    if (!(await chrome.alarms.get(name))) {
+      await chrome.alarms.create(name, { periodInMinutes: period, delayInMinutes: Math.min(period, 1) });
+    }
+  }
+}
+
+async function syncPolicy(): Promise<void> {
+  const creds = await credsOrUndefined();
+  if (creds) await refreshPolicy(creds);
+}
+
+async function inventory(): Promise<void> {
+  await record(systemEvent('extension_inventory', { extensions: await collectInventory() }));
+}
+
+async function boot(): Promise<void> {
+  await guarded('alarms', ensureAlarms);
+  await guarded('policy', syncPolicy);
+  await record(systemEvent('heartbeat'));
+  await guarded('flush', async () => void (await flush(credsOrUndefined)));
+}
+
+async function showWelcomeOnce(): Promise<void> {
+  if (await getItem('welcomeShown')) return;
+  await setItem('welcomeShown', true);
+  await chrome.tabs.create({ url: chrome.runtime.getURL('pages/welcome.html') });
+}
+
+chrome.runtime.onInstalled.addListener((details) => {
+  void (async () => {
+    if (details.reason === chrome.runtime.OnInstalledReason.INSTALL) await guarded('welcome', showWelcomeOnce);
+    await boot();
+    await guarded('inventory', inventory);
+  })();
+});
+
+chrome.runtime.onStartup.addListener(() => void boot());
+
+chrome.storage.managed.onChanged.addListener(() => void boot());
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  switch (alarm.name) {
+    case 'flush':
+      void guarded('flush', async () => void (await flush(credsOrUndefined)));
+      break;
+    case 'heartbeat':
+      void record(systemEvent('heartbeat'));
+      break;
+    case 'policy':
+      void guarded('policy', syncPolicy);
+      break;
+    case 'inventory':
+      void guarded('inventory', inventory);
+      break;
+  }
+});
+
+// ---- Blocklisted navigations → our own blocked page -------------------------------------
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  const host = hostOf(changeInfo.url);
+  if (!host) return;
+  void guarded('blocklist', async () => {
+    const policy = await currentPolicy();
+    if (!policy.phishing.enabled) return;
+    const blocked = await blockedDomainFor(host);
+    if (!blocked) return;
+    const domain = registrableDomain(blocked); // events carry eTLD+1 only
+    const page = new URL(chrome.runtime.getURL('pages/blocked.html'));
+    page.searchParams.set('d', blocked); // the blocklist entry itself (comes from policy)
+    await chrome.tabs.update(tabId, { url: page.toString() });
+    await record(systemEvent('phishing_block', { channel: 'navigation', action: 'block', ...(domain ? { domain } : {}) }));
+  });
+});
+
+// ---- Messages from our own content scripts and pages ------------------------------------
+function hostInList(host: string | undefined, list: readonly string[]): boolean {
+  if (!host) return false;
+  return list.some((d) => {
+    const x = d.toLowerCase();
+    return host === x || host.endsWith(`.${x}`);
+  });
+}
+
+function isOwnPage(sender: chrome.runtime.MessageSender): boolean {
+  return sender.url?.startsWith(chrome.runtime.getURL('')) === true;
+}
+
+async function aiVisitAllowed(senderUrl: string | undefined): Promise<boolean> {
+  const host = hostOf(senderUrl);
+  if (!host) return false;
+  const visits = (await getItem('aiVisits')) ?? {};
+  const now = Date.now();
+  const last = visits[host];
+  if (last !== undefined && now - last < AI_VISIT_WINDOW_MS) return false;
+  const pruned = Object.fromEntries(Object.entries(visits).filter(([, ts]) => now - ts < AI_VISIT_WINDOW_MS));
+  await setItem('aiVisits', { ...pruned, [host]: now });
+  return true;
+}
+
+type Reply = PolicyReply | PwCheckReply | WelcomeInfoReply | undefined;
+
+async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender): Promise<Reply> {
+  const policy = await currentPolicy();
+  const host = hostOf(sender.url);
+  switch (msg.kind) {
+    case 'getPolicy':
+      return { policy };
+    case 'getWelcomeInfo': {
+      if (!isOwnPage(sender)) return undefined;
+      const url = policy.privacyNoticeUrl ?? (await readManagedConfig())?.privacyNoticeUrl;
+      return url ? { privacyNoticeUrl: url } : {};
+    }
+    case 'event':
+      if (msg.event.type === 'ai_usage' && !(await aiVisitAllowed(sender.url))) return undefined;
+      await record(buildEvent(msg.event, sender.url));
+      return undefined;
+    case 'pwCapture':
+      if (policy.password.enabled && hostInList(host, policy.password.idpDomains)) await capturePassword(msg.password);
+      return undefined;
+    case 'pwCheck': {
+      const allowed = hostInList(host, policy.password.idpDomains) || hostInList(host, policy.password.allowDomains);
+      if (!policy.password.enabled || allowed) return { reuse: false };
+      return { reuse: await isReusedPassword(msg.password) };
+    }
+  }
+}
+
+chrome.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  const parsed = ContentMessage.safeParse(raw);
+  if (!parsed.success) return false;
+  handle(parsed.data, sender).then(sendResponse, (err: unknown) => {
+    // Never include the message (it may hold a password) in the error.
+    void recordError(errorCode(`msg_${parsed.data.kind}`, err));
+    sendResponse(undefined);
+  });
+  return true;
+});

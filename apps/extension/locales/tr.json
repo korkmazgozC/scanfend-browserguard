@@ -1,0 +1,77 @@
+{
+  "appName": { "message": "Scanfend Browser Guard" },
+  "appDescription": { "message": "Kurumsal tarayıcı koruması: yapay zeka araçlarına kişisel veri sızıntısını, kimlik avını ve ClickFix saldırılarını cihazda durdurur." },
+  "brand": { "message": "Scanfend Browser Guard" },
+
+  "type_tckn": { "message": "TC kimlik no" },
+  "type_vkn": { "message": "vergi kimlik no" },
+  "type_iban": { "message": "IBAN" },
+  "type_card": { "message": "kart numarası" },
+  "type_email_bulk": { "message": "toplu e-posta listesi" },
+  "type_phone_bulk": { "message": "toplu telefon listesi" },
+
+  "btn_ok": { "message": "Tamam" },
+  "btn_cancel": { "message": "Vazgeç" },
+  "btn_continue": { "message": "Gerekçe ile devam et" },
+  "reason_label": { "message": "Gerekçe (zorunlu, en fazla 200 karakter)" },
+  "reason_placeholder": { "message": "Örn. müşteri onayı var, test verisi…" },
+
+  "dlp_block_title": { "message": "Hassas veri engellendi" },
+  "dlp_block_body": {
+    "message": "Kurum politikası gereği bu içerik $TOOL$ aracına gönderilemez. Tespit edilen: $TYPES$.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+  "dlp_warn_title": { "message": "Kişisel veri uyarısı" },
+  "dlp_warn_body": {
+    "message": "Bu içerik $TOOL$ aracına gönderilmek üzere ve kişisel veri içeriyor: $TYPES$. Gerçekten gerekliyse gerekçenizi yazarak devam edebilirsiniz; işlem kaydedilir.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+  "dlp_mask_title": { "message": "Kişisel veriler maskelendi" },
+  "dlp_mask_body": {
+    "message": "$TOOL$ aracına giden içerikteki kişisel veriler (*) ile gizlendi: $TYPES$. Göndermeden önce metni kontrol edin.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+  "dlp_file_mask_body": {
+    "message": "Dosyadaki kişisel veriler (*) ile gizlenerek $TOOL$ aracına eklendi: $TYPES$.",
+    "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
+  },
+
+  "pw_reuse_title": { "message": "Kurumsal şifreniz bu sitede kullanılamaz" },
+  "pw_reuse_body": {
+    "message": "$DOMAIN$ kurumunuzun giriş sayfası değil ve buraya şirket şifrenizi yazdınız. Gönderim engellendi. Yanlışlıkla yazdıysanız şifrenizi değiştirin ve BT ekibine haber verin.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+
+  "phish_title": { "message": "Olası sahte giriş sayfası" },
+  "phish_body": {
+    "message": "Bu sayfa Microsoft veya Google giriş sayfasına benziyor ama adresi ($DOMAIN$) resmi değil. Şifrenizi veya doğrulama kodunuzu girmeyin.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+
+  "clickfix_title": { "message": "Şüpheli komut engellendi" },
+  "clickfix_body": { "message": "Bu sayfa panonuza bir komut kopyalamaya çalıştı ve engellendi. \"Doğrulama\" veya \"düzeltme\" bahanesiyle Win+R penceresine bir şey yapıştırmanızı isteyen sayfalar saldırgandır. Hiçbir şey yapıştırmayın." },
+  "clickfix_text_title": { "message": "Şüpheli talimatlar" },
+  "clickfix_text_body": { "message": "Bu sayfa sizden Windows+R ve Ctrl+V ile bir şey çalıştırmanızı istiyor. Bu bilinen bir saldırı yöntemidir (ClickFix). Talimatları uygulamayın, sayfayı kapatın." },
+
+  "blocked_title": { "message": "Bu site engellendi" },
+  "blocked_body": {
+    "message": "$DOMAIN$ kurumunuzun güvenlik politikası tarafından kimlik avı veya zararlı site olarak işaretlendi.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "blocked_unknown_domain": { "message": "Bu adres" },
+  "blocked_hint": { "message": "Bunun bir hata olduğunu düşünüyorsanız BT ekibinize başvurun." },
+
+  "welcome_title": { "message": "Tarayıcınız artık korunuyor" },
+  "welcome_intro": { "message": "Şirketiniz bu tarayıcıya Scanfend Browser Guard kurdu. Bu sayfa yalnızca bir kez gösterilir." },
+  "welcome_does_title": { "message": "Ne yapar?" },
+  "welcome_does_1": { "message": "Yapay zeka araçlarına (ChatGPT, Gemini, Copilot vb.) TC kimlik no, IBAN, kart numarası gibi kişisel veriler yapıştırıldığında uyarır veya engeller." },
+  "welcome_does_2": { "message": "Şirket şifrenizin başka bir sitede yazılmasını ve sahte giriş sayfalarını tespit eder." },
+  "welcome_does_3": { "message": "Sayfaların panonuza zararlı komut kopyalamasını (ClickFix) engeller." },
+  "welcome_does_4": { "message": "Hangi yapay zeka araçlarının kaç kez kullanıldığını ve kurulu eklentileri kuruma raporlar." },
+  "welcome_not_title": { "message": "Ne toplamaz?" },
+  "welcome_not_1": { "message": "Yazdığınız veya yapıştırdığınız metinler, dosya içerikleri ve şifreleriniz cihazınızdan çıkmaz." },
+  "welcome_not_2": { "message": "Tarama geçmişiniz toplanmaz; yalnızca yapay zeka araçlarına yapılan ziyaretlerin günlük sayısı raporlanır." },
+  "welcome_not_3": { "message": "Kuruma yalnızca olay özeti gider: olay türü, alan adı ve tespit edilen veri türlerinin sayısı." },
+  "welcome_notice_link": { "message": "Şirketinizin aydınlatma metni" },
+  "welcome_ok": { "message": "Anladım" }
+}

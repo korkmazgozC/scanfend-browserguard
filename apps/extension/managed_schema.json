@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "tenantId": { "type": "string" },
+    "enrollmentToken": { "type": "string" },
+    "apiBaseUrl": { "type": "string" },
+    "privacyNoticeUrl": { "type": "string" }
+  }
+}

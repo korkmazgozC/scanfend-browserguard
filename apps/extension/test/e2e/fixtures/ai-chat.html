@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI chat (recorded DOM stand-in)</title>
+  </head>
+  <body>
+    <!-- Simplified stand-in for an AI chat composer: textarea + send button + Enter-to-send. -->
+    <form id="composer">
+      <textarea id="prompt-textarea" rows="4" cols="60"></textarea>
+      <button type="button" data-testid="send-button" id="send">Send</button>
+      <input type="file" id="file" />
+    </form>
+    <ul id="sent"></ul>
+    <script>
+      window.sent = [];
+      window.files = [];
+      const ta = document.getElementById('prompt-textarea');
+      const send = () => {
+        if (!ta.value) return;
+        window.sent.push(ta.value);
+        ta.value = '';
+      };
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          send();
+        }
+      });
+      document.getElementById('send').addEventListener('click', send);
+      document.getElementById('file').addEventListener('change', async (e) => {
+        for (const f of e.target.files) window.files.push(await f.text());
+      });
+    </script>
+  </body>
+</html>

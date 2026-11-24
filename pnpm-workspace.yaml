@@ -1,17 +1,10 @@
 packages:
   - apps/*
   - packages/*
-minimumReleaseAgeExclude:
-  - '@typescript-eslint/eslint-plugin@8.74.0'
-  - '@typescript-eslint/parser@8.74.0'
-  - '@typescript-eslint/project-service@8.74.0'
-  - '@typescript-eslint/scope-manager@8.74.0'
-  - '@typescript-eslint/tsconfig-utils@8.74.0'
-  - '@typescript-eslint/type-utils@8.74.0'
-  - '@typescript-eslint/types@8.74.0'
-  - '@typescript-eslint/typescript-estree@8.74.0'
-  - '@typescript-eslint/utils@8.74.0'
-  - '@typescript-eslint/visitor-keys@8.74.0'
-  - typescript-eslint@8.74.0
-onlyBuiltDependencies:
-  - esbuild
+  - test/contract
+allowBuilds:
+  esbuild: true
+  # testcontainers transitive deps: native/optional build steps are not needed (Docker API over socket/npipe)
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

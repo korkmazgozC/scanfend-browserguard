@@ -1,0 +1,57 @@
+// Content script entry (isolated world, all frames, document_start). Fail-open: any error is
+// reported as an `error` event and the page keeps working (CLAUDE.md rule 10).
+import { findAiTool } from '@sbg/ai-catalog';
+import { t } from '../shared/i18n.js';
+import { loadPolicy, policyRef, reportError, sendEvent } from './bus.js';
+import { installClickfixBridge } from './clickfix-bridge.js';
+import { installDlp } from './dlp.js';
+import { installPasswordGuard } from './password.js';
+import { PHISHING_THRESHOLD, collectSignals, isOfficialHost, scoreLookalike } from './phishing.js';
+import { showCard } from './ui/card.js';
+
+function guard(code: string, fn: () => void): void {
+  try {
+    fn();
+  } catch {
+    reportError(code);
+  }
+}
+
+function schedulePhishingCheck(host: string): void {
+  let done = false;
+  const run = () =>
+    guard('phishing', () => {
+      const p = policyRef.current;
+      if (done || !p.phishing.enabled) return;
+      if (isOfficialHost(host, [...p.password.idpDomains, ...p.password.allowDomains])) return;
+      if (scoreLookalike(collectSignals(document)) < PHISHING_THRESHOLD) return;
+      done = true;
+      sendEvent({ type: 'phishing_warn', action: 'warn', channel: 'page' });
+      void showCard({ variant: 'block', title: t('phish_title'), body: t('phish_body', [host]) });
+    });
+  const start = () => {
+    run();
+    setTimeout(run, 2500); // SPA login pages render late
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+}
+
+function main(): void {
+  const host = location.hostname.toLowerCase();
+  if (!host) return; // about:blank, data:, file: etc.
+  const isTop = window === window.top;
+  void loadPolicy();
+
+  guard('clickfix_init', installClickfixBridge);
+  guard('password_init', () => installPasswordGuard(host));
+
+  const tool = findAiTool(host);
+  if (tool) {
+    guard('dlp_init', () => installDlp(tool));
+    if (isTop) sendEvent({ type: 'ai_usage', channel: 'page' });
+  }
+  if (isTop && !tool) schedulePhishingCheck(host);
+}
+
+guard('content_init', main);
