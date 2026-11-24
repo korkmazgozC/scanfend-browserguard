@@ -5,7 +5,7 @@ import { DataType, DEFAULT_POLICY, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHeal
 import type pg from 'pg';
 import type { Role } from '../auth/rbac.js';
 import type { CountRow, ReportRange, ReportRaw } from '../report/model.js';
-import { createWithTenant, type WithTenant } from './with-tenant.js';
+import { createWithTenant, type TenantClient, type WithTenant } from './with-tenant.js';
 
 export interface AdminIdentity {
   adminId: string;
@@ -16,7 +16,16 @@ export interface AdminIdentity {
 
 export interface ConsoleSession extends AdminIdentity {
   mfa: boolean;
+  createdAt: Date;
   expiresAt: Date;
+}
+
+/** Console TOTP state of one admin (docs/adr/0007-konsol-totp-2fa.md). */
+export interface TotpRecord {
+  secretEnc: Buffer;
+  confirmed: boolean;
+  lastStep: number;
+  recoveryLeft: number;
 }
 
 export interface NewConsoleSession {
@@ -128,6 +137,20 @@ export interface ConsoleStore {
   policyHistory(tenantId: string, limit: number): Promise<PolicyHistoryEntry[]>;
   /** Aggregates for the Shadow AI report over Istanbul calendar days [from, to]. */
   reportData(tenantId: string, range: ReportRange): Promise<ReportRaw>;
+  getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null>;
+  /** Stores a pending (unconfirmed) secret, replacing an earlier pending one; false if a confirmed one exists. */
+  startTotp(tenantId: string, adminId: string, secretEnc: Buffer): Promise<boolean>;
+  /**
+   * Confirms the pending secret at `step`, replaces the recovery codes and upgrades the session
+   * to MFA, in one transaction. False if there is no pending secret.
+   */
+  confirmTotp(tenantId: string, adminId: string, step: number, recoveryHashes: readonly Buffer[], sessionHash: Buffer): Promise<boolean>;
+  /** Records `step` as used (only if newer than the last one) and upgrades the session; false on replay. */
+  stepUpTotp(tenantId: string, adminId: string, step: number, sessionHash: Buffer): Promise<boolean>;
+  /** Burns an unused recovery code and upgrades the session; false if unknown or already used. */
+  stepUpRecovery(tenantId: string, adminId: string, codeHash: Buffer, sessionHash: Buffer): Promise<boolean>;
+  /** Removes the TOTP secret and recovery codes of the admin. */
+  resetTotp(tenantId: string, adminId: string): Promise<void>;
   audit(tenantId: string, actor: string, action: string, target: string): Promise<void>;
 }
 
@@ -163,11 +186,20 @@ export class PgConsoleStore implements ConsoleStore {
       role: Role;
       email: string;
       mfa: boolean;
+      created_at: Date;
       expires_at: Date;
-    }>('SELECT tenant_id, admin_id, role, email, mfa, expires_at FROM console_session_lookup($1)', [idHash]);
+    }>('SELECT tenant_id, admin_id, role, email, mfa, created_at, expires_at FROM console_session_lookup($1)', [idHash]);
     const row = res.rows[0];
     if (row === undefined) return null;
-    return { tenantId: row.tenant_id, adminId: row.admin_id, role: row.role, email: row.email, mfa: row.mfa, expiresAt: row.expires_at };
+    return {
+      tenantId: row.tenant_id,
+      adminId: row.admin_id,
+      role: row.role,
+      email: row.email,
+      mfa: row.mfa,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+    };
   }
 
   async revokeSession(tenantId: string, idHash: Buffer): Promise<void> {
@@ -391,6 +423,90 @@ export class PgConsoleStore implements ConsoleStore {
         passwordReuse: await byDomain('password_reuse'),
       };
     });
+  }
+
+  async getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query<{ secret_enc: Buffer; confirmed: boolean; last_step: string; recovery_left: number }>(
+        `SELECT t.secret_enc, t.confirmed_at IS NOT NULL AS confirmed, t.last_step,
+                (SELECT count(*)::int FROM admin_recovery_codes r WHERE r.admin_id = t.admin_id AND r.used_at IS NULL) AS recovery_left
+         FROM admin_totp t WHERE t.admin_id = $1`,
+        [adminId],
+      );
+      const row = res.rows[0];
+      return row === undefined
+        ? null
+        : { secretEnc: row.secret_enc, confirmed: row.confirmed, lastStep: Number(row.last_step), recoveryLeft: row.recovery_left };
+    });
+  }
+
+  async startTotp(tenantId: string, adminId: string, secretEnc: Buffer): Promise<boolean> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query(
+        `INSERT INTO admin_totp (admin_id, tenant_id, secret_enc) VALUES ($1, $2, $3)
+         ON CONFLICT (admin_id) DO UPDATE SET secret_enc = EXCLUDED.secret_enc, last_step = 0, created_at = now()
+         WHERE admin_totp.confirmed_at IS NULL`,
+        [adminId, tenantId, secretEnc],
+      );
+      return res.rowCount === 1;
+    });
+  }
+
+  async confirmTotp(tenantId: string, adminId: string, step: number, recoveryHashes: readonly Buffer[], sessionHash: Buffer): Promise<boolean> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query(
+        'UPDATE admin_totp SET confirmed_at = now(), last_step = $2 WHERE admin_id = $1 AND confirmed_at IS NULL',
+        [adminId, step],
+      );
+      if (res.rowCount !== 1) return false;
+      await c.query('DELETE FROM admin_recovery_codes WHERE admin_id = $1', [adminId]);
+      await c.query(
+        'INSERT INTO admin_recovery_codes (admin_id, tenant_id, code_hash) SELECT $1, $2, unnest($3::bytea[])',
+        [adminId, tenantId, recoveryHashes],
+      );
+      await this.upgradeSession(c, adminId, sessionHash);
+      return true;
+    });
+  }
+
+  async stepUpTotp(tenantId: string, adminId: string, step: number, sessionHash: Buffer): Promise<boolean> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query(
+        'UPDATE admin_totp SET last_step = $2 WHERE admin_id = $1 AND confirmed_at IS NOT NULL AND last_step < $2',
+        [adminId, step],
+      );
+      if (res.rowCount !== 1) return false;
+      await this.upgradeSession(c, adminId, sessionHash);
+      return true;
+    });
+  }
+
+  async stepUpRecovery(tenantId: string, adminId: string, codeHash: Buffer, sessionHash: Buffer): Promise<boolean> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query(
+        `UPDATE admin_recovery_codes SET used_at = now()
+         WHERE admin_id = $1 AND code_hash = $2 AND used_at IS NULL
+           AND EXISTS (SELECT 1 FROM admin_totp t WHERE t.admin_id = $1 AND t.confirmed_at IS NOT NULL)`,
+        [adminId, codeHash],
+      );
+      if (res.rowCount !== 1) return false;
+      await this.upgradeSession(c, adminId, sessionHash);
+      return true;
+    });
+  }
+
+  async resetTotp(tenantId: string, adminId: string): Promise<void> {
+    await this.withTenant(tenantId, async (c) => {
+      await c.query('DELETE FROM admin_recovery_codes WHERE admin_id = $1', [adminId]);
+      await c.query('DELETE FROM admin_totp WHERE admin_id = $1', [adminId]);
+    });
+  }
+
+  private async upgradeSession(c: TenantClient, adminId: string, sessionHash: Buffer): Promise<void> {
+    await c.query(
+      'UPDATE console_sessions SET mfa = true WHERE id_hash = $1 AND admin_id = $2 AND revoked_at IS NULL AND expires_at > now()',
+      [sessionHash, adminId],
+    );
   }
 
   async audit(tenantId: string, actor: string, action: string, target: string): Promise<void> {

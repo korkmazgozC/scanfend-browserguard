@@ -85,17 +85,36 @@ SQL
 
 Roller: `owner` (her şey), `admin` (politika yazma), `viewer` (salt okuma). Oturum 8 saat sürer.
 
-**MFA.** Politika değiştirmek için oturumun MFA ile açılmış sayılması gerekir. İki yol vardır:
+**Kişisel Gmail hesapları.** Google girişi kurumsal (Workspace) hesap gerektirmez; Gmail ile de
+çalışır. Google Cloud Console'da OAuth istemcisini **External** kullanıcı tipiyle oluşturun ve
+yöneticiyi Gmail adresiyle davet edin (issuer `https://accounts.google.com`).
+
+**MFA.** Politika değiştirmek için oturumun MFA ile açılmış sayılması gerekir. Üç yol vardır:
 
 1. ID token `amr` içinde `mfa` taşır (sağlayıcı gönderiyorsa).
 2. Sağlayıcı için `SBG_OIDC_ENTRA_MFA_ENFORCED=true` / `SBG_OIDC_GOOGLE_MFA_ENFORCED=true`.
    Bunu **yalnızca** kimlik sağlayıcı konsol kullanıcılarının hepsine MFA'yı zorunlu kılıyorsa
    açın: Entra'da konsol uygulamasına "MFA gerektir" Koşullu Erişim kuralı; Google Workspace'te
-   2 Adımlı Doğrulama zorunluluğu. Google `amr` göndermediği için Google ile yazma yetkisi
-   ancak bu ayarla mümkündür.
+   2 Adımlı Doğrulama zorunluluğu. **Kişisel Gmail hesapları için açmayın.**
+3. **Konsolda iki adımlı doğrulama (TOTP, ADR-0007).** Yönetici "Güvenlik" sekmesinde
+   Google/Microsoft Authenticator kurar (girişten sonraki 15 dakika içinde) ve 10 kurtarma kodu
+   alır. Sonraki girişlerde politika değiştirmeden önce 6 haneli kodu girer. Gmail için önerilen yol.
 
-İkisi de yoksa giriş salt okumadır (konsolda "MFA yok" rozeti görünür). Denetim kaydında
-`console.login_mfa` satırının hedefi MFA'nın kaynağını gösterir: `mfa:amr` veya `mfa:idp_policy`.
+Hiçbiri yoksa giriş salt okumadır (konsolda "Doğrulanmadı" rozeti ve bir uyarı bandı görünür).
+Denetim kaydında MFA'nın kaynağı görünür: `mfa:amr`, `mfa:idp_policy`, `mfa:totp`, `mfa:recovery`.
+
+**Son çare: doğrulama uygulamasını sıfırlama.** Telefonunu ve kurtarma kodlarını kaybeden bir
+yönetici için, sunucuda (yönetici kimliğini e-postadan bulup) TOTP kaydını silin. Bir sonraki
+girişte yeniden kurulum açılır. Bu işlemi kimliği doğrulanmış bir talep üzerine yapın.
+
+```bash
+docker compose -f infra/docker-compose.yml exec -T postgres   psql -U "${POSTGRES_USER:-sbg_owner}" -d "${POSTGRES_DB:-sbg}" <<'SQL'
+DELETE FROM admin_totp WHERE admin_id = (SELECT id FROM admins WHERE lower(email) = lower('it@ornek.com.tr'));
+DELETE FROM admin_recovery_codes WHERE admin_id = (SELECT id FROM admins WHERE lower(email) = lower('it@ornek.com.tr'));
+INSERT INTO audit_log (tenant_id, actor, action, target)
+  SELECT tenant_id, 'operator', 'mfa.reset', 'operator' FROM admins WHERE lower(email) = lower('it@ornek.com.tr');
+SQL
+```
 
 ## Günlük bakım (bölümler + 90 gün saklama)
 

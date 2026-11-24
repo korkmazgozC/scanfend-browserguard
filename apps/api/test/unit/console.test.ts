@@ -5,6 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE, STATE_COOKIE, readCookie } from '../../src/auth/console-session.js';
 import { OpenIdService, emailFromClaims } from '../../src/auth/oidc.js';
+import { base32Decode, stepOf, totpAt } from '../../src/auth/totp.js';
 import { PERMISSIONS, can, permissionsOf, type Role } from '../../src/auth/rbac.js';
 import { loadConfig } from '../../src/config.js';
 import { buildServer } from '../../src/server.js';
@@ -509,6 +510,116 @@ describe('console API', () => {
 
     it('requires a session', async () => {
       expect((await app.inject({ method: 'GET', url: '/api/v1/console/events' })).statusCode).toBe(401);
+    });
+  });
+
+  describe('TOTP second factor (ADR-0007)', () => {
+    const MFA = '/api/v1/console/mfa';
+    const post = (session: string, path: string, payload?: Record<string, unknown>) =>
+      app.inject({ method: 'POST', url: `${MFA}${path}`, headers: asAdmin(session, { origin: ORIGIN }), ...(payload === undefined ? {} : { payload }) });
+    const status = async (session: string) => (await app.inject({ method: 'GET', url: MFA, headers: asAdmin(session) })).json();
+    const putPolicy = (session: string) =>
+      app.inject({ method: 'PUT', url: '/api/v1/console/policy', headers: asAdmin(session, { origin: ORIGIN }), payload: { expectedVersion: 0, policy: DEFAULT_POLICY } });
+
+    async function enroll(session: string): Promise<{ secret: Buffer; recoveryCodes: string[] }> {
+      const setup = await post(session, '/setup');
+      expect(setup.statusCode).toBe(200);
+      expect(setup.headers['cache-control']).toBe('no-store');
+      const secret = base32Decode(setup.json<{ secret: string }>().secret) ?? Buffer.alloc(0);
+      const confirm = await post(session, '/confirm', { code: totpAt(secret, stepOf(now)) });
+      expect(confirm.statusCode).toBe(200);
+      return { secret, recoveryCodes: confirm.json<{ recoveryCodes: string[] }>().recoveryCodes };
+    }
+
+    it('an admin without IdP MFA enrolls, the same session becomes MFA and can write the policy', async () => {
+      const session = await sessionFor('admin');
+      expect(await status(session)).toEqual({ enrolled: false, sessionMfa: false, canEnroll: true, recoveryCodesLeft: 0 });
+      expect((await putPolicy(session)).json()).toMatchObject({ error: 'mfa_required' });
+
+      const setup = await post(session, '/setup');
+      const body = setup.json<{ secret: string; otpauthUri: string }>();
+      expect(body.otpauthUri).toContain(`secret=${body.secret}`);
+      // Wrong code: rejected, session unchanged.
+      expect((await post(session, '/confirm', { code: '000000' })).json()).toMatchObject({ error: 'invalid_code' });
+      const secret = base32Decode(body.secret) ?? Buffer.alloc(0);
+      const confirm = await post(session, '/confirm', { code: totpAt(secret, stepOf(now)) });
+      expect(confirm.statusCode).toBe(200);
+      expect(confirm.json<{ recoveryCodes: string[] }>().recoveryCodes).toHaveLength(10);
+      expect(await status(session)).toEqual({ enrolled: true, sessionMfa: true, canEnroll: false, recoveryCodesLeft: 10 });
+      expect((await putPolicy(session)).statusCode).toBe(200);
+      expect(store.auditLog.map((r) => r.action)).toContain('mfa.enroll');
+      // The secret is stored sealed, never in clear.
+      const stored = [...store.totp.values()][0];
+      expect(stored?.secretEnc.includes(secret)).toBe(false);
+      // A confirmed authenticator cannot be overwritten.
+      expect((await post(session, '/setup')).statusCode).toBe(409);
+    });
+
+    it('a later login steps up with a code; the same code cannot be replayed', async () => {
+      const email = `stepup-${randomUUID().slice(0, 8)}@gmail.example`;
+      store.invite(A, idp.issuer, email, 'owner');
+      const user = { sub: randomUUID(), email, emailVerified: true };
+      const first = await login(user);
+      const { secret } = await enroll(first);
+
+      now += 60_000;
+      const second = await login(user);
+      expect(await status(second)).toMatchObject({ enrolled: true, sessionMfa: false });
+      const code = totpAt(secret, stepOf(now));
+      expect((await post(second, '/verify', { code })).statusCode).toBe(204);
+      expect(await status(second)).toMatchObject({ sessionMfa: true });
+      expect(store.auditLog.at(-1)).toMatchObject({ action: 'console.mfa_stepup', target: 'mfa:totp' });
+
+      const third = await login(user);
+      expect((await post(third, '/verify', { code })).json()).toMatchObject({ error: 'invalid_code' });
+      expect(await status(third)).toMatchObject({ sessionMfa: false });
+    });
+
+    it('recovery codes work once, case- and dash-insensitively', async () => {
+      const email = `rec-${randomUUID().slice(0, 8)}@gmail.example`;
+      store.invite(A, idp.issuer, email, 'admin');
+      const user = { sub: randomUUID(), email, emailVerified: true };
+      const { recoveryCodes } = await enroll(await login(user));
+      const code = recoveryCodes[3] ?? '';
+      const s2 = await login(user);
+      expect((await post(s2, '/verify', { recoveryCode: code.toUpperCase().replace('-', '') })).statusCode).toBe(204);
+      expect(await status(s2)).toMatchObject({ sessionMfa: true, recoveryCodesLeft: 9 });
+      expect(store.auditLog.at(-1)).toMatchObject({ target: 'mfa:recovery' });
+      const s3 = await login(user);
+      expect((await post(s3, '/verify', { recoveryCode: code })).statusCode).toBe(400);
+    });
+
+    it('enrollment needs a fresh login; verify is rate-limited per admin; reset needs MFA', async () => {
+      const session = await sessionFor('admin');
+      now += 16 * 60_000;
+      expect(await status(session)).toMatchObject({ canEnroll: false });
+      expect((await post(session, '/setup')).json()).toMatchObject({ error: 'reauth_required' });
+      expect((await post(session, '/verify', { code: '123456' })).statusCode).toBe(409);
+      expect((await post(session, '/reset')).json()).toMatchObject({ error: 'mfa_required' });
+
+      const fresh = await sessionFor('admin');
+      await enroll(fresh);
+      const codes: number[] = [];
+      // 1 attempt was used by /confirm; 4 more wrong ones are allowed, then 429.
+      for (let i = 0; i < 5; i++) codes.push((await post(fresh, '/verify', { code: '000000' })).statusCode);
+      expect(codes).toEqual([400, 400, 400, 400, 429]);
+      expect((await post(fresh, '/reset')).statusCode).toBe(204);
+      expect(await status(fresh)).toMatchObject({ enrolled: false });
+    });
+
+    it('rejects malformed bodies, cross-origin posts and missing sessions; tenants are isolated', async () => {
+      const session = await sessionFor('viewer');
+      for (const bad of [{}, { code: '12345' }, { code: 123456 }, { code: '123456', extra: 1 }, { recoveryCode: 'x' }]) {
+        expect((await post(session, '/verify', bad)).statusCode, JSON.stringify(bad)).toBe(400);
+      }
+      const cross = await app.inject({ method: 'POST', url: `${MFA}/setup`, headers: asAdmin(session, { origin: 'https://evil.example' }) });
+      expect(cross.statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: MFA })).statusCode).toBe(401);
+      // An admin of tenant B never sees tenant A's authenticator.
+      const a = await sessionFor('admin');
+      await enroll(a);
+      const b = await sessionFor('admin', { tenant: B });
+      expect(await status(b)).toMatchObject({ enrolled: false });
     });
   });
 

@@ -5,6 +5,8 @@ export type ErrorCode =
   | 'unauthorized'
   | 'forbidden'
   | 'mfa_required'
+  | 'reauth_required'
+  | 'invalid_code'
   | 'conflict'
   | 'not_found'
   | 'payload_too_large'

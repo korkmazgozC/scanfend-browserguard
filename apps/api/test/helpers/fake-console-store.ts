@@ -15,6 +15,7 @@ import type {
   PolicyHistoryEntry,
   PolicyUpdateResult,
   StoredPolicy,
+  TotpRecord,
 } from '../../src/db/console-store.js';
 import { HEALTH_RANK, nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
 import type { ReportRange, ReportRaw } from '../../src/report/model.js';
@@ -30,7 +31,9 @@ export interface FakeAdmin {
 
 export class FakeConsoleStore implements ConsoleStore {
   readonly admins: FakeAdmin[] = [];
-  readonly sessions = new Map<string, NewConsoleSession & { revoked: boolean }>();
+  readonly sessions = new Map<string, NewConsoleSession & { revoked: boolean; createdAt: Date }>();
+  readonly totp = new Map<string, { tenantId: string; secretEnc: Buffer; confirmed: boolean; lastStep: number }>();
+  readonly recovery = new Map<string, { tenantId: string; adminId: string; used: boolean }>();
   readonly events: { tenantId: string; userEmail: string | null; event: Event }[] = [];
   readonly devices: (Omit<DeviceRow, 'health'> & { tenantId: string; revokedAt: Date | null })[] = [];
   readonly policies = new Map<string, Omit<StoredPolicy, 'updatedBy'>>();
@@ -57,7 +60,7 @@ export class FakeConsoleStore implements ConsoleStore {
   }
 
   async createSession(s: NewConsoleSession): Promise<void> {
-    this.sessions.set(s.idHash.toString('hex'), { ...s, revoked: false });
+    this.sessions.set(s.idHash.toString('hex'), { ...s, revoked: false, createdAt: new Date(this.now()) });
   }
 
   async findSession(idHash: Buffer): Promise<ConsoleSession | null> {
@@ -65,7 +68,7 @@ export class FakeConsoleStore implements ConsoleStore {
     if (s === undefined || s.revoked || s.expiresAt.getTime() <= this.now()) return null;
     const a = this.admins.find((x) => x.adminId === s.adminId && x.tenantId === s.tenantId);
     if (a === undefined) return null;
-    return { tenantId: s.tenantId, adminId: a.adminId, role: a.role, email: a.email, mfa: s.mfa, expiresAt: s.expiresAt };
+    return { tenantId: s.tenantId, adminId: a.adminId, role: a.role, email: a.email, mfa: s.mfa, createdAt: s.createdAt, expiresAt: s.expiresAt };
   }
 
   async revokeSession(tenantId: string, idHash: Buffer): Promise<void> {
@@ -148,6 +151,58 @@ export class FakeConsoleStore implements ConsoleStore {
         passwordReuse: { total: 0, domains: [] },
       }
     );
+  }
+
+  async getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null> {
+    const t = this.totp.get(adminId);
+    if (t === undefined || t.tenantId !== tenantId) return null;
+    const recoveryLeft = [...this.recovery.values()].filter((r) => r.adminId === adminId && !r.used).length;
+    return { secretEnc: t.secretEnc, confirmed: t.confirmed, lastStep: t.lastStep, recoveryLeft };
+  }
+
+  async startTotp(tenantId: string, adminId: string, secretEnc: Buffer): Promise<boolean> {
+    const t = this.totp.get(adminId);
+    if (t !== undefined && (t.confirmed || t.tenantId !== tenantId)) return false;
+    this.totp.set(adminId, { tenantId, secretEnc, confirmed: false, lastStep: 0 });
+    return true;
+  }
+
+  async confirmTotp(tenantId: string, adminId: string, step: number, hashes: readonly Buffer[], sessionHash: Buffer): Promise<boolean> {
+    const t = this.totp.get(adminId);
+    if (t === undefined || t.tenantId !== tenantId || t.confirmed) return false;
+    t.confirmed = true;
+    t.lastStep = step;
+    for (const [k, r] of this.recovery) if (r.adminId === adminId) this.recovery.delete(k);
+    for (const h of hashes) this.recovery.set(`${adminId}:${h.toString('hex')}`, { tenantId, adminId, used: false });
+    this.upgrade(tenantId, adminId, sessionHash);
+    return true;
+  }
+
+  async stepUpTotp(tenantId: string, adminId: string, step: number, sessionHash: Buffer): Promise<boolean> {
+    const t = this.totp.get(adminId);
+    if (t === undefined || t.tenantId !== tenantId || !t.confirmed || t.lastStep >= step) return false;
+    t.lastStep = step;
+    this.upgrade(tenantId, adminId, sessionHash);
+    return true;
+  }
+
+  async stepUpRecovery(tenantId: string, adminId: string, codeHash: Buffer, sessionHash: Buffer): Promise<boolean> {
+    const r = this.recovery.get(`${adminId}:${codeHash.toString('hex')}`);
+    if (r === undefined || r.tenantId !== tenantId || r.used || this.totp.get(adminId)?.confirmed !== true) return false;
+    r.used = true;
+    this.upgrade(tenantId, adminId, sessionHash);
+    return true;
+  }
+
+  async resetTotp(tenantId: string, adminId: string): Promise<void> {
+    if (this.totp.get(adminId)?.tenantId !== tenantId) return;
+    this.totp.delete(adminId);
+    for (const [k, r] of this.recovery) if (r.adminId === adminId) this.recovery.delete(k);
+  }
+
+  private upgrade(tenantId: string, adminId: string, sessionHash: Buffer): void {
+    const s = this.sessions.get(sessionHash.toString('hex'));
+    if (s !== undefined && s.tenantId === tenantId && s.adminId === adminId && !s.revoked) s.mfa = true;
   }
 
   async audit(tenantId: string, actor: string, action: string, target: string): Promise<void> {
