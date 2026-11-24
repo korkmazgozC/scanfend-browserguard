@@ -65,7 +65,7 @@ sınırlı ve ölçülü denetim; gizli izleme hukuka aykırı; log incelemesi d
 - Tarama geçmişi toplanmaz; sadece katalogdaki AI/SaaS alan adları için günlük sayılar.
 - İçerik ve eşleşen değerler cihazdan çıkmaz.
 - İlk çalıştırmada kullanıcı bilgilendirilir (F9).
-- Olaylar 90 gün sonra silinir (zamanlanmış iş + test).
+- Olaylar 90 gün sonra silinir (zamanlanmış iş + test): compose `maintenance` servisi her gün `events_maintenance()` çalıştırır (`apps/api/src/cli/maintenance.ts`).
 - Scanfend veri işleyen, müşteri veri sorumlusu; veri işleme sözleşmesi şablonu satış paketinde.
 
 ## 6. CI güvenlik kapıları

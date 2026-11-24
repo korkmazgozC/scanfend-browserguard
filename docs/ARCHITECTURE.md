@@ -145,7 +145,7 @@ tenants(id, name, created_at)
 enrollment_tokens(id, tenant_id, token_hash, expires_at, revoked_at)
 devices(id, tenant_id, secret_hash, user_email, browser, last_seen_at, revoked_at)
 policies(tenant_id, version, body jsonb, updated_by, updated_at)
-events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümleme, 90 gün saklama
+events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümleme, 90 gün saklama (`maintenance` servisi, günlük)
 ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)
 extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)  -- risk_score: ingest'te 0–100 (izin ağırlıkları, tüm siteler, sideload; admin kurulumu yarı)
 admins(id, tenant_id, oidc_issuer, oidc_sub, email, role)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
