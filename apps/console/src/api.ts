@@ -1,12 +1,14 @@
 // The console's only network module. Every response is parsed with the shared Zod contract;
 // anything that does not match is treated as an error and never rendered.
 import {
+  ConsoleDevicesResponse,
   ConsoleEventsResponse,
   ConsoleMe,
   ConsolePolicyHistory,
   ConsolePolicyResponse,
   ConsolePolicySaved,
   ConsoleProviders,
+  type DeviceHealth,
   type EventType,
   type Policy,
 } from '@sbg/contracts';
@@ -42,6 +44,8 @@ export function createApi(fetchImpl: FetchLike) {
       }
       return get(`/api/v1/console/events?${q.toString()}`, ConsoleEventsResponse);
     },
+    devices: (health?: DeviceHealth) =>
+      get(`/api/v1/console/devices${health === undefined ? '' : `?health=${health}`}`, ConsoleDevicesResponse),
     policy: () => get('/api/v1/console/policy', ConsolePolicyResponse),
     policyHistory: () => get('/api/v1/console/policy/history', ConsolePolicyHistory),
     savePolicy: async (expectedVersion: number, policy: Policy) => {

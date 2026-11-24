@@ -127,6 +127,7 @@ sayfa başlığı, DOM parçası.
 | `POST /api/v1/events` | cihaz | `EventBatch`; 200 olaya kadar; cihaz başı 60 istek/dk |
 | `GET /api/v1/intel/blocklist` | cihaz | Kiracıya özel + genel engel listesi, sürümlü |
 | `/api/v1/console/*` | OIDC oturumu + RBAC | Konsol uçları |
+| `GET /api/v1/console/devices?health=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet |
 | `GET/PUT /api/v1/console/policy`, `GET /api/v1/console/policy/history` | `policy:read` / `policy:write` + MFA | Sürümlü politika (iyimser eşzamanlılık, 409), denetim kaydından değişiklik geçmişi |
 
 Cihaz kimlik doğrulaması: `Authorization: Device <deviceId>.<HMAC-SHA256(deviceSecret, method|path|ts|sha256(body))>`

@@ -29,6 +29,22 @@ export function detailOf(lang: Lang, e: ConsoleEvent): string[] {
   return parts;
 }
 
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['day', 86_400_000],
+  ['hour', 3_600_000],
+  ['minute', 60_000],
+];
+
+/** "5 dakika önce" / "5 minutes ago"; under a minute reads as "now". */
+export function formatRelative(lang: Lang, iso: string, now: number): string {
+  const diff = Date.parse(iso) - now;
+  const rtf = new Intl.RelativeTimeFormat(lang === 'tr' ? 'tr-TR' : 'en-GB', { numeric: 'auto' });
+  for (const [unit, ms] of UNITS) {
+    if (Math.abs(diff) >= ms) return rtf.format(Math.trunc(diff / ms), unit);
+  }
+  return rtf.format(0, 'minute');
+}
+
 export function formatTime(lang: Lang, iso: string): string {
   return new Intl.DateTimeFormat(lang === 'tr' ? 'tr-TR' : 'en-GB', {
     dateStyle: 'short',

@@ -72,7 +72,14 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 
 - [x] **S4-01 Politika ekranı** (sürümlü, denetim kaydına yazılır)
   - Durum (2026-11-24): Konsolda "Politika" sekmesi: mod, veri türü başına DLP eylemi, onaylı AI araçları (katalogdan), şifre koruması (IdP / izinli alan adları), kimlik avı, ClickFix, aydınlatma metni adresi. Her kayıt yeni sürüm + `policy.update` denetim kaydı (`v<n>:<değişen bölümler>`); değişiklik yoksa sürüm oluşmaz. Eşzamanlı düzenlemede 409 + güncel sürüm yeniden yüklenir. Değişiklik geçmişi (sürüm, kim, hangi bölüm) `GET /console/policy/history`. Alan adları ve https zorunluluğu hem konsolda hem API'de aynı Zod şemasıyla (`PolicyInput`) doğrulanır; `blocklistVersion` sunucu yönetir. Yazma: `policy:write` + MFA. Birim, PostgreSQL entegrasyon ve tarayıcı (sahte IdP) ile doğrulandı.
-- [ ] **S4-02 Cihazlar ve sağlık** (son kalp atışı, eklenti kapalı uyarısı)
+- [x] **S4-02 Cihazlar ve sağlık** (son kalp atışı, eklenti kapalı uyarısı)
+  - Durum (2026-11-24): Konsolda "Cihazlar" sekmesi (tüm roller, `devices:read`). Durum son temastan hesaplanır
+    (son görülme yoksa kayıt zamanı): **Aktif** < 15 dk, **Sessiz** 15 dk–72 sa (tarayıcı kapalı olabilir),
+    **Eklenti kapalı olabilir** > 72 sa (kırmızı, üstte uyarı bandı), **İptal edildi**. Eşikler kullanıcı
+    tarafından seçildi; tek kaynak `@sbg/contracts` `deviceHealth`, SQL aynı sabitleri kullanır. Liste en kötü
+    durum önce, en fazla 500 cihaz; özet sayılar kiracının tüm cihazları üzerinden. Birim, PostgreSQL entegrasyon
+    (eşikler + RLS) ve tarayıcıda doğrulandı (`docs/screenshots/console-devices.jpg`). Cihaz iptali (revoke) bu
+    görevin kapsamında değil.
 - [ ] **S4-03 Gölge AI Raporu PDF** (PRD'deki 6 bölüm), `monitor_only` modu
 - [x] **S4-04 İlk çalıştırma bilgilendirmesi** (F9)
 - [ ] **S4-05 Dağıtım kılavuzu**: GPO, Intune, Google Admin için adım adım (Türkçe)

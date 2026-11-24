@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiFailure, createApi } from '../src/api.js';
 import { App } from '../src/App.js';
-import { detailOf, siteOf } from '../src/format.js';
+import { detailOf, formatRelative, siteOf } from '../src/format.js';
 import { fromDraft, validateDraft } from '../src/pages/Policy.js';
 import { detectLang, translate } from '../src/i18n.js';
 import en from '../locales/en.json';
@@ -294,5 +294,77 @@ describe('policy draft helpers', () => {
     expect(validateDraft(draft({ idpDomains: '' }), t).errors).toEqual({ idpDomains: 'policy_err_idp_required' });
     expect(validateDraft(draft({ privacyNoticeUrl: 'http://example.com' }), t).errors).toEqual({ privacyNoticeUrl: 'policy_err_url' });
     expect(validateDraft(draft({ privacyNoticeUrl: 'https://example.com/kvkk' }), t).policy?.privacyNoticeUrl).toBe('https://example.com/kvkk');
+  });
+});
+
+describe('devices page (S4-02)', () => {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const device = (over: Record<string, unknown>) => ({
+    id: randomUUID(),
+    userEmail: 'user@corp.example.test',
+    browser: 'chrome',
+    browserVersion: '142',
+    extensionVersion: '0.1.0',
+    os: 'win',
+    enrolledAt: '2026-10-01T10:00:00.000Z',
+    lastSeenAt: ago(2 * 60_000),
+    health: 'active',
+    ...over,
+  });
+  const LIST = {
+    devices: [
+      device({ userEmail: XSS.slice(0, 40), lastSeenAt: null, health: 'stale', browser: 'edge' }),
+      device({ lastSeenAt: ago(80 * 3_600_000), health: 'stale' }),
+      device({ lastSeenAt: ago(5 * 3_600_000), health: 'quiet' }),
+      device({}),
+    ],
+    summary: { stale: 2, quiet: 1, active: 1, revoked: 0 },
+    truncated: false,
+  };
+
+  it('shows the summary, the 72-hour warning and per-device health; hostile values stay text', async () => {
+    const { host, calls } = await render(
+      { 'GET /api/v1/console/me': () => json(200, ME), 'GET /api/v1/console/devices': () => json(200, LIST) },
+      '/devices',
+    );
+    expect(calls).toContain('GET /api/v1/console/devices');
+    expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('Cihazlar');
+    expect(host.querySelector('.summary')?.textContent).toContain('4 cihaz');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('2 cihazdan 72 saattir');
+    const rows = [...host.querySelectorAll('tbody tr')];
+    expect(rows.map((r) => r.getAttribute('data-health'))).toEqual(['stale', 'stale', 'quiet', 'active']);
+    expect(rows[0]?.textContent).toContain('Kayıttan beri görülmedi');
+    expect(rows[0]?.textContent).toContain('Edge 142');
+    expect(rows[2]?.textContent).toContain('5 saat önce');
+    expect(host.querySelector('tbody img')).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it('filters by health through the API and hides the warning when nothing is stale', async () => {
+    const { host, calls } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, ME),
+        'GET /api/v1/console/devices': () => json(200, { devices: [], summary: { stale: 0, quiet: 0, active: 0, revoked: 0 }, truncated: false }),
+      },
+      '/devices',
+    );
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('Gösterilecek cihaz yok.');
+    const select = host.querySelector('select') as HTMLSelectElement;
+    await act(async () => setValue(select, 'stale'));
+    await settle();
+    expect(calls).toContain('GET /api/v1/console/devices?health=stale');
+  });
+
+  it('rejects a devices response outside the contract', async () => {
+    const api = createApi(async () => json(200, { ...LIST, devices: [{ ...LIST.devices[0], secret: 'x' }] }));
+    await expect(api.devices()).rejects.toBeInstanceOf(ApiFailure);
+  });
+
+  it('formats relative times in both languages', () => {
+    const now = Date.parse('2026-11-24T12:00:00.000Z');
+    expect(formatRelative('tr', '2026-11-24T11:55:00.000Z', now)).toBe('5 dakika önce');
+    expect(formatRelative('en', '2026-11-21T12:00:00.000Z', now)).toBe('3 days ago');
+    expect(formatRelative('en', '2026-11-24T11:59:40.000Z', now)).toBe('this minute');
   });
 });
