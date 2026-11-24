@@ -18,6 +18,7 @@ verisi (TCKN, VKN, TR IBAN, kart) sızmasını, kimlik avını ve ClickFix sald�
 | `docs/SECURITY.md` | Her PR'dan önce; izin, ağ çağrısı, DOM veya kimlik koduna dokunuyorsan mutlaka |
 | `docs/DETECTORS.md` | `packages/detectors-tr` üzerinde çalışırken |
 | `docs/SECURITY-REVIEW-S4-07.md` | Yayın öncesi güvenlik turu: bulgular, saldırgan sayfa seti, açık kalan hesap/süreç maddeleri |
+| `docs/MANUAL-TEST.md` | Kurulu eklentiyi elle denerken: yerel test sayfaları (`scripts/manual-test`), senaryolar, beklenen sonuçlar |
 | `docs/DEPLOYMENT.md` | Kurulum yolları (GPO, Intune, Google Admin, macOS) veya yönetilen yapılandırma değişirse |
 | `docs/ROADMAP.md` | Sıradaki işi seçerken; görevler ve kabul kriterleri burada |
 | `docs/adr/` | Mimari bir kararı değiştirmek istiyorsan (yeni ADR yaz, eskisini silme) |

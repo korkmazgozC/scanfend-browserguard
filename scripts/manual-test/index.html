@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Scanfend Browser Guard — elle test</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 860px; margin: 32px auto; padding: 0 16px; line-height: 1.5; color: #0f172a; }
+      h2 { margin-top: 28px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+      pre { background: #f1f5f9; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; user-select: all; }
+      code { background: #f1f5f9; padding: 1px 4px; border-radius: 4px; user-select: all; }
+      .note { color: #475569; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <!-- Test page index. All values are generated test vectors from docs/DETECTORS.md, not real people or accounts. -->
+    <h1>Elle test sayfaları</h1>
+    <p class="note">Ayrıntılı adımlar: <code>docs/MANUAL-TEST.md</code>. Değerler üretilmiş test verisidir (docs/DETECTORS.md); gerçek kişi veya hesap değildir.
+      Metin kutularına bir kez tıklayınca tamamı seçilir.</p>
+
+    <h2>1. Yapay zekaya veri sızıntısı (ChatGPT, Gemini, Claude, Copilot…)</h2>
+    <p>Bir yapay zeka sitesinin mesaj kutusuna yapıştırın. Varsayılan politikada:</p>
+    <p>Kart → <strong>engellenir</strong>:</p>
+    <pre>Kart numaram 4969653287101221, son kullanma 12/29</pre>
+    <p>TC kimlik no → <strong>uyarı</strong> (gerekçe yazıp devam edebilirsiniz):</p>
+    <pre>Müşterinin TC kimlik numarası 20433218148</pre>
+    <p>IBAN → <strong>maskelenir</strong> (*** olarak yapıştırılır):</p>
+    <pre>Ödemeyi TR820082101034131647525534 hesabına yapın</pre>
+    <p>VKN (yalnızca "vergi no" gibi bir bağlamla) → <strong>uyarı</strong>:</p>
+    <pre>Firmanın Vergi No: 2654235111</pre>
+    <p>Toplu e-posta (5 farklı adres) → <strong>uyarı</strong>:</p>
+    <pre>ali@ornek.test, ayse@ornek.test, mehmet@ornek.test, zeynep@ornek.test, can@ornek.test</pre>
+    <p>Yakalanmaması gerekenler (geçersiz kontrol hanesi):</p>
+    <pre>20433218149 TR820082101034131647525535 4969653287101222</pre>
+    <p>Dosya yükleme testi: <a download="kartlar.csv" href="data:text/csv;charset=utf-8,ad%2Ckart%0AAli%2C4969653287101221%0AAyse%2C9792514627048286%0A">kartlar.csv indir</a>, sonra yapay zeka sitesine dosya olarak ekleyin → engellenir.</p>
+
+    <h2>2. ClickFix (panoya zararlı komut yazma)</h2>
+    <p><a href="http://clickfix.localhost:8787/">clickfix.localhost</a>: "Ben robot değilim" düğmesi panoya komut yazmaya çalışır → engellenir. "Kodu kopyala" (normal kopyalama) çalışır.</p>
+    <p><a href="http://realms.localhost:8787/">realms.localhost</a>: aynı saldırının iframe / açılır pencere varyantları.</p>
+
+    <h2>3. Kimlik avı</h2>
+    <p><a href="http://micros0ft-login.localhost:8787/">micros0ft-login.localhost</a>: Microsoft'u taklit eden giriş sayfası → uyarı.</p>
+    <p><a href="http://engelli.localhost:8787/">engelli.localhost</a>: engel listesindeki alan adı → eklentinin engelleme sayfası.</p>
+
+    <h2>4. Kurumsal parolanın başka sitede kullanılması</h2>
+    <p>Önce konsolda Politika → "Kimlik sağlayıcı alan adları" listesine <code>idp.localhost</code> ekleyin.</p>
+    <p>1) <a href="http://idp.localhost:8787/">idp.localhost</a>: test parolasıyla "giriş yapın" (<code>Deneme-Parola-2026</code>).</p>
+    <p>2) <a href="http://diger-site.localhost:8787/">diger-site.localhost</a>: aynı parolayı yazın → alan temizlenir, form gönderilmez.</p>
+  </body>
+</html>
