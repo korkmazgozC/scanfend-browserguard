@@ -52,6 +52,9 @@ services:
     image: sbg-api:local
     command: ['node', 'dist/maintenance.js']
     restart: unless-stopped
+    # The image's HEALTHCHECK probes the API's HTTP port; this service has none.
+    healthcheck:
+      disable: true
     environment:
       DATABASE_URL_OWNER: postgres://${POSTGRES_USER:-sbg_owner}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sbg}
     depends_on:
