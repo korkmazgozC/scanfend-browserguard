@@ -10,7 +10,7 @@ kullanılmaz; hatalı alarmın ana kaynağı budur.
 export type DataType = 'tckn' | 'vkn' | 'iban' | 'card' | 'email_bulk' | 'phone_bulk';
 export interface Match { type: DataType; start: number; end: number } // değer DÖNDÜRÜLMEZ
 export interface ScanResult { counts: Partial<Record<DataType, number>>; matches: Match[]; truncated: boolean }
-export function scan(text: string, opts?: { maxChars?: number }): ScanResult; // varsayılan maxChars 200_000
+export function scan(text: string, opts?: { maxChars?: number }): ScanResult; // varsayılan maxChars 200_000; eklenti DLP'si 5_000_000 ile çağırır
 export function mask(text: string, matches: Match[]): string; // eşleşmeleri '*' ile değiştirir, uzunluğu korur
 ```
 
