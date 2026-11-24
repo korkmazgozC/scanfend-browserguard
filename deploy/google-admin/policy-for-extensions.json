@@ -1,0 +1,6 @@
+{
+  "tenantId": { "Value": "00000000-0000-0000-0000-000000000000" },
+  "enrollmentToken": { "Value": "KAYIT_JETONU_BURAYA" },
+  "apiBaseUrl": { "Value": "https://guard.ornek.com.tr" },
+  "privacyNoticeUrl": { "Value": "https://intranet.ornek.com.tr/aydinlatma-metni" }
+}

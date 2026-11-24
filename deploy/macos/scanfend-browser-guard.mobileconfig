@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Scanfend Browser Guard - macOS configuration profile (Jamf, Intune for macOS, Kandji ...).
+  Replace every __PLACEHOLDER__: extension ids from the stores, your tenant id, enrollment token,
+  API address, and fresh UUIDs from `uuidgen` for the four PayloadUUID values.
+-->
+<plist version="1.0">
+<dict>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadIdentifier</key><string>com.scanfend.browserguard</string>
+  <key>PayloadUUID</key><string>__UUID_1__</string>
+  <key>PayloadDisplayName</key><string>Scanfend Browser Guard</string>
+  <key>PayloadScope</key><string>System</string>
+  <key>PayloadContent</key>
+  <array>
+    <!-- Chrome: force install -->
+    <dict>
+      <key>PayloadType</key><string>com.google.Chrome</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadIdentifier</key><string>com.scanfend.browserguard.chrome</string>
+      <key>PayloadUUID</key><string>__UUID_2__</string>
+      <key>ExtensionInstallForcelist</key>
+      <array><string>__CHROME_EXTENSION_ID__;https://clients2.google.com/service/update2/crx</string></array>
+    </dict>
+    <!-- Chrome: the extension's managed configuration -->
+    <dict>
+      <key>PayloadType</key><string>com.google.Chrome.extensions.__CHROME_EXTENSION_ID__</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadIdentifier</key><string>com.scanfend.browserguard.chrome.config</string>
+      <key>PayloadUUID</key><string>__UUID_3__</string>
+      <key>tenantId</key><string>__TENANT_ID__</string>
+      <key>enrollmentToken</key><string>__ENROLLMENT_TOKEN__</string>
+      <key>apiBaseUrl</key><string>__API_BASE_URL__</string>
+    </dict>
+    <!-- Edge: force install. For the managed configuration add a payload of type
+         com.microsoft.Edge.extensions.__EDGE_EXTENSION_ID__ with the same three keys. -->
+    <dict>
+      <key>PayloadType</key><string>com.microsoft.Edge</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadIdentifier</key><string>com.scanfend.browserguard.edge</string>
+      <key>PayloadUUID</key><string>__UUID_4__</string>
+      <key>ExtensionInstallForcelist</key>
+      <array><string>__EDGE_EXTENSION_ID__;https://edge.microsoft.com/extensionwebstorebase/v1/crx</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

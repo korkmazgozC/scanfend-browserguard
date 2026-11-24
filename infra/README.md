@@ -54,6 +54,9 @@ Kayıt anahtarının **sadece SHA-256 özeti** saklanır. Anahtar yalnızca yön
 (`enrollmentToken`) yazılır; ekrandan kopyaladıktan sonra terminal geçmişini temizleyin.
 Her komut denetim kaydına `operator` olarak yazılır.
 
+Eklentiyi bu değerlerle cihazlara dağıtmak için: [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md)
+(GPO, Intune, Google Yönetici Konsolu, macOS).
+
 ## Yönetim konsolu (OIDC girişi)
 
 Konsol statik dosyalarını derleyip Caddy'ye verin ve en az bir kimlik sağlayıcı tanımlayın:

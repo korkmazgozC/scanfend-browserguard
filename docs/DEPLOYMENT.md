@@ -1,0 +1,253 @@
+# Dağıtım kılavuzu (S4-05)
+
+Bu kılavuz Scanfend Browser Guard eklentisini kurum bilgisayarlarına **zorunlu kurmayı** ve
+kurumunuzun Scanfend sunucusuna **otomatik kaydetmeyi** anlatır. Üç yol vardır. Ortamınıza uyanı
+seçin, aynı cihaza birden fazlasını uygulamayın.
+
+| Ortam | Bölüm | Chrome | Edge |
+| --- | --- | --- | --- |
+| Active Directory etki alanı | [GPO](#2-windows-grup-ilkesi-gpo) | ✓ | ✓ |
+| Microsoft Intune (Windows) | [Intune](#3-microsoft-intune) | ✓ | ✓ |
+| Google Yönetici Konsolu (Chrome Enterprise Core, ChromeOS) | [Google Admin](#4-google-yönetici-konsolu) | ✓ | — |
+| macOS (Jamf, Intune, Kandji…) | [macOS](#5-macos) | ✓ | ✓ |
+
+Hazır şablonlar `deploy/` klasöründedir:
+
+- `deploy/windows/scanfend-policy.ps1`: Chrome ve Edge için zorunlu kurulum ve yapılandırma
+  (Intune betiği, GPO başlangıç betiği veya elle).
+- `deploy/google-admin/policy-for-extensions.json`: Google Yönetici Konsolu'na yapıştırılacak JSON.
+- `deploy/macos/scanfend-browser-guard.mobileconfig`: macOS yapılandırma profili.
+
+## 0. Ne dağıtılıyor?
+
+Her yolda iki şey yapılır:
+
+1. **Zorunlu kurulum:** Eklenti, mağaza kimliğiyle `ExtensionInstallForcelist` politikasına
+   eklenir. Kullanıcı eklentiyi kaldıramaz veya kapatamaz.
+2. **Yönetilen yapılandırma:** Eklentiye özel politika (`3rdparty` / "Policy for extensions"):
+
+| Anahtar | Zorunlu | Örnek | Açıklama |
+| --- | --- | --- | --- |
+| `tenantId` | Evet | `7d3f2f43-…` | Kurumunuzun kimliği (UUID) |
+| `enrollmentToken` | Evet | `kX9…` (43 karakter) | Kayıt jetonu; [bkz. §7](#7-kayıt-jetonu-yönetimi) |
+| `apiBaseUrl` | Evet | `https://guard.ornek.com.tr` | Scanfend sunucusu, **https zorunlu** |
+| `privacyNoticeUrl` | Hayır | `https://intranet…/aydinlatma` | Çalışan aydınlatma metniniz; eklentinin karşılama sayfasında bağlantı olarak görünür |
+
+Yapılandırma geçersizse (eksik anahtar, UUID olmayan `tenantId`, `http://` adres) eklenti
+sunucuya bağlanmaz. Bu durumda yalnızca yerleşik varsayılan politikayla yerel korumalar çalışır.
+
+## 1. Hazırlık
+
+### 1.1 Mağaza kimlikleri
+
+Chrome Web Store ve Edge Add-ons farklı kimlik verir:
+
+- Chrome: `<CHROME_KIMLIGI>`, mağaza sayfası adresindeki 32 harf.
+- Edge: `<EDGE_KIMLIGI>`, Edge Add-ons sayfasındaki 32 harf.
+
+Liste dışı (unlisted) yayın da zorunlu kurulum için yeterlidir.
+
+### 1.2 Kurum, yönetici ve kayıt jetonu
+
+Scanfend sunucusunda (operatör) bir kez çalıştırılır:
+
+```bash
+cd /opt/sbg
+alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
+
+sbg-admin tenant:create "Örnek A.Ş."                                # → tenantId
+sbg-admin admin:invite <tenantId> google it@ornek.com.tr owner      # veya Entra issuer adresi
+sbg-admin token:create <tenantId> 90                                # → enrollmentToken (bir kez gösterilir)
+```
+
+`enrollmentToken` yalnızca bu çıktıda görünür, sunucuda saklanmaz (yalnızca SHA-256 özeti tutulur).
+Doğrudan dağıtım aracına yapıştırın. E-posta, sohbet veya bilet sistemine yazmayın.
+
+### 1.3 Önce pilot
+
+Önce 5–10 cihazlık bir pilot grubunda (ayrı OU, Intune grubu veya Google OU) deneyin.
+[§6 Doğrulama](#6-doğrulama) adımları geçince tüm kuruma açın.
+
+## 2. Windows: Grup İlkesi (GPO)
+
+### 2.1 Yönetim şablonları
+
+1. [Chrome Enterprise paketini](https://chromeenterprise.google/download/) ve
+   [Microsoft Edge ilke dosyalarını](https://www.microsoft.com/edge/business/download) indirin.
+2. `chrome.admx`, `msedge.admx` ve `tr-TR` / `en-US` `.adml` dosyalarını Merkezi Depo'ya kopyalayın:
+   `\\<etki-alani>\SYSVOL\<etki-alani>\Policies\PolicyDefinitions`.
+
+### 2.2 Zorunlu kurulum
+
+**Grup İlkesi Yönetimi** → yeni GPO (ör. `Scanfend Browser Guard`) → düzenle:
+
+- **Chrome:** Bilgisayar Yapılandırması → İlkeler → Yönetim Şablonları → Google → Google Chrome →
+  Uzantılar → **Zorla yüklenen uygulamaların ve uzantıların listesini yapılandır** → Etkin →
+  Göster → değer:
+  ```
+  <CHROME_KIMLIGI>;https://clients2.google.com/service/update2/crx
+  ```
+- **Edge:** … → Microsoft Edge → Uzantılar → **Hangi uzantıların sessizce yükleneceğini denetle** →
+  Etkin → değer:
+  ```
+  <EDGE_KIMLIGI>;https://edge.microsoft.com/extensionwebstorebase/v1/crx
+  ```
+
+### 2.3 Yönetilen yapılandırma
+
+Eklentiye özel politika ADMX ile gelmez. **Grup İlkesi Tercihleri → Kayıt Defteri** ile yazılır:
+
+Bilgisayar Yapılandırması → Tercihler → Windows Ayarları → Kayıt Defteri → Yeni → Kayıt Defteri
+Öğesi. Her satır için **Eylem: Güncelleştir**, **Kovan: HKEY_LOCAL_MACHINE**, **Değer türü: REG_SZ**:
+
+| Anahtar yolu | Değer adı | Değer |
+| --- | --- | --- |
+| `SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\<CHROME_KIMLIGI>\policy` | `tenantId` | kurum kimliği |
+| aynı | `enrollmentToken` | kayıt jetonu |
+| aynı | `apiBaseUrl` | `https://guard.ornek.com.tr` |
+| aynı | `privacyNoticeUrl` | (isteğe bağlı) |
+| `SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\<EDGE_KIMLIGI>\policy` | aynı dört değer | |
+
+**Alternatif:** 2.2 ve 2.3'ün yerine `deploy/windows/scanfend-policy.ps1` dosyasını GPO **başlangıç
+betiği** olarak verin (Bilgisayar Yapılandırması → İlkeler → Windows Ayarları → Betikler → Başlangıç
+→ PowerShell Betikleri, parametreler §3.1'deki gibi). Betik her açılışta aynı değerleri yeniden yazar.
+
+### 2.4 Uygulama
+
+GPO'yu pilot OU'ya bağlayın. İstemcide `gpupdate /force` çalıştırın ve tarayıcıyı yeniden başlatın.
+Sonra [§6 Doğrulama](#6-doğrulama) adımlarını izleyin.
+
+## 3. Microsoft Intune
+
+### 3.1 Önerilen: platform betiği
+
+1. `deploy/windows/scanfend-policy.ps1` dosyasının bir kopyasını alın. En üstteki `param(...)`
+   bloğunda varsayılan değerleri doldurun. Intune platform betiklerine parametre verilemez.
+   ```powershell
+   [string]$TenantId = '<kurum-kimligi>',
+   [string]$EnrollmentToken = '<kayit-jetonu>',
+   [string]$ApiBaseUrl = 'https://guard.ornek.com.tr',
+   [string]$PrivacyNoticeUrl = '',
+   [string]$ChromeExtensionId = '<CHROME_KIMLIGI>',
+   [string]$EdgeExtensionId = '<EDGE_KIMLIGI>',
+   ```
+2. **Intune yönetim merkezi** → Cihazlar → Betikler ve düzeltmeler → **Platform betikleri** → Ekle →
+   Windows 10 ve üzeri:
+   - Betik: doldurduğunuz kopya.
+   - **Bu betiği oturum açmış kullanıcının kimlik bilgileriyle çalıştır: Hayır** (SYSTEM olarak
+     çalışır, HKLM'ye yazar).
+   - **Betik imza denetimini zorla: Hayır** (betiği kendi sertifikanızla imzalamadıysanız).
+   - **Betiği 64 bit PowerShell'de çalıştır: Evet** (32 bit Intune ajanı kayıt defterini
+     `WOW6432Node` altına yönlendirir; tarayıcı orayı okumaz).
+3. Pilot cihaz grubuna atayın.
+
+Platform betiği her cihazda **bir kez** çalışır. Jetonu yenilediğinizde betik içeriğini güncelleyip
+yeniden yükleyin; Intune değişen betiği tekrar çalıştırır. Microsoft 365 E3/E5 lisansınız varsa aynı
+betiği **Düzeltmeler (Remediations)** altında zamanlanmış olarak da çalıştırabilirsiniz.
+
+### 3.2 Alternatif: Ayarlar kataloğu + betik
+
+Zorunlu kurulumu Ayarlar kataloğuyla da yapabilirsiniz: Yapılandırma → Yeni ilke → Windows 10 ve
+üzeri → Ayarlar kataloğu.
+
+- **Google Chrome › Extensions › Configure the list of force-installed apps and extensions**
+- **Microsoft Edge › Extensions › Control which extensions are installed silently**
+
+Değerler §2.2'deki gibidir. Yönetilen yapılandırma (`3rdparty`) için yine §3.1'deki betik gerekir.
+Betiği yalnızca yapılandırma için kullanmak isterseniz `ExtensionInstallForcelist` satırını yine
+yazar. Aynı değeri yazdığı için çakışma olmaz.
+
+## 4. Google Yönetici Konsolu
+
+Windows/macOS'taki Chrome tarayıcıları **Chrome Enterprise Core** (eski adıyla Chrome Browser Cloud
+Management) ile yönetiliyorsa veya ChromeOS cihazlarınız varsa bu yolu kullanın.
+
+> **Dikkat:** Google'ın tarayıcı kaydı için verdiği "kayıt jetonu" ile Scanfend
+> `enrollmentToken` farklı şeylerdir. Aşağıdaki JSON'a Scanfend jetonunu yazın.
+
+1. admin.google.com → **Cihazlar → Chrome → Uygulamalar ve uzantılar → Kullanıcılar ve
+   tarayıcılar**.
+2. Soldan pilot kuruluş birimini (OU) seçin.
+3. Sağ alttaki **+** → **Chrome Web Store'dan ekle** → kimlik: `<CHROME_KIMLIGI>` → Seç.
+4. **Yükleme politikası: Zorunlu yükle** (Force install). İsterseniz "Araç çubuğuna sabitle".
+5. Sağ paneldeki **Uzantılar için politika** (Policy for extensions) alanına
+   `deploy/google-admin/policy-for-extensions.json` içeriğini kendi değerlerinizle yapıştırın:
+   ```json
+   {
+     "tenantId": { "Value": "<kurum-kimligi>" },
+     "enrollmentToken": { "Value": "<kayit-jetonu>" },
+     "apiBaseUrl": { "Value": "https://guard.ornek.com.tr" },
+     "privacyNoticeUrl": { "Value": "https://intranet.ornek.com.tr/aydinlatma-metni" }
+   }
+   ```
+   `privacyNoticeUrl` istemiyorsanız o satırı silin.
+6. **Kaydet**. Tarayıcılar politikayı birkaç dakika ile birkaç saat arasında alır. Hızlandırmak için
+   `chrome://policy` → **Politikaları yeniden yükle**.
+
+Edge bu konsoldan yönetilemez. Edge için §2 veya §3'ü kullanın.
+
+## 5. macOS
+
+`deploy/macos/scanfend-browser-guard.mobileconfig` dosyasında tüm `__…__` alanlarını doldurun.
+Dört `PayloadUUID` için `uuidgen` çıktısını kullanın. Profili MDM'nizden (Jamf Pro, Intune for macOS,
+Kandji…) **cihaz** kapsamıyla dağıtın.
+
+Profilde Chrome için zorunlu kurulum ve yapılandırma, Edge için zorunlu kurulum vardır. Edge
+yapılandırması için `com.microsoft.Edge.extensions.<EDGE_KIMLIGI>` türünde aynı üç anahtarlı bir
+yük ekleyin.
+
+## 6. Doğrulama
+
+Pilot cihazda tarayıcıyı yeniden başlatın ve sırayla kontrol edin:
+
+1. `chrome://policy` (Edge: `edge://policy`):
+   - `ExtensionInstallForcelist` satırında kimlik görünmeli.
+   - Sayfanın altında **Scanfend Browser Guard** başlığıyla `tenantId`, `enrollmentToken` ve
+     `apiBaseUrl` listelenmeli, durum **Tamam** olmalı.
+2. `chrome://extensions`: Eklentide "Kuruluşunuz tarafından yüklendi" yazmalı, kaldır düğmesi
+   olmamalı.
+3. Scanfend konsolu → **Cihazlar**: Cihaz bir dakika içinde görünmeli.
+   - E-posta sütunu yalnızca tarayıcı profili kurumsal hesapla oturum açmışsa dolar (Chrome
+     senkronizasyonu veya Edge iş hesabı). Yoksa boş kalır, koruma yine çalışır.
+4. Konsol → **Cihazlar**: "Son görülme" birkaç dakikada bir güncellenmeli; "Durum" sağlıklı görünmeli.
+
+## 7. Kayıt jetonu yönetimi
+
+- **Süre:** `token:create <tenantId> [gün]`, varsayılan 90 gün. Süre dolunca **yeni cihazlar**
+  kaydolamaz. Kayıtlı cihazlar kendi cihaz anahtarlarıyla çalışmaya devam eder.
+- **Yenileme:**
+  1. `token:create` ile yeni jeton alın.
+  2. Dağıtım aracındaki değeri değiştirin.
+  3. Yayıldıktan sonra eskisini `token:revoke <tokenId>` ile iptal edin.
+- **Gizlilik düzeyi:** Jeton bir parola değildir, ama gizli tutulmalıdır.
+  - Cihazdaki kullanıcı `chrome://policy` ve kayıt defterinde görebilir; GPO değerleri SYSVOL'da
+    etki alanı kullanıcılarınca okunabilir.
+  - Jetonu ele geçiren biri kurumunuza **sahte cihaz kaydedip sahte olay gönderebilir**. Konsola
+    giremez, mevcut verileri okuyamaz, politikayı değiştiremez.
+  - Sızdığından şüphelenirseniz hemen `token:revoke` ile iptal edip yenisini dağıtın.
+- Jeton oluşturma ve iptal işlemleri denetim kaydına (`audit_log`) yazılır
+  (`enrollment_token.create`, `enrollment_token.revoke`).
+
+## 8. Kaldırma
+
+- **GPO / Intune Ayarlar kataloğu:** Zorunlu kurulum satırını ve `3rdparty` kayıt defteri
+  öğelerini kaldırın.
+- **Betik:**
+  ```powershell
+  .\scanfend-policy.ps1 -ChromeExtensionId <CHROME_KIMLIGI> -EdgeExtensionId <EDGE_KIMLIGI> -Remove
+  ```
+- **Google Admin:** Uzantıyı OU'dan kaldırın veya "Engelle" yapın.
+
+Zorunlu kurulum kalkınca tarayıcı eklentiyi bir sonraki politika yenilemesinde kaldırır.
+
+## 9. Sorun giderme
+
+| Belirti | Olası neden | Çözüm |
+| --- | --- | --- |
+| `chrome://policy` boş | GPO/Intune uygulanmadı | `gpupdate /force` veya Intune "Eşitle"; `gpresult /h rapor.html` |
+| Değerler `WOW6432Node` altında | Intune betiği 32 bit çalıştı | "64 bit PowerShell: Evet" |
+| Eklenti kurulmuyor | Kimlik yanlış ya da mağazada yayında değil | Kimliği mağaza sayfasından kopyalayın; liste dışı yayın yeterli |
+| Eklenti kurulu ama konsolda cihaz yok | `apiBaseUrl` `https://` değil, jeton süresi dolmuş/iptal, sunucuya erişim yok | `chrome://policy` değerlerini kontrol edin, yeni jeton dağıtın, güvenlik duvarında `apiBaseUrl` adresine 443 açın |
+| Politika "Hata" durumunda | JSON biçimi yanlış (Google Admin) | Her değer `{ "Value": … }` içinde olmalı |
+| E-posta sütunu boş | Tarayıcı profili kurumsal hesapla oturum açmamış | Chrome: `BrowserSignin` politikasıyla oturum açmayı zorunlu kılabilirsiniz |
+| Kurumsal TLS denetimi (SSL inspection) sonrası bağlantı yok | Proxy kendi sertifikasını sunuyor | `apiBaseUrl` alan adını TLS denetiminden muaf tutun |
