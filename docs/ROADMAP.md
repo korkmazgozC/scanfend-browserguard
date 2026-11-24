@@ -139,9 +139,12 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
   - Durum (2026-11-25): birim (model, TR/EN içerik, rol matrisi, uç: yetki, varsayılan dönem,
     sorgudaki kiracı kimliği reddi), PostgreSQL entegrasyon (kiracı ayrımı, mesajlaşma DLP ayrımı,
     yönetici e-postası) ve konsol testleri geçiyor.
-- [ ] **F2-05 Gömülü kimlik avı/ClickFix tatbikatı**
+- [x] **F2-05 Gömülü kimlik avı/ClickFix tatbikatı** (ADR-0013, PRD F14)
   - Kabul: konsoldan başlatılan zararsız tatbikat; kullanıcıya Türkçe mikro açıklama; sonuçlar
     yalnızca sayı olarak raporlanır.
+  - Durum (2026-11-25): sözleşme, hizmet çalışanı (kampanya başına tek gösterim, uygun site,
+    tek sonuç), e2e (sahte giriş, ClickFix, sayfanın sahte tuş olayı, AI aracında gösterilmeme),
+    API (yetki, kiracı ayrımı, olay listesinden çıkarma, PostgreSQL) ve konsol testleri geçiyor.
 
 Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
 bağımsız pentest, AiTM tespiti.

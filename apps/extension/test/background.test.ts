@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_POLICY, type Event } from '@sbg/contracts';
 import { EXT_ID, callMessageListener, installFakeChrome, type FakeChrome } from './fake-chrome.js';
 
@@ -191,5 +191,90 @@ describe('blocklist navigation', () => {
     await vi.waitFor(() => expect(fake.tabsUpdated).toHaveLength(1));
     expect(fake.tabsUpdated[0]?.url).toBe(`chrome-extension://${EXT_ID}/pages/blocked.html?d=phish.example.org`);
     await vi.waitFor(() => expect(queue().find((e) => e.type === 'phishing_block')?.domain).toBe('example.org'));
+  });
+});
+
+describe('drill (ADR-0013)', () => {
+  const CAMPAIGN = '0b6d1d5e-3c1f-4b8e-9a51-6f3a7e2d9c10';
+  const NEWS = { id: EXT_ID, url: 'https://haber.example.com/gundem/1?u=42', tab: { id: 5 }, frameId: 0 };
+  const claim = (sender: object = NEWS) => callMessageListener(fake, { kind: 'drillClaim' }, sender);
+  const outcome = (o: string, sender: object = NEWS) => callMessageListener(fake, { kind: 'drillOutcome', outcome: o }, sender);
+  const withDrill = (drill: object | undefined) => {
+    fake.store.policy = { etag: '"vd"', policy: { ...DEFAULT_POLICY, version: 9, ...(drill ? { drill } : {}) } };
+  };
+  const active = (scenarios = ['login']) => ({
+    campaign: CAMPAIGN,
+    scenarios,
+    startsAt: new Date(Date.now() - 60_000).toISOString(),
+    endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+  });
+
+  beforeEach(() => {
+    fake.store.queue = [];
+    delete fake.store.drill;
+    vi.spyOn(Math, 'random').mockReturnValue(0); // due right away, first scenario
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('no campaign, no drill', async () => {
+    withDrill(undefined);
+    expect(await claim()).toEqual({ scenario: null });
+    expect(queue()).toHaveLength(0);
+  });
+
+  it('shows one drill per campaign and device; the event has no domain or URL', async () => {
+    withDrill(active());
+    expect(await claim()).toEqual({ scenario: 'login' });
+    expect(await claim()).toEqual({ scenario: null });
+    const [e] = queue();
+    expect(e).toMatchObject({ type: 'drill', drill: { campaign: CAMPAIGN, scenario: 'login', outcome: 'shown' } });
+    expect(e?.domain).toBeUndefined();
+    expect(JSON.stringify(e)).not.toContain('haber');
+  });
+
+  it('records a single outcome; later reports and reports without a drill are ignored', async () => {
+    withDrill(active(['clickfix']));
+    await outcome('failed');
+    expect(queue()).toHaveLength(0);
+    await claim();
+    await outcome('failed');
+    await outcome('closed');
+    expect(queue().map((e) => e.drill?.outcome)).toEqual(['shown', 'failed']);
+    expect(queue()[1]?.drill?.scenario).toBe('clickfix');
+  });
+
+  it('waits for the random due time and never runs outside the window', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    withDrill(active());
+    expect(await claim()).toEqual({ scenario: null });
+    withDrill({ ...active(), startsAt: new Date(Date.now() + 60_000).toISOString() });
+    expect(await claim()).toEqual({ scenario: null });
+    expect(queue()).toHaveLength(0);
+  });
+
+  it('skips sub-frames, AI tools, messaging, web mail, IdP and trusted Turkish brand hosts', async () => {
+    withDrill(active());
+    for (const url of [
+      'https://chatgpt.com/',
+      'https://web.whatsapp.com/',
+      'https://mail.google.com/mail/u/0/',
+      'https://login.microsoftonline.com/x',
+      'https://www.turkiye.gov.tr/',
+      'https://api.example.test/console',
+    ]) {
+      expect(await claim({ ...NEWS, url })).toEqual({ scenario: null });
+    }
+    expect(await claim({ ...NEWS, frameId: 3 })).toEqual({ scenario: null });
+    expect(queue()).toHaveLength(0);
+    expect(await claim()).toEqual({ scenario: 'login' });
+  });
+
+  it('a new campaign gives the device a new drill', async () => {
+    withDrill(active());
+    await claim();
+    withDrill({ ...active(), campaign: '5a1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d' });
+    expect(await claim()).toEqual({ scenario: 'login' });
   });
 });

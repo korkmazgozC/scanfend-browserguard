@@ -108,6 +108,17 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
   doğrulaması; olay özetleri (yalnızca sayı); kapsama ve veri minimizasyonu beyanı.
 - Hukuki görüş değildir; bu belgede açıkça yazılır.
 
+### F14 — Gömülü kimlik avı ve ClickFix tatbikatı (ADR-0013)
+- Yönetici, Politika sekmesinden 1–14 günlük bir kampanya başlatır (senaryolar: sahte oturum açma
+  penceresi, ClickFix sahte CAPTCHA). Başlatma/durdurma politika kaydıdır (MFA, sürüm, denetim).
+- Her cihaz kampanya süresinde rastgele bir anda, sıradan bir sitede bir kez kaplama görür. Yapay
+  zeka araçları, mesajlaşma, web posta, kimlik sağlayıcı ve güvenilir Türk marka siteleri hariç.
+- Zararsızdır: giriş alanları salt okunur, panoya hiçbir şey yazılmaz. Alana tıklamak / "Doğrula"
+  veya Windows tuşu "düştü", kapatma veya Esc "fark etti" sayılır; her ikisinde Türkçe kısa
+  açıklama gösterilir.
+- Konsolda "Tatbikat" sekmesi yalnızca cihaz sayılarını ve oranları gösterir; kimin düştüğü
+  kaydedilmez ve gösterilmez.
+
 ## Kapsam dışı (v1.0)
 
 Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; AiTM proxy tespiti; oturum

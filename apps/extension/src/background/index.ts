@@ -2,12 +2,13 @@
 // chrome.storage.local and driven by chrome.alarms (ARCHITECTURE "Service worker uykusu").
 import type { Event } from '@sbg/contracts';
 import { isWebmailHost } from '../shared/bec.js';
-import { ContentMessage, type BecCheckReply, type PolicyReply, type PwCheckReply, type WelcomeInfoReply } from '../shared/messages.js';
+import { ContentMessage, type BecCheckReply, type DrillClaimReply, type PolicyReply, type PwCheckReply, type WelcomeInfoReply } from '../shared/messages.js';
 import { errorCode, logCode } from '../shared/logger.js';
 import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
 import { readManagedConfig } from './config.js';
 import { checkSenderDomain, learnSenderDomains } from './bec.js';
 import { blockedDomainFor } from './dnr.js';
+import { claimDrill, drillOutcome } from './drill.js';
 import { ensureEnrolled } from './enroll.js';
 import { buildEvent, hostOf, registrableDomain, systemEvent } from './events.js';
 import { collectInventory } from './inventory.js';
@@ -151,7 +152,7 @@ async function aiVisitAllowed(senderUrl: string | undefined): Promise<boolean> {
   return true;
 }
 
-type Reply = PolicyReply | PwCheckReply | BecCheckReply | WelcomeInfoReply | undefined;
+type Reply = PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | WelcomeInfoReply | undefined;
 
 async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const policy = await currentPolicy();
@@ -181,6 +182,16 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       return host && isWebmailHost(host) ? await checkSenderDomain(msg.domain) : undefined;
     case 'becLearn':
       if (host && isWebmailHost(host) && policy.bec?.enabled !== false) await learnSenderDomains(msg.domains);
+      return undefined;
+    // ADR-0013: only a top-level page of a tab may show or finish a drill.
+    case 'drillClaim': {
+      if (sender.frameId !== 0 || sender.tab === undefined) return { scenario: null };
+      const claim = await claimDrill(policy, host, hostOf((await getItem('device'))?.apiBaseUrl));
+      await record(claim.event);
+      return { scenario: claim.scenario };
+    }
+    case 'drillOutcome':
+      if (sender.frameId === 0 && sender.tab !== undefined) await record(await drillOutcome(msg.outcome));
       return undefined;
   }
 }

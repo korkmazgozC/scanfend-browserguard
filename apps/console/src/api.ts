@@ -3,6 +3,7 @@
 import {
   ConsoleAuditResponse,
   ConsoleDevicesResponse,
+  ConsoleDrillsResponse,
   ConsoleExtensionsResponse,
   ConsoleEventsResponse,
   ConsoleMe,
@@ -76,6 +77,7 @@ export function createApi(fetchImpl: FetchLike) {
       return get(`/api/v1/console/events?${q.toString()}`, ConsoleEventsResponse);
     },
     extensions: () => get('/api/v1/console/extensions', ConsoleExtensionsResponse),
+    drills: () => get('/api/v1/console/drills', ConsoleDrillsResponse),
     audit: (beforeSeq?: number) =>
       get(`/api/v1/console/audit?limit=50${beforeSeq === undefined ? '' : `&beforeSeq=${String(beforeSeq)}`}`, ConsoleAuditResponse),
     devices: (health?: DeviceHealth) =>

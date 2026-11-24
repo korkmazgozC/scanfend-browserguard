@@ -141,5 +141,6 @@
   "kvkk_min_fields": "Only event type, time, domain, action, channel and data-type counts reach the server; event fields are limited by a fixed schema.",
   "kvkk_min_hash": "The corporate password is kept only on the device as a PBKDF2 hash with a per-device salt; web mail sender domains are kept on the device as HMAC digests.",
   "kvkk_min_retention": "Events are deleted automatically after 90 days.",
-  "kvkk_min_access": "Console access is role-based; policy changes require two-step verification and every admin action is written to the audit log."
+  "kvkk_min_access": "Console access is role-based; policy changes require two-step verification and every admin action is written to the audit log.",
+  "kvkk_section_drill": "Phishing drill"
 }

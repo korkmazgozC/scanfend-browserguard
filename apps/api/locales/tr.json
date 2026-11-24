@@ -141,5 +141,6 @@
   "kvkk_min_fields": "Sunucuya yalnızca olay türü, zaman, alan adı, eylem, kanal ve veri türü sayıları gider; olay alanları sabit bir şemayla sınırlandırılmıştır.",
   "kvkk_min_hash": "Kurumsal şifre yalnızca cihazda, cihaza özgü tuzla PBKDF2 özeti olarak tutulur; web posta gönderen alan adları cihazda HMAC özeti olarak tutulur.",
   "kvkk_min_retention": "Olaylar 90 gün sonra otomatik olarak silinir.",
-  "kvkk_min_access": "Konsola erişim rol tabanlıdır; politika değişikliği iki adımlı doğrulama gerektirir ve her yönetim işlemi denetim kaydına yazılır."
+  "kvkk_min_access": "Konsola erişim rol tabanlıdır; politika değişikliği iki adımlı doğrulama gerektirir ve her yönetim işlemi denetim kaydına yazılır.",
+  "kvkk_section_drill": "Kimlik avı tatbikatı"
 }

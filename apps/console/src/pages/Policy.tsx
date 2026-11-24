@@ -5,6 +5,8 @@ import { AI_CATALOG } from '@sbg/ai-catalog';
 import {
   Action,
   DATA_TYPES,
+  DrillScenario,
+  MAX_DRILL_DAYS,
   PolicyInput,
   type ConsoleMe,
   type ConsolePolicyHistory,
@@ -27,6 +29,18 @@ interface Draft {
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
 type FieldErrors = Partial<Record<'idpDomains' | 'allowDomains' | 'privacyNoticeUrl', string>>;
+
+export const DRILL_DAY_CHOICES = [1, 3, 7, MAX_DRILL_DAYS] as const;
+
+/** A new campaign starting now (ADR-0013); it reaches devices once the policy is saved. */
+export function newDrill(scenarios: readonly DrillScenario[], days: number, now: number): NonNullable<Policy['drill']> {
+  return {
+    campaign: crypto.randomUUID(),
+    scenarios: DrillScenario.options.filter((s) => scenarios.includes(s)),
+    startsAt: new Date(now).toISOString(),
+    endsAt: new Date(now + days * 86_400_000).toISOString(),
+  };
+}
 
 const lines = (s: string): string[] =>
   s
@@ -86,6 +100,8 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
   const [status, setStatus] = useState<'loading' | 'idle' | 'saving' | 'error'>('loading');
   const [notice, setNotice] = useState<Notice>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [drillScenarios, setDrillScenarios] = useState<DrillScenario[]>([...DrillScenario.options]);
+  const [drillDays, setDrillDays] = useState<number>(7);
 
   const canWrite = me.permissions.includes('policy:write');
   const editable = canWrite && me.mfa;
@@ -336,6 +352,64 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
             </select>
           </label>
           <p className="hint">{t('policy_clickfix_hint')}</p>
+        </fieldset>
+
+        <fieldset disabled={disabled} data-section="drill">
+          <legend>{t('policy_drill')}</legend>
+          <p className="hint">{t('policy_drill_hint')}</p>
+          {p.drill !== undefined && (
+            <p className={Date.parse(p.drill.endsAt) > Date.now() ? 'ok-text' : 'muted'}>
+              {t(
+                Date.parse(p.drill.endsAt) > Date.now() ? 'policy_drill_active' : 'policy_drill_ended',
+                formatTime(lang, p.drill.startsAt),
+                formatTime(lang, p.drill.endsAt),
+                p.drill.scenarios.map((s) => t(`drills_scenario_${s}`)).join(', '),
+              )}
+              {loaded.policy.drill?.campaign !== p.drill.campaign && <> {t('policy_drill_unsaved')}</>}
+            </p>
+          )}
+          {p.drill !== undefined && Date.parse(p.drill.endsAt) > Date.now() ? (
+            <button
+              type="button"
+              onClick={() => {
+                const next = { ...p };
+                delete next.drill;
+                set(next);
+              }}
+            >
+              {t('policy_drill_stop')}
+            </button>
+          ) : (
+            <>
+              <div className="grid">
+                {DrillScenario.options.map((s) => (
+                  <label key={s} className="choice">
+                    <input
+                      type="checkbox"
+                      name={`drill.scenarios.${s}`}
+                      checked={drillScenarios.includes(s)}
+                      onChange={(e) => setDrillScenarios(e.target.checked ? [...drillScenarios, s] : drillScenarios.filter((x) => x !== s))}
+                    />{' '}
+                    {t(`drills_scenario_${s}`)}
+                  </label>
+                ))}
+              </div>
+              <label className="field">
+                <span>{t('policy_drill_days')}</span>
+                <select name="drill.days" value={drillDays} onChange={(e) => setDrillDays(Number(e.target.value))}>
+                  {DRILL_DAY_CHOICES.map((d) => (
+                    <option key={d} value={d}>
+                      {t('policy_drill_days_n', d)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" disabled={drillScenarios.length === 0} onClick={() => set({ ...p, drill: newDrill(drillScenarios, drillDays, Date.now()) })}>
+                {t('policy_drill_start')}
+              </button>
+            </>
+          )}
+          <p className="hint">{t('policy_drill_save_hint')}</p>
         </fieldset>
 
         <fieldset disabled={disabled}>

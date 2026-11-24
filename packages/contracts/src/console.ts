@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { DataType } from './common.js';
+import { DataType, DrillScenario } from './common.js';
 import { Domain, EventAction, EventChannel, EventType, isHostname } from './event.js';
-import { Policy } from './policy.js';
+import { MAX_DRILL_DAYS, Policy } from './policy.js';
 
 // Shapes exchanged between the API and the admin console SPA. The console parses every
 // response with these schemas and renders all values as plain text.
@@ -98,7 +98,7 @@ export const ConsolePolicyResponse = z
 export type ConsolePolicyResponse = z.infer<typeof ConsolePolicyResponse>;
 
 /** Top-level policy sections an admin can change; recorded in the audit log per version. */
-export const PolicySection = z.enum(['mode', 'dlp', 'password', 'phishing', 'clickfix', 'bec', 'privacyNoticeUrl']);
+export const PolicySection = z.enum(['mode', 'dlp', 'password', 'phishing', 'clickfix', 'bec', 'drill', 'privacyNoticeUrl']);
 export type PolicySection = z.infer<typeof PolicySection>;
 
 /** Policy as written from the console: domain lists must be bare hostnames, https notice URL. */
@@ -111,6 +111,15 @@ export const PolicyInput = Policy.superRefine((p, ctx) => {
   }
   if (p.password.enabled && p.password.idpDomains.length === 0) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password', 'idpDomains'], message: 'at least one IdP domain' });
+  }
+  if (p.drill !== undefined) {
+    const span = Date.parse(p.drill.endsAt) - Date.parse(p.drill.startsAt);
+    if (!(span > 0 && span <= MAX_DRILL_DAYS * 86_400_000)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['drill', 'endsAt'], message: 'invalid campaign span' });
+    }
+    if (new Set(p.drill.scenarios).size !== p.drill.scenarios.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['drill', 'scenarios'], message: 'duplicate scenario' });
+    }
   }
   if (p.privacyNoticeUrl !== undefined && !p.privacyNoticeUrl.startsWith('https://')) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['privacyNoticeUrl'], message: 'https required' });
@@ -256,6 +265,22 @@ export const ConsoleExtensionsResponse = z
   })
   .strict();
 export type ConsoleExtensionsResponse = z.infer<typeof ConsoleExtensionsResponse>;
+
+// Drill results (ADR-0013): device counts per campaign and scenario only, never who.
+export const ConsoleDrillRow = z
+  .object({
+    campaign: z.string().uuid(),
+    scenario: DrillScenario,
+    /** First drill event of the campaign (≈ start). */
+    firstSeen: z.string().datetime(),
+    shown: z.number().int().min(0),
+    failed: z.number().int().min(0),
+    closed: z.number().int().min(0),
+  })
+  .strict();
+export type ConsoleDrillRow = z.infer<typeof ConsoleDrillRow>;
+export const ConsoleDrillsResponse = z.object({ rows: z.array(ConsoleDrillRow).max(200) }).strict();
+export type ConsoleDrillsResponse = z.infer<typeof ConsoleDrillsResponse>;
 
 export const ApiError = z.object({ error: z.string().max(64), requestId: z.string().max(64) }).strict();
 export type ApiError = z.infer<typeof ApiError>;

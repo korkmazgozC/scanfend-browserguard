@@ -6,6 +6,7 @@ import {
   ConsoleExtensionsResponse,
   EXTENSIONS_PAGE_MAX,
   ConsoleDevicesResponse,
+  ConsoleDrillsResponse,
   ConsoleEventsResponse,
   DEVICES_PAGE_MAX,
   DeviceHealth,
@@ -130,6 +131,14 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
       next: rows.length > limit && last !== undefined ? { beforeSeq: last.seq } : null,
       chainBrokenAt: await deps.store.auditChainBrokenAt(admin.tenantId),
     });
+  });
+
+  // ADR-0013: drill results are device counts per campaign and scenario, never who.
+  app.get('/api/v1/console/drills', { preHandler: [auth, requirePermission('reports:read')] }, async (request, reply) => {
+    const admin = requireAdmin(request);
+    if (!NoQuery.safeParse(request.query).success) return sendError(request, reply, 400, 'invalid_request');
+    const rows = await deps.store.drillResults(admin.tenantId);
+    return ConsoleDrillsResponse.parse({ rows: rows.slice(0, 200).map((r) => ({ ...r, firstSeen: r.firstSeen.toISOString() })) });
   });
 
   // Extension inventory is device data: same permission as the device list.

@@ -1,7 +1,7 @@
 // Data access for the admin console. Like Store, routes depend on the interface only.
 // Every tenant-scoped method takes the tenant id from the authenticated SESSION (never from the
 // request) and runs inside withTenant, so RLS applies to every statement.
-import { DataType, DEFAULT_POLICY, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHealth, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
+import { DataType, DEFAULT_POLICY, DrillScenario, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHealth, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
 import type { ComplianceRaw, PolicyChange } from '../compliance/model.js';
 import type pg from 'pg';
 import type { Role } from '../auth/rbac.js';
@@ -95,6 +95,16 @@ export interface ExtensionRow {
   lastSeenAt: Date;
 }
 
+/** ADR-0013: distinct devices per drill campaign and scenario (never which ones). */
+export interface DrillResultRow {
+  campaign: string;
+  scenario: DrillScenario;
+  firstSeen: Date;
+  shown: number;
+  failed: number;
+  closed: number;
+}
+
 export interface StoredPolicy {
   version: number;
   body: unknown;
@@ -168,6 +178,8 @@ export interface ConsoleStore {
   reportData(tenantId: string, range: ReportRange): Promise<ReportRaw>;
   /** Inputs of the KVKK evidence pack (ADR-0012) over Istanbul calendar days [from, to]. */
   complianceData(tenantId: string, range: ReportRange): Promise<ComplianceRaw>;
+  /** ADR-0013: drill campaigns of the last 90 days, newest first. */
+  drillResults(tenantId: string): Promise<DrillResultRow[]>;
   getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null>;
   /** Stores a pending (unconfirmed) secret, replacing an earlier pending one; false if a confirmed one exists. */
   startTotp(tenantId: string, adminId: string, secretEnc: Buffer): Promise<boolean>;
@@ -246,6 +258,7 @@ export class PgConsoleStore implements ConsoleStore {
          FROM events e
          LEFT JOIN devices d ON d.id = e.device_id
          WHERE ($1::text IS NULL OR e.type = $1)
+           AND e.type <> 'drill' -- ADR-0013: who fell for a drill is never listed
            AND ($2::timestamptz IS NULL OR (e.ts, e.id) < ($2::timestamptz, $3::uuid))
            AND e.ts > now() - interval '90 days'
          ORDER BY e.ts DESC, e.id DESC
@@ -575,6 +588,31 @@ export class PgConsoleStore implements ConsoleStore {
         events: events.rows,
         dlp: dlpRows,
       };
+    });
+  }
+
+  async drillResults(tenantId: string): Promise<DrillResultRow[]> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query<{ campaign: string; scenario: string; first_seen: Date; shown: number; failed: number; closed: number }>(
+        `SELECT e.payload->'drill'->>'campaign' AS campaign, e.payload->'drill'->>'scenario' AS scenario,
+                min(e.ts) AS first_seen,
+                count(DISTINCT e.device_id) FILTER (WHERE e.payload->'drill'->>'outcome' = 'shown')::int AS shown,
+                count(DISTINCT e.device_id) FILTER (WHERE e.payload->'drill'->>'outcome' = 'failed')::int AS failed,
+                count(DISTINCT e.device_id) FILTER (WHERE e.payload->'drill'->>'outcome' = 'closed')::int AS closed
+         FROM events e
+         WHERE e.tenant_id = $1 AND e.type = 'drill' AND e.ts > now() - interval '90 days'
+         GROUP BY 1, 2
+         ORDER BY min(e.ts) DESC
+         LIMIT 200`,
+        [tenantId],
+      );
+      const rows: DrillResultRow[] = [];
+      for (const r of res.rows) {
+        const scenario = DrillScenario.safeParse(r.scenario);
+        if (!scenario.success || r.campaign === null) continue;
+        rows.push({ campaign: r.campaign, scenario: scenario.data, firstSeen: r.first_seen, shown: r.shown, failed: r.failed, closed: r.closed });
+      }
+      return rows;
     });
   }
 

@@ -4,6 +4,7 @@ import { ApiFailure, type Api } from './api.js';
 import { translate, type Lang, type MessageKey } from './i18n.js';
 import { AuditPage } from './pages/Audit.js';
 import { DevicesPage } from './pages/Devices.js';
+import { DrillsPage } from './pages/Drills.js';
 import { EventsPage } from './pages/Events.js';
 import { ExtensionsPage } from './pages/Extensions.js';
 import { LoginPage } from './pages/Login.js';
@@ -25,12 +26,13 @@ export function useApp(): Ctx {
   return ctx;
 }
 
-type Route = 'events' | 'devices' | 'extensions' | 'policy' | 'report' | 'audit' | 'security';
+type Route = 'events' | 'devices' | 'extensions' | 'policy' | 'drills' | 'report' | 'audit' | 'security';
 const ROUTES: Record<Route, string> = {
   events: '/',
   devices: '/devices',
   extensions: '/extensions',
   policy: '/policy',
+  drills: '/drills',
   report: '/report',
   audit: '/audit',
   security: '/security',
@@ -40,6 +42,7 @@ const NAV_LABEL = {
   devices: 'nav_devices',
   extensions: 'nav_extensions',
   policy: 'nav_policy',
+  drills: 'nav_drills',
   report: 'nav_report',
   audit: 'nav_audit',
   security: 'nav_security',
@@ -126,7 +129,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
         {state.kind === 'ready' && (
           <>
             <nav className="tabs" aria-label={t('nav_label')}>
-              {(['events', 'devices', 'extensions', 'policy', 'report', 'audit', 'security'] as const).map((r) => (
+              {(['events', 'devices', 'extensions', 'policy', 'drills', 'report', 'audit', 'security'] as const).map((r) => (
                 <a
                   key={r}
                   href={ROUTES[r]}
@@ -158,6 +161,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
             {route === 'devices' && <DevicesPage />}
             {route === 'extensions' && <ExtensionsPage />}
             {route === 'policy' && <PolicyPage me={state.me} />}
+            {route === 'drills' && <DrillsPage />}
             {route === 'report' && <ReportPage me={state.me} />}
             {route === 'audit' && <AuditPage />}
             {route === 'security' && <SecurityPage onSessionChange={refreshMe} />}

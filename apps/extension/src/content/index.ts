@@ -7,6 +7,7 @@ import { isWebmailHost } from '../shared/bec.js';
 import { installBecGuard } from './bec.js';
 import { installClickfixBridge } from './clickfix-bridge.js';
 import { installDlp } from './dlp.js';
+import { scheduleDrill } from './drill.js';
 import { installPasswordGuard } from './password.js';
 import { matchTrBrand } from '../shared/tr-brands.js';
 import { PHISHING_THRESHOLD, collectSignals, collectTrSignals, isOfficialHost, scoreLookalike } from './phishing.js';
@@ -67,6 +68,8 @@ function main(): void {
   if (messaging) guard('dlp_messaging_init', () => installDlp(messaging, 'messaging'));
   if (isTop && isWebmailHost(host)) guard('bec_init', installBecGuard);
   if (isTop && !tool && !messaging) schedulePhishingCheck(host);
+  // ADR-0013: the service worker decides whether this page gets the drill.
+  if (isTop && !tool && !messaging && !isWebmailHost(host)) guard('drill_init', () => scheduleDrill(() => reportError('drill')));
 }
 
 guard('content_init', main);

@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const dev = process.argv.includes('--dev');
 const watch = process.argv.includes('--watch');
+// Manual testing only (docs/MANUAL-TEST.md §10): a drill is due as soon as the campaign starts.
+const drillNow = process.argv.includes('--drill-now');
 const root = fileURLToPath(new URL('.', import.meta.url));
 const out = `${root}dist`;
 
@@ -20,7 +22,7 @@ const common = {
   legalComments: 'none',
   jsx: 'automatic',
   jsxImportSource: 'preact',
-  define: { __DEV__: JSON.stringify(dev) },
+  define: { __DEV__: JSON.stringify(dev), __DRILL_NOW__: JSON.stringify(drillNow) },
   logLevel: 'info',
 };
 

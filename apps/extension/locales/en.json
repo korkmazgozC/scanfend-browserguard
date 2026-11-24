@@ -93,5 +93,25 @@
   "welcome_not_2": { "message": "Your browsing history is not collected; only daily visit counts to AI tools are reported." },
   "welcome_not_3": { "message": "Only event summaries go to your company: event type, domain and the number of detected data types." },
   "welcome_notice_link": { "message": "Your company's privacy notice" },
-  "welcome_ok": { "message": "Got it" }
+  "welcome_ok": { "message": "Got it" },
+
+  "drill_close": { "message": "Close" },
+  "drill_login_title": { "message": "Your session has expired" },
+  "drill_login_body": { "message": "For your security you have been signed out. Sign in again with your work account to continue." },
+  "drill_login_email": { "message": "Email address" },
+  "drill_login_password": { "message": "Password" },
+  "drill_login_submit": { "message": "Sign in" },
+  "drill_captcha_title": { "message": "Verify you are human" },
+  "drill_captcha_check": { "message": "I'm not a robot" },
+  "drill_captcha_steps_intro": { "message": "To complete verification, follow these steps:" },
+  "drill_captcha_step1": { "message": "Press Windows key + R" },
+  "drill_captcha_step2": { "message": "Press Ctrl + V" },
+  "drill_captcha_step3": { "message": "Press Enter" },
+  "drill_captcha_verify": { "message": "Verify" },
+  "drill_failed_title": { "message": "This was a security drill" },
+  "drill_closed_title": { "message": "Well done, this was a drill" },
+  "drill_login_failed_body": { "message": "Your organisation showed this window for training. Nothing was read or sent.\n\nIn a real attack, the password you typed here would have been stolen. Next time:\n• Re-authentication is never requested in a window over another site; sign-in happens on a separate page with your organisation's address in the address bar.\n• Check the address bar before typing a password.\n• If in doubt, close the window and tell your IT team." },
+  "drill_login_closed_body": { "message": "Your organisation showed this window for training, and you closed it without entering anything.\n\nRemember: re-authentication is never requested in a window over another site. Always check the address bar before typing a password." },
+  "drill_clickfix_failed_body": { "message": "Your organisation showed this check for training. Nothing was copied to the clipboard and nothing ran.\n\nIn a real attack, the page secretly puts a command on your clipboard; with Win+R, Ctrl+V and Enter you run it yourself and install malware (ClickFix). No real verification ever asks you to use Win+R, Ctrl+V or a terminal. If you see such instructions, close the page and tell your IT team." },
+  "drill_clickfix_closed_body": { "message": "Your organisation showed this check for training, and you did not follow the instructions.\n\nRemember: no real verification ever asks you to use Win+R, Ctrl+V or a terminal. This is a known attack technique (ClickFix)." }
 }
