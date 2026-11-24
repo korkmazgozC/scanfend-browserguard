@@ -13,7 +13,7 @@
     "@sbg/ai-catalog": "workspace:*",
     "@sbg/contracts": "workspace:*",
     "@sbg/detectors-tr": "workspace:*",
-    "preact": "10.29.8",
+    "preact": "11.2.0",
     "tldts": "7.5.5",
     "zod": "3.25.76"
   },
