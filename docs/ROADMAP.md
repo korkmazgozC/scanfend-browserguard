@@ -35,9 +35,10 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
   - Geliştirme için `managed` politika yerine `chrome.storage.local` üzerinden test ayarı (sadece dev build)
   - Kabul: eklenti yüklenince 10 sn içinde kaydoluyor, sunucuda `heartbeat` olayı görünüyor
   - Durum (2026-11-24): eklenti↔API sözleşme testi gerçek HTTP ile yeşil (test/contract); gerçek sunucuda uçtan uca henüz denenmedi.
-- [ ] **S1-07 Konsol iskeleti**
+- [x] **S1-07 Konsol iskeleti**
   - OIDC girişi (Entra + Google), RBAC, olay listesi sayfası (düz metin render)
   - Kabul: `viewer` rolü politika ucuna 403 alıyor (test)
+  - Durum (2026-11-24): OIDC kod + PKCE (sunucu tarafı), davetle yönetici bağlama, DB oturumu (8 sa, `__Host-` + Strict), RBAC + MFA + Origin kontrolü, olay listesi (TR/EN). `viewer` → `PUT /console/policy` 403: birim + PostgreSQL entegrasyon testi + tarayıcıda doğrulandı. Gerçek Entra/Google ile uçtan uca giriş denenmedi (sahte IdP ile); Google keşfi ve yönlendirmesi compose içinde doğrulandı. MFA kuralı gerçek IdP'lerde `amr` gelmeyebileceği için ADR-0006'da açık soru.
 - [ ] **S1-08 Altyapı**
   - `infra/docker-compose.yml` (api, postgres, caddy), şifreli günlük yedek betiği
   - Kabul: temiz bir sunucuda tek komutla ayağa kalkıyor; README'de adımlar
