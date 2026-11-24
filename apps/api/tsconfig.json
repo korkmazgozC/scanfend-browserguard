@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "dist/types", "rootDir": ".", "emitDeclarationOnly": true, "types": ["node"] },
-  "include": ["src", "test"],
+  "compilerOptions": { "outDir": "dist/types", "rootDir": ".", "emitDeclarationOnly": true, "types": ["node"], "resolveJsonModule": true },
+  "include": ["src", "test", "locales/*.json"],
   "references": [{ "path": "../../packages/contracts" }, { "path": "../../packages/db" }, { "path": "../../packages/ai-catalog" }]
 }

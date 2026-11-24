@@ -29,9 +29,9 @@ function cookieValue(res: LightMyRequestResponse, name: string): string | null {
 
 describe('RBAC matrix', () => {
   const matrix: Record<Role, Record<keyof typeof PERMISSIONS, boolean>> = {
-    owner: { 'events:read': true, 'devices:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
-    admin: { 'events:read': true, 'devices:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
-    viewer: { 'events:read': true, 'devices:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
+    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
+    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
+    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
   };
   it.each(Object.entries(matrix))('%s', (role, perms) => {
     for (const [perm, allowed] of Object.entries(perms)) expect(can(role as Role, perm as keyof typeof PERMISSIONS), perm).toBe(allowed);
@@ -317,7 +317,7 @@ describe('console API', () => {
       const session = await sessionFor('viewer');
       const me = await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(session) });
       expect(me.statusCode).toBe(200);
-      expect(me.json()).toMatchObject({ role: 'viewer', mfa: false, permissions: ['events:read', 'devices:read', 'policy:read'] });
+      expect(me.json()).toMatchObject({ role: 'viewer', mfa: false, permissions: ['events:read', 'devices:read', 'reports:read', 'policy:read'] });
     });
 
     it('expires after 8 hours', async () => {
@@ -509,6 +509,53 @@ describe('console API', () => {
 
     it('requires a session', async () => {
       expect((await app.inject({ method: 'GET', url: '/api/v1/console/events' })).statusCode).toBe(401);
+    });
+  });
+
+  describe('Shadow AI report (S4-03)', () => {
+    const URL_ = '/api/v1/console/reports/shadow-ai.pdf';
+
+    it('any role downloads a PDF for its own tenant; the download is audited', async () => {
+      store.reports.set(A, {
+        tenantName: 'Alpha A.Ş.',
+        policy: null,
+        devices: 3,
+        users: 2,
+        aiUsage: [{ tool: 'chatgpt', users: 2, visits: 10 }],
+        dlp: [{ tool: 'chatgpt', type: 'card', count: 1 }],
+        dlpActions: [{ key: 'monitor', count: 1 }],
+        extensions: [],
+        clickfix: { total: 0, domains: [] },
+        passwordReuse: { total: 0, domains: [] },
+      });
+      const res = await app.inject({ method: 'GET', url: `${URL_}?from=2026-11-01&to=2026-11-14&lang=en`, headers: asAdmin(await sessionFor('viewer')) });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(res.headers['content-disposition']).toBe('attachment; filename="shadow-ai-report_2026-11-01_2026-11-14.pdf"');
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(store.reportCalls).toEqual([{ tenantId: A, range: { from: '2026-11-01', to: '2026-11-14' } }]);
+      expect(store.auditLog.at(-1)).toMatchObject({ tenantId: A, action: 'report.download', target: 'shadow-ai:2026-11-01..2026-11-14' });
+    });
+
+    it('defaults to the last 14 days in Turkish', async () => {
+      now = Date.parse('2026-11-24T10:00:00.000Z');
+      const res = await app.inject({ method: 'GET', url: URL_, headers: asAdmin(await sessionFor('admin')) });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-disposition']).toBe('attachment; filename="golge-ai-raporu_2026-11-11_2026-11-24.pdf"');
+    });
+
+    it('rejects bad ranges, unknown params and missing sessions; rate-limits per admin', async () => {
+      now = Date.parse('2026-11-24T10:00:00.000Z');
+      const session = await sessionFor('owner');
+      for (const bad of ['from=2026-01-01&to=2026-11-24', 'to=2026-12-01', 'lang=de', `tenantId=${B}`, 'from=x']) {
+        expect((await app.inject({ method: 'GET', url: `${URL_}?${bad}`, headers: asAdmin(session) })).statusCode, bad).toBe(400);
+      }
+      expect(store.reportCalls).toHaveLength(0);
+      expect((await app.inject({ method: 'GET', url: URL_ })).statusCode).toBe(401);
+      const codes: number[] = [];
+      for (let i = 0; i < 7; i++) codes.push((await app.inject({ method: 'GET', url: URL_, headers: asAdmin(session) })).statusCode);
+      expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429]);
     });
   });
 

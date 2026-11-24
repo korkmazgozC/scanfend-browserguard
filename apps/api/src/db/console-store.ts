@@ -1,9 +1,10 @@
 // Data access for the admin console. Like Store, routes depend on the interface only.
 // Every tenant-scoped method takes the tenant id from the authenticated SESSION (never from the
 // request) and runs inside withTenant, so RLS applies to every statement.
-import { DEFAULT_POLICY, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHealth, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
+import { DataType, DEFAULT_POLICY, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHealth, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
 import type pg from 'pg';
 import type { Role } from '../auth/rbac.js';
+import type { CountRow, ReportRange, ReportRaw } from '../report/model.js';
 import { createWithTenant, type WithTenant } from './with-tenant.js';
 
 export interface AdminIdentity {
@@ -125,6 +126,8 @@ export interface ConsoleStore {
    */
   updatePolicy(tenantId: string, expectedVersion: number, policy: Policy, actor: string): Promise<PolicyUpdateResult>;
   policyHistory(tenantId: string, limit: number): Promise<PolicyHistoryEntry[]>;
+  /** Aggregates for the Shadow AI report over Istanbul calendar days [from, to]. */
+  reportData(tenantId: string, range: ReportRange): Promise<ReportRaw>;
   audit(tenantId: string, actor: string, action: string, target: string): Promise<void>;
 }
 
@@ -309,6 +312,84 @@ export class PgConsoleStore implements ConsoleStore {
         if (t !== null) out.push({ version: t.version, ts: r.ts, actor: r.email, changes: t.changes });
       }
       return out;
+    });
+  }
+
+  async reportData(tenantId: string, range: ReportRange): Promise<ReportRaw> {
+    // [$2, $3] are inclusive Europe/Istanbul days; events are filtered on [start, end).
+    const span = `e.ts >= ($2::date)::timestamp AT TIME ZONE 'Europe/Istanbul'
+                  AND e.ts < ($3::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul'`;
+    const p = [tenantId, range.from, range.to];
+    return this.withTenant(tenantId, async (c) => {
+      const tenant = await c.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [tenantId]);
+      const policy = await c.query<{ body: unknown }>('SELECT body FROM policies WHERE tenant_id = $1', [tenantId]);
+      const cover = await c.query<{ devices: number; users: number }>(
+        `SELECT count(DISTINCT e.device_id)::int AS devices, count(DISTINCT nullif(d.user_email, ''))::int AS users
+         FROM events e LEFT JOIN devices d ON d.id = e.device_id
+         WHERE e.tenant_id = $1 AND ${span}`,
+        p,
+      );
+      const usage = await c.query<{ tool: string; users: number; visits: number }>(
+        `SELECT ai_tool AS tool, count(DISTINCT nullif(user_email, ''))::int AS users, sum(visits)::int AS visits
+         FROM ai_usage_daily WHERE tenant_id = $1 AND day BETWEEN $2::date AND $3::date
+         GROUP BY ai_tool`,
+        p,
+      );
+      const dlp = await c.query<{ tool: string; type: string; count: number }>(
+        `SELECT coalesce(e.payload->>'aiTool', e.payload->>'domain', '') AS tool, x.key AS type, sum(x.value::int)::int AS count
+         FROM events e CROSS JOIN LATERAL jsonb_each_text(coalesce(e.payload->'counts', '{}'::jsonb)) AS x
+         WHERE e.tenant_id = $1 AND e.type = 'dlp' AND ${span}
+         GROUP BY 1, 2`,
+        p,
+      );
+      const actions = await c.query<{ key: string; count: number }>(
+        `SELECT coalesce(e.payload->>'action', '') AS key, count(*)::int AS count
+         FROM events e WHERE e.tenant_id = $1 AND e.type = 'dlp' AND ${span}
+         GROUP BY 1 ORDER BY 2 DESC, 1`,
+        p,
+      );
+      const ext = await c.query<{ ext_id: string; name: string; risk: number; devices: number; permissions: unknown }>(
+        `SELECT ext_id, max(name) AS name, max(risk_score)::int AS risk, count(DISTINCT device_id)::int AS devices,
+                (array_agg(permissions ORDER BY seen_at DESC))[1] AS permissions
+         FROM extensions WHERE tenant_id = $1 AND risk_score > 0
+         GROUP BY ext_id ORDER BY risk DESC, devices DESC, ext_id LIMIT 10`,
+        [tenantId],
+      );
+      const byDomain = async (type: string) => {
+        const res = await c.query<{ key: string; count: number; total: number }>(
+          `SELECT coalesce(e.payload->>'domain', '') AS key, count(*)::int AS count, (sum(count(*)) OVER ())::int AS total
+           FROM events e WHERE e.tenant_id = $1 AND e.type = $4 AND ${span}
+           GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 5`,
+          [...p, type],
+        );
+        return {
+          total: res.rows[0]?.total ?? 0,
+          domains: res.rows.map((r): CountRow => ({ key: r.key === '' ? '—' : r.key, count: r.count })),
+        };
+      };
+      const dlpRows: ReportRaw['dlp'] = [];
+      for (const r of dlp.rows) {
+        const type = DataType.safeParse(r.type);
+        if (type.success) dlpRows.push({ tool: r.tool, type: type.data, count: r.count });
+      }
+      return {
+        tenantName: tenant.rows[0]?.name ?? '',
+        policy: policy.rows[0]?.body ?? null,
+        devices: cover.rows[0]?.devices ?? 0,
+        users: cover.rows[0]?.users ?? 0,
+        aiUsage: usage.rows,
+        dlp: dlpRows,
+        dlpActions: actions.rows,
+        extensions: ext.rows.map((r) => ({
+          extId: r.ext_id,
+          name: r.name,
+          risk: r.risk,
+          devices: r.devices,
+          permissions: Array.isArray(r.permissions) ? r.permissions.filter((x): x is string => typeof x === 'string') : [],
+        })),
+        clickfix: await byDomain('clickfix'),
+        passwordReuse: await byDomain('password_reuse'),
+      };
     });
   }
 

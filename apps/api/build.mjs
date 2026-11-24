@@ -1,5 +1,8 @@
 // Bundles the API and the migration runner into self-contained ESM files for the Docker image
 // (no node_modules needed at runtime). Type checking is done separately by `tsc -b`.
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 
 await build({
@@ -16,3 +19,10 @@ await build({
   banner: { js: "import { createRequire as __sbgCreateRequire } from 'node:module'; const require = __sbgCreateRequire(import.meta.url);" },
   logLevel: 'warning',
 });
+
+// Report fonts (src/report/fonts.ts looks for ./fonts next to the bundle) and their license.
+const fontPkg = dirname(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/package.json'));
+mkdirSync('dist/bundle/fonts', { recursive: true });
+for (const f of ['ttf/DejaVuSans.ttf', 'ttf/DejaVuSans-Bold.ttf', 'LICENSE']) {
+  copyFileSync(join(fontPkg, f), join('dist/bundle/fonts', f === 'LICENSE' ? 'DejaVu-LICENSE.txt' : f.slice(4)));
+}

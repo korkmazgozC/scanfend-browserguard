@@ -65,8 +65,11 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 - [x] **S3-03 Sahte giriş sayfası sezgileri**: `test/malicious-pages/fake-login.html` uyarı üretiyor; gerçek Microsoft/Google girişinde uyarı yok
 - [x] **S3-04 ClickFix kancası** (MAIN world) + metin deseni ikinci katmanı
   - Kabul: `test/malicious-pages/clickfix.html` panoya komut yazamıyor; normal "kopyala" butonları çalışıyor
-- [ ] **S3-05 Eklenti envanteri** ve sunucuda risk puanı
-  - Durum (2026-11-24): eklenti tarafı envanter hazır; sunucuda risk puanı henüz yok.
+- [x] **S3-05 Eklenti envanteri** ve sunucuda risk puanı
+  - Durum (2026-11-24): Envanter olayı alınırken her eklentiye 0–100 risk puanı hesaplanır
+    (`apps/api/src/lib/extension-risk.ts`): izin ağırlıkları (ör. `debugger`, `nativeMessaging`, `proxy`,
+    `cookies`), tüm sitelere erişim, geliştirici/sideload kurulumu; yönetici kurulumu (`admin`) puanı yarıya
+    indirir. Puan `extensions.risk_score` içine yazılır ve Gölge AI Raporu'nda ilk 10 riskli eklenti olarak görünür.
 
 ## Sprint 4 — Konsol, rapor, yayın (2 hafta)
 
@@ -80,7 +83,16 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
     durum önce, en fazla 500 cihaz; özet sayılar kiracının tüm cihazları üzerinden. Birim, PostgreSQL entegrasyon
     (eşikler + RLS) ve tarayıcıda doğrulandı (`docs/screenshots/console-devices.jpg`). Cihaz iptali (revoke) bu
     görevin kapsamında değil.
-- [ ] **S4-03 Gölge AI Raporu PDF** (PRD'deki 6 bölüm), `monitor_only` modu
+- [x] **S4-03 Gölge AI Raporu PDF** (PRD'deki 6 bölüm), `monitor_only` modu
+  - Durum (2026-11-24): PDF sunucuda üretilir (pdfkit + gömülü DejaVu Sans, Türkçe karakterler tam):
+    `GET /api/v1/console/reports/shadow-ai.pdf?from&to&lang` (`reports:read`, tüm roller; yönetici başına hız
+    sınırı; her indirme `report.download` denetim kaydı). Dönem İstanbul günleriyle, varsayılan son 14 gün, en
+    fazla 90 gün. Bölümler: kapak + özet, AI araçları (kullanıcı/ziyaret), veri türü × araç, riskli eklentiler
+    (ilk 10), ClickFix ve şifre tekrarı, öneriler + önerilen politika (hiçbir ayarı gevşetmez). Rapor yalnızca
+    sayı içerir; e-posta, içerik, tam URL yok. Konsolda "Rapor" sekmesi (tarih aralığı, dil, "PDF indir").
+    `monitor_only` (kullanıcı kararı): DLP ve şifre tekrarı yalnızca `monitor` olayı olarak kaydedilir, kart
+    gösterilmez; kimlik avı engel listesi ve ClickFix bu modda da engeller. Birim, PostgreSQL entegrasyon,
+    e2e ve tarayıcı (sahte IdP) ile doğrulandı.
 - [x] **S4-04 İlk çalıştırma bilgilendirmesi** (F9)
 - [ ] **S4-05 Dağıtım kılavuzu**: GPO, Intune, Google Admin için adım adım (Türkçe)
 - [ ] **S4-06 Mağaza hazırlığı**: Chrome Web Store ve Edge Add-ons listeleme metinleri, gizlilik politikası, ekran görüntüleri

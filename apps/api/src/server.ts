@@ -9,6 +9,8 @@ import { type ErrorCode, sendError } from './lib/errors.js';
 import { RateLimiter } from './lib/rate-limit.js';
 import { registerConsole } from './routes/console.js';
 import { registerConsoleAuth } from './routes/console-auth.js';
+import { registerConsoleReports } from './routes/console-reports.js';
+import { reportFontPaths } from './report/fonts.js';
 import { registerEnroll } from './routes/enroll.js';
 import { registerEvents } from './routes/events.js';
 import { registerIntel } from './routes/intel.js';
@@ -25,7 +27,7 @@ export interface ServerDeps {
   trustProxyHops?: number;
   now?: () => number;
   /** Requests per minute. Defaults: events 60/device, enroll 10/IP. */
-  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number };
+  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number };
   /** Admin console API; omitted when no OIDC provider is configured. */
   console?: ConsoleServerDeps;
 }
@@ -128,6 +130,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       now,
     });
     registerConsole(app, { store: c.store, sessionAuth, sameOrigin });
+    registerConsoleReports(app, {
+      store: c.store,
+      sessionAuth,
+      limiter: new RateLimiter(deps.limits?.reportsPerMinute ?? 6, 60_000, 10_000, now),
+      fonts: reportFontPaths(),
+      now,
+    });
   }
 
   return app;
