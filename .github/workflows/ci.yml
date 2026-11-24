@@ -35,6 +35,13 @@ jobs:
         run: pnpm test:coverage
       - name: Build all packages (extension, API bundle, console)
         run: pnpm build
+      # The bundle must load without node_modules or missing data files: without env it has to stop
+      # at config validation, not crash on a missing file (pdfkit 0.21 -> unicode-properties data.trie).
+      - name: API bundle loads
+        run: |
+          out=$(node apps/api/dist/bundle/index.js 2>&1 || true)
+          echo "$out"
+          grep -q 'invalid environment' <<<"$out"
 
   e2e:
     runs-on: ubuntu-latest

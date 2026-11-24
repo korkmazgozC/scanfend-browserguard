@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
+import { inlineUnicodeTrie } from './esbuild-plugins.mjs';
 
 await build({
   entryPoints: { index: 'src/index.ts', migrate: '../../packages/db/src/migrate.ts', admin: 'src/cli/admin.ts', maintenance: 'src/cli/maintenance.ts' },
@@ -15,6 +16,7 @@ await build({
   sourcemap: true,
   legalComments: 'external',
   external: ['pg-native'],
+  plugins: [inlineUnicodeTrie],
   // CommonJS dependencies (pg, fastify internals) call require() for Node built-ins.
   banner: { js: "import { createRequire as __sbgCreateRequire } from 'node:module'; const require = __sbgCreateRequire(import.meta.url);" },
   logLevel: 'warning',

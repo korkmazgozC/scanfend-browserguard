@@ -1,6 +1,7 @@
 // Bundles and starts the local console dev stack (see console-dev.ts). Development only.
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { inlineUnicodeTrie } from '../../esbuild-plugins.mjs';
 
 const outfile = new URL('../../dist/dev/console-dev.mjs', import.meta.url);
 await build({
@@ -11,6 +12,7 @@ await build({
   format: 'esm',
   target: 'node22',
   external: ['pg-native'],
+  plugins: [inlineUnicodeTrie],
   banner: { js: "import { createRequire as __sbgCreateRequire } from 'node:module'; const require = __sbgCreateRequire(import.meta.url);" },
   logLevel: 'warning',
 });
