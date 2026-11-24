@@ -15,6 +15,12 @@ export interface OidcProviderConfig {
   issuer: string;
   clientId: string;
   clientSecret: string;
+  /**
+   * The operator asserts that this IdP enforces MFA for every console user (Entra Conditional
+   * Access, Google Workspace 2-Step Verification enforcement). Google never sends `amr`, and Entra
+   * ID tokens may not; without this flag such sessions stay read-only (ADR-0006). Default false.
+   */
+  mfaEnforcedByIdp?: boolean;
   /** Tests only: allow an http:// issuer. */
   allowInsecureIssuer?: boolean;
 }
@@ -36,8 +42,10 @@ export interface OidcIdentity {
   sub: string;
   /** Only set when the provider vouches for it (see emailFromClaims). */
   email: string | null;
-  /** amr contains "mfa" (RFC 8176). */
+  /** Second factor: `amr` contains "mfa" (RFC 8176), or the provider is flagged as MFA-enforcing. */
   mfa: boolean;
+  /** Where `mfa` came from; recorded in the audit log. */
+  mfaSource: 'amr' | 'idp_policy' | null;
 }
 
 export interface OidcService {
@@ -69,6 +77,12 @@ export function emailFromClaims(kind: ProviderKind, claims: z.infer<typeof Claim
     return candidate !== undefined && z.string().email().safeParse(candidate).success ? candidate : null;
   }
   return claims.email_verified === true && claims.email !== undefined ? claims.email : null;
+}
+
+export function mfaOf(amr: readonly string[] | undefined, enforcedByIdp: boolean): Pick<OidcIdentity, 'mfa' | 'mfaSource'> {
+  if (amr?.includes('mfa') === true) return { mfa: true, mfaSource: 'amr' };
+  if (enforcedByIdp) return { mfa: true, mfaSource: 'idp_policy' };
+  return { mfa: false, mfaSource: null };
 }
 
 export class OpenIdService implements OidcService {
@@ -143,7 +157,7 @@ export class OpenIdService implements OidcService {
       issuer: claims.iss,
       sub: claims.sub,
       email: emailFromClaims(p.kind, claims),
-      mfa: claims.amr?.includes('mfa') === true,
+      ...mfaOf(claims.amr, p.mfaEnforcedByIdp === true),
     };
   }
 }

@@ -18,6 +18,9 @@ const Env = z.object({
   SBG_OIDC_ENTRA_CLIENT_SECRET: z.string().min(1).max(1024).optional(),
   SBG_OIDC_GOOGLE_CLIENT_ID: z.string().min(1).max(255).optional(),
   SBG_OIDC_GOOGLE_CLIENT_SECRET: z.string().min(1).max(1024).optional(),
+  /** "true" only if the IdP enforces MFA for every console user (ADR-0006). */
+  SBG_OIDC_ENTRA_MFA_ENFORCED: z.enum(['true', 'false']).optional(),
+  SBG_OIDC_GOOGLE_MFA_ENFORCED: z.enum(['true', 'false']).optional(),
 });
 
 export interface Config {
@@ -76,13 +79,13 @@ function consoleConfig(e: z.infer<typeof Env>): Config['console'] {
     }
     // Multi-tenant endpoints (common/organizations) would let any Entra directory assert e-mails.
     if (!ENTRA_ISSUER.test(e.SBG_OIDC_ENTRA_ISSUER)) throw new Error('invalid environment: SBG_OIDC_ENTRA_ISSUER must be a single-tenant v2.0 issuer');
-    providers.push({ id: 'entra', kind: 'entra', issuer: e.SBG_OIDC_ENTRA_ISSUER, clientId: e.SBG_OIDC_ENTRA_CLIENT_ID, clientSecret: e.SBG_OIDC_ENTRA_CLIENT_SECRET });
+    providers.push({ id: 'entra', kind: 'entra', issuer: e.SBG_OIDC_ENTRA_ISSUER, clientId: e.SBG_OIDC_ENTRA_CLIENT_ID, clientSecret: e.SBG_OIDC_ENTRA_CLIENT_SECRET, mfaEnforcedByIdp: e.SBG_OIDC_ENTRA_MFA_ENFORCED === 'true' });
   }
   if (e.SBG_OIDC_GOOGLE_CLIENT_ID !== undefined || e.SBG_OIDC_GOOGLE_CLIENT_SECRET !== undefined) {
     if (e.SBG_OIDC_GOOGLE_CLIENT_ID === undefined || e.SBG_OIDC_GOOGLE_CLIENT_SECRET === undefined) {
       throw new Error('invalid environment: SBG_OIDC_GOOGLE_* (client id and secret are both required)');
     }
-    providers.push({ id: 'google', kind: 'google', issuer: 'https://accounts.google.com', clientId: e.SBG_OIDC_GOOGLE_CLIENT_ID, clientSecret: e.SBG_OIDC_GOOGLE_CLIENT_SECRET });
+    providers.push({ id: 'google', kind: 'google', issuer: 'https://accounts.google.com', clientId: e.SBG_OIDC_GOOGLE_CLIENT_ID, clientSecret: e.SBG_OIDC_GOOGLE_CLIENT_SECRET, mfaEnforcedByIdp: e.SBG_OIDC_GOOGLE_MFA_ENFORCED === 'true' });
   }
   if (providers.length === 0) return null;
   if (e.SBG_PUBLIC_URL === undefined) throw new Error('invalid environment: SBG_PUBLIC_URL is required when an OIDC provider is configured');
