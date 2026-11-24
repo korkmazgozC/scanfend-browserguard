@@ -4,6 +4,31 @@
 // installed non-writable and non-configurable. No chrome.* APIs exist here.
 import { MAX_HOOK_TEXT, isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns.js';
 
+/**
+ * Where block notifications go. A frame without a URL of its own (about:blank, about:srcdoc,
+ * blob:, or an empty window.open popup) has no content-script bridge and is usually hidden, so
+ * the notification climbs to the nearest same-origin ancestor (or opener) that has a real URL:
+ * the page the user sees shows the card and records the event. Cross-origin access throws and
+ * stops the climb. Resolved once at document_start, before page code runs in this frame.
+ */
+function notifyTarget(): Document {
+  let target = document;
+  try {
+    let w: Window = window;
+    for (let i = 0; i < 8; i++) {
+      const scheme = w.location.protocol;
+      if (scheme !== 'about:' && scheme !== 'blob:') break;
+      const up = (w.parent !== w ? w.parent : (w.opener as Window | null)) ?? undefined;
+      if (up === undefined || up === w) break;
+      target = up.document; // throws for a cross-origin ancestor
+      w = up;
+    }
+  } catch {
+    /* keep the last reachable document */
+  }
+  return target;
+}
+
 (() => {
   try {
     const apply = Reflect.apply;
@@ -17,7 +42,7 @@ import { MAX_HOOK_TEXT, isSuspiciousCommand, type RegexTest } from '../shared/cl
     const resolved = (): Promise<void> => new PromiseCtor<void>((r) => r());
     const dispatch = EventTarget.prototype.dispatchEvent;
     const CustomEventCtor = CustomEvent;
-    const doc = document;
+    const doc = notifyTarget();
     const blobText = Blob.prototype.text;
     const arrayFrom = Array.from;
 

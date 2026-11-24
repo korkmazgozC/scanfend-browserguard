@@ -57,7 +57,7 @@ test vektörüdür, sorun yoktur; yine de mesajı göndermeden silebilirsiniz.
 | --- | --- | --- | --- |
 | 2.1 | `clickfix.localhost` → **Ben robot değilim** | "Şüpheli komut engellendi" kartı; panoda PowerShell komutu **yok** (Not Defteri'ne yapıştırıp bakın) | `clickfix` / `block` |
 | 2.2 | Aynı sayfa → **Kodu kopyala** | Normal kopyalama çalışır, kart çıkmaz | yok |
-| 2.3 | `realms.localhost` → iframe / srcdoc / blob / açılır pencere düğmeleri | Hepsinde komut panoya yazılmaz | `clickfix` / `block` |
+| 2.3 | `realms.localhost` → iframe / srcdoc / blob / açılır pencere düğmeleri | Hepsinde komut panoya yazılmaz; görünen sayfada "Şüpheli komut engellendi" kartı çıkar. İstisna: **iframe: execCommand** kart göstermez, çünkü gizli çerçevedeki metin kutusu odak alamadığı için Chrome zaten hiçbir şey kopyalamaz | `clickfix` / `block` (execCommand hariç) |
 | 2.4 | Konsolda **Politika → ClickFix: Uyar** yapın, kaydedin, eklentiyi yenileyin, 2.1'i tekrarlayın | "Şüpheli komut" kartında **Yine de kopyala** ve **Vazgeç** var. Vazgeç: panoya bir şey yazılmaz. Yine de kopyala (gerekçe yazarak): komut panoya yazılır | Vazgeç: `clickfix` / `warn`; Yine de kopyala: `clickfix` / `warn_override` + gerekçe |
 | 2.5 | ClickFix'i yeniden **Engelle** yapın | 2.1 gibi: kart yalnızca bilgi verir, kopyalama yok | `clickfix` / `block` |
 
