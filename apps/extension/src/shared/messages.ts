@@ -11,7 +11,7 @@ const Counts = z.partialRecord(DataType, z.number().int().min(0).max(10000));
  */
 export const EventDraft = z
   .object({
-    type: z.enum(['dlp', 'ai_usage', 'password_reuse', 'phishing_warn', 'clickfix', 'error']),
+    type: z.enum(['dlp', 'ai_usage', 'password_reuse', 'phishing_warn', 'clickfix', 'bec_warn', 'error']),
     action: EventAction.optional(),
     channel: EventChannel.optional(),
     counts: Counts.optional(),
@@ -23,6 +23,7 @@ export const EventDraft = z
 export type EventDraft = z.infer<typeof EventDraft>;
 
 const Password = z.string().min(1).max(512);
+const SenderDomain = z.string().min(3).max(253);
 
 export const ContentMessage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('event'), event: EventDraft }).strict(),
@@ -32,6 +33,9 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   // are hashed immediately and are never stored, queued or logged.
   z.object({ kind: z.literal('pwCapture'), password: Password }).strict(),
   z.object({ kind: z.literal('pwCheck'), password: Password }).strict(),
+  // ADR-0009: sender domains from web mail; accepted only from web mail hosts, hashed at once.
+  z.object({ kind: z.literal('becCheck'), domain: SenderDomain }).strict(),
+  z.object({ kind: z.literal('becLearn'), domains: z.array(SenderDomain).max(50) }).strict(),
 ]);
 export type ContentMessage = z.infer<typeof ContentMessage>;
 
@@ -39,5 +43,7 @@ export const PolicyReply = z.object({ policy: Policy }).strict();
 export type PolicyReply = z.infer<typeof PolicyReply>;
 export const PwCheckReply = z.object({ reuse: z.boolean() }).strict();
 export type PwCheckReply = z.infer<typeof PwCheckReply>;
+export const BecCheckReply = z.object({ known: z.boolean(), lookalike: z.boolean() }).strict();
+export type BecCheckReply = z.infer<typeof BecCheckReply>;
 export const WelcomeInfoReply = z.object({ privacyNoticeUrl: z.string().url().optional() }).strict();
 export type WelcomeInfoReply = z.infer<typeof WelcomeInfoReply>;

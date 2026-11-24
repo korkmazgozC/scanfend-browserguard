@@ -58,6 +58,16 @@
   "clickfix_text_title": { "message": "Suspicious instructions" },
   "clickfix_text_body": { "message": "This page asks you to run something with Windows+R and Ctrl+V. This is a known attack technique (ClickFix). Do not follow the instructions; close the page." },
 
+  "bec_title": { "message": "Possible IBAN fraud" },
+  "bec_body_change": { "message": "This email announces a change of bank account or IBAN. Fraudsters redirect payments to their own accounts this way. Before paying, call the other party on a phone number you already know; do not use the number in the email." },
+  "bec_body_lookalike": {
+    "message": "The sender's domain ($DOMAIN$) looks like a domain you have corresponded with, but it is not the same. Before paying to the IBAN in this email, call the other party on a phone number you already know.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "bec_body_generic": { "message": "This email from a sender you do not know contains an IBAN and asks you to hurry. Before paying, call the other party on a phone number you already know." },
+  "bec_copy_title": { "message": "Verify this IBAN" },
+  "bec_copy_body": { "message": "The IBAN you copied comes from a suspicious email. Before paying, call the other party on a phone number you already know." },
+
   "blocked_title": { "message": "This site is blocked" },
   "blocked_body": {
     "message": "$DOMAIN$ has been flagged as phishing or malicious by your company's security policy.",

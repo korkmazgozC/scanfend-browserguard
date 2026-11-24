@@ -1,10 +1,12 @@
 // Service worker entry. No state is kept in memory between wake-ups; everything is in
 // chrome.storage.local and driven by chrome.alarms (ARCHITECTURE "Service worker uykusu").
 import type { Event } from '@sbg/contracts';
-import { ContentMessage, type PolicyReply, type PwCheckReply, type WelcomeInfoReply } from '../shared/messages.js';
+import { isWebmailHost } from '../shared/bec.js';
+import { ContentMessage, type BecCheckReply, type PolicyReply, type PwCheckReply, type WelcomeInfoReply } from '../shared/messages.js';
 import { errorCode, logCode } from '../shared/logger.js';
 import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
 import { readManagedConfig } from './config.js';
+import { checkSenderDomain, learnSenderDomains } from './bec.js';
 import { blockedDomainFor } from './dnr.js';
 import { ensureEnrolled } from './enroll.js';
 import { buildEvent, hostOf, registrableDomain, systemEvent } from './events.js';
@@ -149,7 +151,7 @@ async function aiVisitAllowed(senderUrl: string | undefined): Promise<boolean> {
   return true;
 }
 
-type Reply = PolicyReply | PwCheckReply | WelcomeInfoReply | undefined;
+type Reply = PolicyReply | PwCheckReply | BecCheckReply | WelcomeInfoReply | undefined;
 
 async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const policy = await currentPolicy();
@@ -174,6 +176,12 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       if (!policy.password.enabled || allowed) return { reuse: false };
       return { reuse: await isReusedPassword(msg.password) };
     }
+    // Only web mail pages may query or grow the sender memory (ADR-0009).
+    case 'becCheck':
+      return host && isWebmailHost(host) ? await checkSenderDomain(msg.domain) : undefined;
+    case 'becLearn':
+      if (host && isWebmailHost(host) && policy.bec?.enabled !== false) await learnSenderDomains(msg.domains);
+      return undefined;
   }
 }
 

@@ -107,5 +107,28 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 
 ## Faz 2 (MVP sonrası)
 
-Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
+Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada):
+
+- [x] **F2-01 IBAN değişikliği dolandırıcılığı uyarısı** (ADR-0009, PRD F10)
+  - Kabul: Gmail/Outlook/Yandex/Yahoo'da değişiklik dili + IBAN → kart; bilinen gönderene benzeyen
+    alan adı + IBAN → kart; IBAN yok veya web posta dışı → hiçbir şey; işaretli IBAN kopyalanınca
+    ikinci kart; olayda gönderen yok, yalnızca servis alan adı; gönderenler cihazda HMAC özetiyle;
+    `bec.enabled` konsoldan kapatılabilir; `monitor_only` modda kart yok, `monitor` olayı.
+  - Durum (2026-11-25): birim (sinyaller, puan, benzerlik), servis çalışanı (özet hafızası) ve e2e
+    (Gmail benzeri sayfa) testleri geçiyor. Gerçek Outlook/Yahoo/Yandex DOM'u elle doğrulanacak.
+- [ ] **F2-02 Türkiye kimlik avı paketi**: e-Devlet, GİB, SGK, bankalar, kargo firmaları,
+  Trendyol/Hepsiburada taklitleri
+  - Kabul: resmi alan adları listesi; bu markaları taklit eden sayfada (logo/başlık/form + resmi
+    olmayan alan adı) uyarı; resmi alan adlarında yanlış alarm yok; liste politika ile güncellenebilir.
+- [ ] **F2-03 WhatsApp Web ve Telegram Web DLP**
+  - Kabul: yapıştırma, gönderme ve dosya kanallarında TCKN/VKN/IBAN/kart DLP politikası uygulanır;
+    olayda sohbet/kişi bilgisi yok.
+- [ ] **F2-04 KVKK uyum kanıt paketi (PDF)**
+  - Kabul: dönem için teknik tedbirler, politika geçmişi (denetim zinciri doğrulaması), olay
+    özetleri; yalnızca sayılar; TR/EN.
+- [ ] **F2-05 Gömülü kimlik avı/ClickFix tatbikatı**
+  - Kabul: konsoldan başlatılan zararsız tatbikat; kullanıcıya Türkçe mikro açıklama; sonuçlar
+    yalnızca sayı olarak raporlanır.
+
+Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
 bağımsız pentest, AiTM tespiti.

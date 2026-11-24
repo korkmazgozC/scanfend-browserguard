@@ -57,6 +57,8 @@ export const test = base.extend<{ context: BrowserContext; sw: Worker; page: Pag
     const route = (pattern: string, body: string) =>
       context.route(pattern, (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }));
     await route('https://chatgpt.com/**', fixture(join(here, 'fixtures/ai-chat.html')));
+    await route('https://mail.google.com/**', fixture(join(here, 'fixtures/webmail.html')));
+    await route('https://notmail.sbg-test.com/**', fixture(join(here, 'fixtures/webmail.html')));
     await route('https://clickfix.sbg-test.com/**', fixture(join(malicious, 'clickfix.html')));
     await route('https://micros0ft-login.sbg-test.com/**', fixture(join(malicious, 'fake-login.html')));
     await route('https://login.microsoftonline.com/**', fixture(join(malicious, 'fake-login.html')));

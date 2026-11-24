@@ -290,6 +290,20 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
         </fieldset>
 
         <fieldset disabled={disabled}>
+          <legend>{t('policy_bec')}</legend>
+          <label className="choice">
+            <input
+              type="checkbox"
+              name="bec.enabled"
+              checked={p.bec?.enabled !== false}
+              onChange={(e) => set({ ...p, bec: { enabled: e.target.checked } })}
+            />{' '}
+            {t('policy_enabled')}
+          </label>
+          <p className="hint">{t('policy_bec_hint')}</p>
+        </fieldset>
+
+        <fieldset disabled={disabled}>
           <legend>{t('policy_clickfix')}</legend>
           <label className="choice">
             <input

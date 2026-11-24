@@ -97,6 +97,7 @@ Notlar:
 export const EventType = z.enum([
   'dlp', 'ai_usage', 'password_reuse', 'phishing_block', 'phishing_warn',
   'clickfix', 'extension_inventory', 'heartbeat', 'error',
+  'bec_warn', // ADR-0009: IBAN değişikliği dolandırıcılığı; domain = web posta servisi
 ]);
 
 export const Event = z.object({
@@ -106,7 +107,7 @@ export const Event = z.object({
   domain: z.string().max(253).optional(), // sadece eTLD+1, yol ve sorgu YOK
   aiTool: z.string().max(64).optional(),  // katalog anahtarı
   action: z.enum(['monitor', 'warn', 'warn_override', 'mask', 'block']).optional(),
-  channel: z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation']).optional(),
+  channel: z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation', 'copy']).optional(),
   counts: z.record(z.enum(['tckn', 'vkn', 'iban', 'card', 'email_bulk', 'phone_bulk']), z.number().int().min(0).max(10000)).optional(),
   overrideReason: z.string().max(200).optional(), // kullanıcının yazdığı gerekçe
   fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int() }).optional(),
@@ -181,11 +182,23 @@ export const Policy = z.object({
   password: z.object({ enabled: z.boolean(), idpDomains: z.array(z.string()), allowDomains: z.array(z.string()) }),
   phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string() }),
   clickfix: z.object({ enabled: z.boolean(), action: z.enum(['warn', 'block']) }),
+  bec: z.object({ enabled: z.boolean() }).optional(), // ADR-0009; yoksa etkin
   privacyNoticeUrl: z.string().url().optional(),
 }).strict();
 ```
 
 ## Eklenti iç akışları
+
+**IBAN değişikliği dolandırıcılığı (ADR-0009):** yalnızca üst çerçevede ve `WEBMAIL_HOSTS`
+(Gmail, Outlook, Yandex, Yahoo) üzerinde `content/bec.ts` çalışır. `MutationObserver` + 1,5 sn
+gecikmeyle açık iletideki IBAN'ları `@sbg/detectors-tr` ile bulur; gönderen alan adı başlık
+özniteliğinden (`email`, `data-hovercard-id`, `title`, `aria-label`) veya `<adres>` metninden
+okunur. Puan: değişiklik dili 3, benzer alan adı 3, ücretsiz posta / bilinmeyen gönderen / aciliyet
+1'er; eşik 3. Gönderen bilinirliği `becCheck` / `becLearn` mesajlarıyla servis çalışanına sorulur;
+orada alan adı yalnızca cihaza özgü anahtarla HMAC-SHA256 (12 bayt) özet ve silme komşuluğu
+özetleri olarak saklanır (`becKnown`, en fazla 1000). Uyarı kartı bilgi verir, hiçbir şeyi
+engellemez; işaretli IBAN kopyalanırsa ikinci kart (`channel: 'copy'`). Olayda yalnızca web posta
+servisinin alan adı bulunur.
 
 **DLP (yapıştırma):** `content/dlp.ts` → `paste` olayını capture fazında dinler →
 `clipboardData.getData('text/plain')` → `detectors-tr.scan()` → politika eylemi:

@@ -3,6 +3,8 @@
 import { findAiTool } from '@sbg/ai-catalog';
 import { t } from '../shared/i18n.js';
 import { loadPolicy, policyRef, reportError, sendEvent } from './bus.js';
+import { isWebmailHost } from '../shared/bec.js';
+import { installBecGuard } from './bec.js';
 import { installClickfixBridge } from './clickfix-bridge.js';
 import { installDlp } from './dlp.js';
 import { installPasswordGuard } from './password.js';
@@ -53,6 +55,7 @@ function main(): void {
     guard('dlp_init', () => installDlp(tool));
     if (isTop) sendEvent({ type: 'ai_usage', channel: 'page' });
   }
+  if (isTop && isWebmailHost(host)) guard('bec_init', installBecGuard);
   if (isTop && !tool) schedulePhishingCheck(host);
 }
 

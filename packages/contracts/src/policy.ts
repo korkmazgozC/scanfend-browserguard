@@ -22,6 +22,8 @@ export const Policy = z
     password: z.object({ enabled: z.boolean(), idpDomains: DomainList, allowDomains: DomainList }).strict(),
     phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string().max(64) }).strict(),
     clickfix: z.object({ enabled: z.boolean(), action: z.enum(['warn', 'block']) }).strict(),
+    /** IBAN-change fraud warning in web mail (ADR-0009). Absent = enabled. */
+    bec: z.object({ enabled: z.boolean() }).strict().optional(),
     privacyNoticeUrl: z.string().url().max(2048).optional(),
   })
   .strict();
