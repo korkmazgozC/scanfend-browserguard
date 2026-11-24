@@ -374,6 +374,108 @@ describe('devices page (S4-02)', () => {
   });
 });
 
+describe('extensions page (PRD F7/F8)', () => {
+  const ext = (over: Record<string, unknown>) => ({
+    extId: 'abcdefghijklmnopabcdefghijklmnop',
+    name: 'Ext',
+    version: '1.0.0',
+    installType: 'normal',
+    risk: 10,
+    devices: 1,
+    permissions: ['storage'],
+    lastSeenAt: new Date(Date.now() - 3_600_000).toISOString(),
+    ...over,
+  });
+  const LIST = {
+    extensions: [
+      ext({ extId: 'high', name: XSS.slice(0, 40), risk: 85, devices: 3, permissions: ['<all_urls>', 'cookies', 'debugger'] }),
+      ext({ extId: 'medium', name: 'Medium', risk: 45 }),
+      ext({ extId: 'none', name: 'Unscored', risk: null }),
+    ],
+    truncated: false,
+  };
+
+  it('lists extensions with risk level, device count and permissions as plain text', async () => {
+    const { host, calls } = await render(
+      { 'GET /api/v1/console/me': () => json(200, ME), 'GET /api/v1/console/extensions': () => json(200, LIST) },
+      '/extensions',
+    );
+    expect(calls).toContain('GET /api/v1/console/extensions');
+    expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('Eklentiler');
+    const rows = [...host.querySelectorAll('tbody tr')];
+    expect(rows.map((r) => r.getAttribute('data-risk'))).toEqual(['high', 'medium', 'unknown']);
+    expect(rows[0]?.textContent).toContain('85');
+    expect(rows[0]?.textContent).toContain('Yüksek');
+    expect(rows[0]?.textContent).toContain('<all_urls>, cookies, debugger');
+    expect(rows[2]?.textContent).toContain('Puanlanmadı');
+    expect(host.querySelector('tbody img')).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it('rejects an extensions response outside the contract', async () => {
+    const api = createApi(async () => json(200, { ...LIST, extensions: [{ ...LIST.extensions[0], deviceIds: ['x'] }] }));
+    await expect(api.extensions()).rejects.toBeInstanceOf(ApiFailure);
+  });
+});
+
+describe('audit log page (PRD F8)', () => {
+  const entry = (seq: number, over: Record<string, unknown> = {}) => ({
+    seq,
+    ts: '2026-11-24T10:00:00.000Z',
+    actorKind: 'admin',
+    actorEmail: 'owner@corp.example.test',
+    action: 'policy.update',
+    target: 'v2:mode',
+    ...over,
+  });
+
+  it('shows entries with readable actions and actors, the chain status, and pages with beforeSeq', async () => {
+    const { host, calls } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, ME),
+        'GET /api/v1/console/audit': () =>
+          json(200, {
+            entries: [
+              entry(3),
+              entry(2, { actorKind: 'admin', actorEmail: null, action: 'console.logout', target: '' }),
+              entry(1, { actorKind: 'operator', actorEmail: null, action: XSS.slice(0, 60), target: XSS.slice(0, 60) }),
+            ],
+            next: { beforeSeq: 1 },
+            chainBrokenAt: null,
+          }),
+      },
+      '/audit',
+    );
+    expect(calls).toContain('GET /api/v1/console/audit?limit=50');
+    expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('Denetim kaydı');
+    expect(host.querySelector('.banner')?.textContent).toContain('doğrulandı');
+    const rows = [...host.querySelectorAll('tbody tr')];
+    expect(rows[0]?.textContent).toContain('Politika değiştirildi');
+    expect(rows[0]?.textContent).toContain('owner@corp.example.test');
+    expect(rows[1]?.textContent).toContain('Konsoldan çıkış');
+    expect(rows[1]?.textContent).toContain('Silinmiş yönetici');
+    expect(rows[2]?.textContent).toContain('Sunucu operatörü');
+    expect(host.querySelector('tbody img')).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+    const more = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Daha eski kayıtlar');
+    await act(async () => more?.click());
+    await settle();
+    expect(calls).toContain('GET /api/v1/console/audit?limit=50&beforeSeq=1');
+  });
+
+  it('warns when the hash chain does not verify', async () => {
+    const { host } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, ME),
+        'GET /api/v1/console/audit': () => json(200, { entries: [entry(1)], next: null, chainBrokenAt: 7 }),
+      },
+      '/audit',
+    );
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('7');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('bozulmuş');
+  });
+});
+
 describe('report page (S4-03)', () => {
   it('defaults to the last 14 Istanbul days and links to the PDF without any API call', async () => {
     const { host, calls } = await render({ 'GET /api/v1/console/me': () => json(200, ME) }, '/report');

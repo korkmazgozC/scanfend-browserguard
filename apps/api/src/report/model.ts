@@ -3,7 +3,7 @@
 // The report only ever contains counts, catalog tool keys, eTLD+1 domains and extension
 // metadata; no e-mail addresses, no content (CLAUDE.md rule 1).
 import { AI_CATALOG } from '@sbg/ai-catalog';
-import { DATA_TYPES, DEFAULT_POLICY, Policy, type Action, type DataType } from '@sbg/contracts';
+import { DATA_TYPES, DEFAULT_POLICY, EXTENSION_RISK_HIGH, Policy, type Action, type DataType } from '@sbg/contracts';
 
 /** Inclusive calendar days in Europe/Istanbul, YYYY-MM-DD. */
 export interface ReportRange {
@@ -81,7 +81,7 @@ export interface ReportModel {
 }
 
 /** Extensions at or above this score are called out for review. */
-export const HIGH_RISK = 70;
+export const HIGH_RISK = EXTENSION_RISK_HIGH;
 
 const toolName = (key: string): string => AI_CATALOG.find((t) => t.key === key)?.name ?? key;
 const zero = (): Record<DataType, number> => ({ tckn: 0, vkn: 0, iban: 0, card: 0, email_bulk: 0, phone_bulk: 0 });

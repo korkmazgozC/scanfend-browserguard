@@ -58,6 +58,8 @@ test vektörüdür, sorun yoktur; yine de mesajı göndermeden silebilirsiniz.
 | 2.1 | `clickfix.localhost` → **Ben robot değilim** | "Şüpheli komut engellendi" kartı; panoda PowerShell komutu **yok** (Not Defteri'ne yapıştırıp bakın) | `clickfix` / `block` |
 | 2.2 | Aynı sayfa → **Kodu kopyala** | Normal kopyalama çalışır, kart çıkmaz | yok |
 | 2.3 | `realms.localhost` → iframe / srcdoc / blob / açılır pencere düğmeleri | Hepsinde komut panoya yazılmaz | `clickfix` / `block` |
+| 2.4 | Konsolda **Politika → ClickFix: Uyar** yapın, kaydedin, eklentiyi yenileyin, 2.1'i tekrarlayın | "Şüpheli komut" kartında **Yine de kopyala** ve **Vazgeç** var. Vazgeç: panoya bir şey yazılmaz. Yine de kopyala (gerekçe yazarak): komut panoya yazılır | Vazgeç: `clickfix` / `warn`; Yine de kopyala: `clickfix` / `warn_override` + gerekçe |
+| 2.5 | ClickFix'i yeniden **Engelle** yapın | 2.1 gibi: kart yalnızca bilgi verir, kopyalama yok | `clickfix` / `block` |
 
 ## 3. Kimlik avı
 
@@ -104,12 +106,6 @@ Gerçek Google/Microsoft parolanızla da çalışır (`accounts.google.com` ve
    iken engellenir).
 3. Değişiklikleri varsayılana döndürün.
 
-Bilinen eksikler (henüz yapılmadı):
-- Konsoldaki ClickFix **Uyar / Engelle** seçimi eklentide uygulanmıyor: komutun panoya yazılması
-  her zaman engellenir.
-- Konsolda denetim kaydı ve eklenti listesi ekranları yok (PRD F8). Denetim kaydı veritabanına
-  yazılıyor ama konsolda görüntülenemiyor.
-
 ## 7. Konsol
 
 | # | Adım | Beklenen |
@@ -118,8 +114,10 @@ Bilinen eksikler (henüz yapılmadı):
 | 7.2 | **Güvenlik** → iki adımlı doğrulama | QR kod, 6 haneli kod, 10 kurtarma kodu |
 | 7.3 | **Olaylar** → türe göre süz | Yukarıdaki olaylar; içerik yok, yalnızca tür/eylem/alan adı/sayılar |
 | 7.4 | **Cihazlar** | Cihazınız, son görülme, tarayıcı/eklenti sürümü |
-| 7.5 | **Rapor** → TR ve EN PDF | Yapay zeka kullanımı, DLP özetleri, riskli eklentiler (yalnızca sayılar) |
-| 7.6 | Dil düğmesi (English / Türkçe) | Bütün ekranlar dil değiştirir |
+| 7.5 | **Eklentiler** | Cihazlardaki tarayıcı eklentileri, en riskli üstte; risk puanı (Yüksek ≥ 70, Orta ≥ 40), cihaz sayısı, izinler. Envanter günde bir kez gelir; ilk gün boş olabilir |
+| 7.6 | **Denetim kaydı** | Giriş, politika değişikliği, rapor indirme vb. kim/ne zaman; üstte "Hash zinciri doğrulandı" |
+| 7.7 | **Rapor** → TR ve EN PDF | Yapay zeka kullanımı, DLP özetleri, riskli eklentiler (yalnızca sayılar) |
+| 7.8 | Dil düğmesi (English / Türkçe) | Bütün ekranlar dil değiştirir |
 
 ## Bittiğinde
 

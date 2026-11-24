@@ -599,6 +599,44 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(JSON.stringify(raw)).not.toMatch(/b-only|B only|gemini|beta/);
     });
 
+    it('F8: audit log and extension inventory are tenant-isolated; actors resolve; the chain verifies', async () => {
+      const store = new PgConsoleStore(appPool);
+      const adminA = (await owner.query<{ id: string; email: string }>('SELECT id, email FROM admins WHERE tenant_id = $1 ORDER BY email LIMIT 1', [A.id])).rows[0];
+      if (adminA === undefined) throw new Error('seed admin missing');
+      await withTenant(A.id, (c) =>
+        c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'operator', 'f8.first', ''), ($1, $2, 'f8.check', 'a-target')", [
+          A.id,
+          `admin:${adminA.id}`,
+        ]),
+      );
+      await withTenant(B.id, (c) => c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'operator', 'b-only.action', 'b-only')", [B.id]));
+
+      const rows = await store.listAudit(A.id, { limit: 200 });
+      const check = rows.find((r) => r.action === 'f8.check');
+      expect(check).toMatchObject({ actor: `admin:${adminA.id}`, actorEmail: adminA.email, target: 'a-target' });
+      expect(rows.find((r) => r.action === 'f8.first')).toMatchObject({ actor: 'operator', actorEmail: null });
+      expect(rows.map((r) => r.seq)).toEqual([...rows.map((r) => r.seq)].sort((x, y) => y - x));
+      expect(JSON.stringify(rows)).not.toContain('b-only');
+      const older = await store.listAudit(A.id, { limit: 200, beforeSeq: check?.seq ?? 0 });
+      expect(older.every((r) => r.seq < (check?.seq ?? 0))).toBe(true);
+      expect(older.some((r) => r.action === 'f8.first')).toBe(true);
+      expect(await store.auditChainBrokenAt(A.id)).toBeNull();
+
+      await owner.query(
+        `INSERT INTO extensions (tenant_id, device_id, ext_id, name, version, install_type, permissions, risk_score)
+         VALUES ($1, $2, 'f8-high', 'High', '2.0', 'normal', '["<all_urls>"]', 80),
+                ($1, $2, 'f8-low', 'Low', '1.0', 'normal', '[]', 5),
+                ($3, $4, 'b-f8', 'B only ext', '1', 'normal', '["debugger"]', 99)`,
+        [A.id, A.deviceId, B.id, B.deviceId],
+      );
+      const ext = await store.listExtensions(A.id, 500);
+      const ids = ext.map((e) => e.extId);
+      expect(ids.indexOf('f8-high')).toBeLessThan(ids.indexOf('f8-low'));
+      expect(ids.indexOf('f8-low')).toBeLessThan(ids.indexOf('ext')); // unscored last
+      expect(ext.find((e) => e.extId === 'f8-high')).toMatchObject({ name: 'High', version: '2.0', risk: 80, devices: 1, permissions: ['<all_urls>'] });
+      expect(JSON.stringify(ext)).not.toMatch(/b-f8|B only ext/);
+    });
+
     it('ADR-0007: TOTP rows are tenant-isolated, steps are single-use and step-up upgrades only the own session', async () => {
       const store = new PgConsoleStore(appPool);
       const adminOf = async (t: Tenant) =>

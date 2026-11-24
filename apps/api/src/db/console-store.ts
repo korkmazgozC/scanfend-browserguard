@@ -72,6 +72,28 @@ export interface DeviceList {
 /** Sort rank: worst health first. */
 export const HEALTH_RANK: Record<DeviceHealth, number> = { stale: 0, quiet: 1, active: 2, revoked: 3 };
 
+export interface AuditRow {
+  seq: number;
+  ts: Date;
+  /** Raw actor: "admin:<id>", "operator", ... */
+  actor: string;
+  /** E-mail when the actor is a (still existing) admin of the tenant. */
+  actorEmail: string | null;
+  action: string;
+  target: string;
+}
+
+export interface ExtensionRow {
+  extId: string;
+  name: string;
+  version: string;
+  installType: string;
+  risk: number | null;
+  devices: number;
+  permissions: string[];
+  lastSeenAt: Date;
+}
+
 export interface StoredPolicy {
   version: number;
   body: unknown;
@@ -135,6 +157,12 @@ export interface ConsoleStore {
    */
   updatePolicy(tenantId: string, expectedVersion: number, policy: Policy, actor: string): Promise<PolicyUpdateResult>;
   policyHistory(tenantId: string, limit: number): Promise<PolicyHistoryEntry[]>;
+  /** Audit log entries, newest first (chain_seq DESC), optionally before a chain_seq. */
+  listAudit(tenantId: string, query: { limit: number; beforeSeq?: number }): Promise<AuditRow[]>;
+  /** Verifies the tenant's whole hash chain: null when intact, else the first bad chain_seq. */
+  auditChainBrokenAt(tenantId: string): Promise<number | null>;
+  /** One row per extension id over all devices of the tenant: highest risk first (unscored last), then most devices. */
+  listExtensions(tenantId: string, limit: number): Promise<ExtensionRow[]>;
   /** Aggregates for the Shadow AI report over Istanbul calendar days [from, to]. */
   reportData(tenantId: string, range: ReportRange): Promise<ReportRaw>;
   getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null>;
@@ -344,6 +372,67 @@ export class PgConsoleStore implements ConsoleStore {
         if (t !== null) out.push({ version: t.version, ts: r.ts, actor: r.email, changes: t.changes });
       }
       return out;
+    });
+  }
+
+  async listAudit(tenantId: string, q: { limit: number; beforeSeq?: number }): Promise<AuditRow[]> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query<{ seq: string; ts: Date; actor: string; action: string; target: string; email: string | null }>(
+        `SELECT l.chain_seq AS seq, l.ts, l.actor, l.action, l.target, a.email
+         FROM audit_log l LEFT JOIN admins a ON a.tenant_id = l.tenant_id AND l.actor = 'admin:' || a.id::text
+         WHERE l.tenant_id = $1 AND ($3::bigint IS NULL OR l.chain_seq < $3)
+         ORDER BY l.chain_seq DESC
+         LIMIT $2`,
+        [tenantId, q.limit, q.beforeSeq ?? null],
+      );
+      return res.rows.map((r) => ({ seq: Number(r.seq), ts: r.ts, actor: r.actor, actorEmail: r.email, action: r.action, target: r.target }));
+    });
+  }
+
+  async auditChainBrokenAt(tenantId: string): Promise<number | null> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query<{ bad: string | null }>('SELECT audit_log_verify() AS bad');
+      const bad = res.rows[0]?.bad ?? null;
+      return bad === null ? null : Number(bad);
+    });
+  }
+
+  async listExtensions(tenantId: string, limit: number): Promise<ExtensionRow[]> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query<{
+        ext_id: string;
+        name: string;
+        version: string;
+        install_type: string;
+        risk: number | null;
+        devices: number;
+        permissions: unknown;
+        last_seen: Date;
+      }>(
+        `SELECT ext_id,
+                (array_agg(name ORDER BY seen_at DESC))[1] AS name,
+                (array_agg(version ORDER BY seen_at DESC))[1] AS version,
+                (array_agg(install_type ORDER BY seen_at DESC))[1] AS install_type,
+                max(risk_score)::int AS risk,
+                count(DISTINCT device_id)::int AS devices,
+                (array_agg(permissions ORDER BY seen_at DESC))[1] AS permissions,
+                max(seen_at) AS last_seen
+         FROM extensions WHERE tenant_id = $1
+         GROUP BY ext_id
+         ORDER BY risk DESC NULLS LAST, devices DESC, ext_id
+         LIMIT $2`,
+        [tenantId, limit],
+      );
+      return res.rows.map((r) => ({
+        extId: r.ext_id,
+        name: r.name,
+        version: r.version,
+        installType: r.install_type,
+        risk: r.risk,
+        devices: r.devices,
+        permissions: Array.isArray(r.permissions) ? r.permissions.filter((x): x is string => typeof x === 'string') : [],
+        lastSeenAt: r.last_seen,
+      }));
     });
   }
 

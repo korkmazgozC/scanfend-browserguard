@@ -2,8 +2,10 @@ import type { ConsoleMe } from '@sbg/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ApiFailure, type Api } from './api.js';
 import { translate, type Lang, type MessageKey } from './i18n.js';
+import { AuditPage } from './pages/Audit.js';
 import { DevicesPage } from './pages/Devices.js';
 import { EventsPage } from './pages/Events.js';
+import { ExtensionsPage } from './pages/Extensions.js';
 import { LoginPage } from './pages/Login.js';
 import { PolicyPage } from './pages/Policy.js';
 import { ReportPage } from './pages/Report.js';
@@ -23,13 +25,23 @@ export function useApp(): Ctx {
   return ctx;
 }
 
-type Route = 'events' | 'devices' | 'policy' | 'report' | 'security';
-const ROUTES: Record<Route, string> = { events: '/', devices: '/devices', policy: '/policy', report: '/report', security: '/security' };
+type Route = 'events' | 'devices' | 'extensions' | 'policy' | 'report' | 'audit' | 'security';
+const ROUTES: Record<Route, string> = {
+  events: '/',
+  devices: '/devices',
+  extensions: '/extensions',
+  policy: '/policy',
+  report: '/report',
+  audit: '/audit',
+  security: '/security',
+};
 const NAV_LABEL = {
   events: 'nav_events',
   devices: 'nav_devices',
+  extensions: 'nav_extensions',
   policy: 'nav_policy',
   report: 'nav_report',
+  audit: 'nav_audit',
   security: 'nav_security',
 } as const satisfies Record<
   Route,
@@ -114,7 +126,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
         {state.kind === 'ready' && (
           <>
             <nav className="tabs" aria-label={t('nav_label')}>
-              {(['events', 'devices', 'policy', 'report', 'security'] as const).map((r) => (
+              {(['events', 'devices', 'extensions', 'policy', 'report', 'audit', 'security'] as const).map((r) => (
                 <a
                   key={r}
                   href={ROUTES[r]}
@@ -144,8 +156,10 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
             )}
             {route === 'events' && <EventsPage />}
             {route === 'devices' && <DevicesPage />}
+            {route === 'extensions' && <ExtensionsPage />}
             {route === 'policy' && <PolicyPage me={state.me} />}
             {route === 'report' && <ReportPage />}
+            {route === 'audit' && <AuditPage />}
             {route === 'security' && <SecurityPage onSessionChange={refreshMe} />}
           </>
         )}

@@ -98,6 +98,11 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 - [x] **S4-05 Dağıtım kılavuzu**: GPO, Intune, Google Admin için adım adım (Türkçe) → `docs/DEPLOYMENT.md`, şablonlar `deploy/`
 - [x] **S4-06 Mağaza hazırlığı**: Chrome Web Store ve Edge Add-ons listeleme metinleri, gizlilik politikası, ekran görüntüleri
 - [x] **S4-07 Yayın öncesi güvenlik turu**: ZAP, zararlı sayfa e2e seti, `SECURITY.md` kontrol listesinin tamamı → `docs/SECURITY-REVIEW-S4-07.md` (hesap ve süreç maddeleri raporun sonunda, kullanıcıda)
+  - Not (2026-11-24, elle test sonrası): PRD F8'in eksik iki konsol ekranı eklendi: **Eklentiler**
+    (`GET /console/extensions`, `devices:read`) ve **Denetim kaydı** (`GET /console/audit`, yeni `audit:read`
+    izni, tüm roller; hash zinciri her istekte `audit_log_verify()` ile doğrulanır). ClickFix "Uyar" artık
+    eklentide uygulanıyor: "Yine de kopyala" (ADR-0008). Birim, PostgreSQL entegrasyon, e2e ve tarayıcıda
+    doğrulandı.
   - Not (S4-06): `docs/store/README.md` açık kalemleri (logo, şirket bilgileri) yayından önce kapanmalı. 90 günlük silme işi compose `maintenance` servisi olarak eklendi.
 
 ## Faz 2 (MVP sonrası)

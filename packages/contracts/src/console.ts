@@ -9,7 +9,7 @@ import { Policy } from './policy.js';
 export const ConsoleRole = z.enum(['owner', 'admin', 'viewer']);
 export type ConsoleRole = z.infer<typeof ConsoleRole>;
 
-export const ConsolePermission = z.enum(['events:read', 'devices:read', 'reports:read', 'policy:read', 'policy:write', 'admins:manage']);
+export const ConsolePermission = z.enum(['events:read', 'devices:read', 'reports:read', 'audit:read', 'policy:read', 'policy:write', 'admins:manage']);
 export type ConsolePermission = z.infer<typeof ConsolePermission>;
 
 export const ConsoleProviders = z.object({ providers: z.array(z.enum(['entra', 'google', 'generic'])).max(3) }).strict();
@@ -199,6 +199,63 @@ export const ConsoleDevicesResponse = z
   })
   .strict();
 export type ConsoleDevicesResponse = z.infer<typeof ConsoleDevicesResponse>;
+
+// Audit log (PRD F8): the tenant's append-only, hash-chained record of console/operator actions.
+export const AUDIT_PAGE_MAX = 200;
+
+export const ConsoleAuditEntry = z
+  .object({
+    seq: z.number().int().min(1),
+    ts: z.string().datetime(),
+    /** admin: a console admin (email if still known); operator: the server CLI; other: anything else. */
+    actorKind: z.enum(['admin', 'operator', 'other']),
+    actorEmail: z.string().max(254).nullable(),
+    action: z.string().max(64),
+    target: z.string().max(255),
+  })
+  .strict();
+export type ConsoleAuditEntry = z.infer<typeof ConsoleAuditEntry>;
+
+export const ConsoleAuditResponse = z
+  .object({
+    entries: z.array(ConsoleAuditEntry).max(AUDIT_PAGE_MAX),
+    next: z.object({ beforeSeq: z.number().int().min(1) }).strict().nullable(),
+    /** Result of verifying the whole hash chain of the tenant: null = intact, else the first bad seq. */
+    chainBrokenAt: z.number().int().min(1).nullable(),
+  })
+  .strict();
+export type ConsoleAuditResponse = z.infer<typeof ConsoleAuditResponse>;
+
+// Browser extensions seen on the tenant's devices (PRD F7/F8), one row per extension id.
+/** Risk score thresholds shared by the console and the Shadow AI report. */
+export const EXTENSION_RISK_HIGH = 70;
+export const EXTENSION_RISK_MEDIUM = 40;
+export const EXTENSIONS_PAGE_MAX = 500;
+
+export const ConsoleExtension = z
+  .object({
+    extId: z.string().max(64),
+    name: z.string().max(128),
+    /** Most recently reported version. */
+    version: z.string().max(32),
+    installType: z.string().max(32),
+    /** 0-100, null when not scored. */
+    risk: z.number().int().min(0).max(100).nullable(),
+    devices: z.number().int().min(0),
+    permissions: z.array(z.string().max(128)).max(100),
+    lastSeenAt: z.string().datetime(),
+  })
+  .strict();
+export type ConsoleExtension = z.infer<typeof ConsoleExtension>;
+
+export const ConsoleExtensionsResponse = z
+  .object({
+    extensions: z.array(ConsoleExtension).max(EXTENSIONS_PAGE_MAX),
+    /** More extensions exist than were returned (highest risk first). */
+    truncated: z.boolean(),
+  })
+  .strict();
+export type ConsoleExtensionsResponse = z.infer<typeof ConsoleExtensionsResponse>;
 
 export const ApiError = z.object({ error: z.string().max(64), requestId: z.string().max(64) }).strict();
 export type ApiError = z.infer<typeof ApiError>;

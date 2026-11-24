@@ -1,7 +1,9 @@
 // The console's only network module. Every response is parsed with the shared Zod contract;
 // anything that does not match is treated as an error and never rendered.
 import {
+  ConsoleAuditResponse,
   ConsoleDevicesResponse,
+  ConsoleExtensionsResponse,
   ConsoleEventsResponse,
   ConsoleMe,
   ConsoleMfaConfirmed,
@@ -73,6 +75,9 @@ export function createApi(fetchImpl: FetchLike) {
       }
       return get(`/api/v1/console/events?${q.toString()}`, ConsoleEventsResponse);
     },
+    extensions: () => get('/api/v1/console/extensions', ConsoleExtensionsResponse),
+    audit: (beforeSeq?: number) =>
+      get(`/api/v1/console/audit?limit=50${beforeSeq === undefined ? '' : `&beforeSeq=${String(beforeSeq)}`}`, ConsoleAuditResponse),
     devices: (health?: DeviceHealth) =>
       get(`/api/v1/console/devices${health === undefined ? '' : `?health=${health}`}`, ConsoleDevicesResponse),
     policy: () => get('/api/v1/console/policy', ConsolePolicyResponse),

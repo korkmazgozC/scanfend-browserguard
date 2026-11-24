@@ -1,6 +1,10 @@
 // Console data routes. Every route: session preHandler -> RBAC preHandler; tenant from session.
 import { AI_CATALOG } from '@sbg/ai-catalog';
 import {
+  AUDIT_PAGE_MAX,
+  ConsoleAuditResponse,
+  ConsoleExtensionsResponse,
+  EXTENSIONS_PAGE_MAX,
   ConsoleDevicesResponse,
   ConsoleEventsResponse,
   DEVICES_PAGE_MAX,
@@ -42,6 +46,21 @@ const EventsQuery = z
   .refine((q) => (q.beforeTs === undefined) === (q.beforeId === undefined), 'cursor needs beforeTs and beforeId');
 
 const DevicesQuery = z.object({ health: DeviceHealth.optional() }).strict();
+
+const AuditQuery = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).default(50),
+    beforeSeq: z.coerce.number().int().min(1).optional(),
+  })
+  .strict();
+
+const NoQuery = z.object({}).strict();
+
+/** Kind of an audit actor: "admin:<id>" (console), "operator" (server CLI) or anything else. */
+export function auditActorKind(actor: string): 'admin' | 'operator' | 'other' {
+  if (actor === 'operator') return 'operator';
+  return actor.startsWith('admin:') ? 'admin' : 'other';
+}
 
 export function toConsoleEvent(row: EventRow): ConsoleEvent {
   const { extensions, ...rest }: Event = row.event;
@@ -88,6 +107,39 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
       devices: page.map((d) => ({ ...d, enrolledAt: d.enrolledAt.toISOString(), lastSeenAt: d.lastSeenAt?.toISOString() ?? null })),
       summary: list.summary,
       truncated: list.devices.length > DEVICES_PAGE_MAX,
+    });
+  });
+
+  app.get('/api/v1/console/audit', { preHandler: [auth, requirePermission('audit:read')] }, async (request, reply) => {
+    const admin = requireAdmin(request);
+    const q = AuditQuery.safeParse(request.query);
+    if (!q.success) return sendError(request, reply, 400, 'invalid_request');
+    const { limit, beforeSeq } = q.data;
+    const rows = await deps.store.listAudit(admin.tenantId, { limit: limit + 1, ...(beforeSeq !== undefined ? { beforeSeq } : {}) });
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return ConsoleAuditResponse.parse({
+      entries: page.map((r) => ({
+        seq: r.seq,
+        ts: r.ts.toISOString(),
+        actorKind: auditActorKind(r.actor),
+        actorEmail: r.actorEmail,
+        action: r.action,
+        target: r.target,
+      })),
+      next: rows.length > limit && last !== undefined ? { beforeSeq: last.seq } : null,
+      chainBrokenAt: await deps.store.auditChainBrokenAt(admin.tenantId),
+    });
+  });
+
+  // Extension inventory is device data: same permission as the device list.
+  app.get('/api/v1/console/extensions', { preHandler: [auth, requirePermission('devices:read')] }, async (request, reply) => {
+    const admin = requireAdmin(request);
+    if (!NoQuery.safeParse(request.query).success) return sendError(request, reply, 400, 'invalid_request');
+    const rows = await deps.store.listExtensions(admin.tenantId, EXTENSIONS_PAGE_MAX + 1);
+    return ConsoleExtensionsResponse.parse({
+      extensions: rows.slice(0, EXTENSIONS_PAGE_MAX).map((r) => ({ ...r, lastSeenAt: r.lastSeenAt.toISOString() })),
+      truncated: rows.length > EXTENSIONS_PAGE_MAX,
     });
   });
 
