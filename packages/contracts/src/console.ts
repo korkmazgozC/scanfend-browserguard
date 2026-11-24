@@ -9,7 +9,7 @@ import { Policy } from './policy.js';
 export const ConsoleRole = z.enum(['owner', 'admin', 'viewer']);
 export type ConsoleRole = z.infer<typeof ConsoleRole>;
 
-export const ConsolePermission = z.enum(['events:read', 'policy:read', 'policy:write', 'admins:manage']);
+export const ConsolePermission = z.enum(['events:read', 'devices:read', 'policy:read', 'policy:write', 'admins:manage']);
 export type ConsolePermission = z.infer<typeof ConsolePermission>;
 
 export const ConsoleProviders = z.object({ providers: z.array(z.enum(['entra', 'google', 'generic'])).max(3) }).strict();
@@ -119,6 +119,53 @@ export function changedSections(prev: Policy, next: Policy): PolicySection[] {
   return PolicySection.options.filter((k) => canon(prev[k]) !== canon(next[k]));
 }
 export type ConsolePolicyUpdate = z.infer<typeof ConsolePolicyUpdate>;
+
+/**
+ * Device health from the last heartbeat (S4-02; thresholds chosen 2026-11-24). The extension
+ * sends a heartbeat every minute while the browser runs, so "quiet" usually means the browser is
+ * closed; "stale" (no contact for 72 h) is the "extension may be disabled/removed" warning.
+ * A device that never sent events counts from its enrollment.
+ */
+export const DEVICE_ACTIVE_MS = 15 * 60_000;
+export const DEVICE_STALE_MS = 72 * 60 * 60_000;
+export const DeviceHealth = z.enum(['stale', 'quiet', 'active', 'revoked']);
+export type DeviceHealth = z.infer<typeof DeviceHealth>;
+
+export function deviceHealth(d: { lastSeenAt: Date | null; enrolledAt: Date; revokedAt: Date | null }, now: number): DeviceHealth {
+  if (d.revokedAt !== null) return 'revoked';
+  const age = now - (d.lastSeenAt ?? d.enrolledAt).getTime();
+  if (age < DEVICE_ACTIVE_MS) return 'active';
+  if (age < DEVICE_STALE_MS) return 'quiet';
+  return 'stale';
+}
+
+export const ConsoleDevice = z
+  .object({
+    id: z.string().uuid(),
+    userEmail: z.string().max(254).nullable(),
+    browser: z.enum(['chrome', 'edge', 'other']),
+    browserVersion: z.string().max(32),
+    extensionVersion: z.string().max(32),
+    os: z.string().max(32),
+    enrolledAt: z.string().datetime(),
+    lastSeenAt: z.string().datetime().nullable(),
+    health: DeviceHealth,
+  })
+  .strict();
+export type ConsoleDevice = z.infer<typeof ConsoleDevice>;
+
+export const DEVICES_PAGE_MAX = 500;
+
+export const ConsoleDevicesResponse = z
+  .object({
+    devices: z.array(ConsoleDevice).max(DEVICES_PAGE_MAX),
+    /** Counts over ALL devices of the tenant (not just this page). */
+    summary: z.record(DeviceHealth, z.number().int().min(0)),
+    /** More devices match than were returned (worst health first). */
+    truncated: z.boolean(),
+  })
+  .strict();
+export type ConsoleDevicesResponse = z.infer<typeof ConsoleDevicesResponse>;
 
 export const ApiError = z.object({ error: z.string().max(64), requestId: z.string().max(64) }).strict();
 export type ApiError = z.infer<typeof ApiError>;

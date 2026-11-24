@@ -1,7 +1,10 @@
 // Console data routes. Every route: session preHandler -> RBAC preHandler; tenant from session.
 import { AI_CATALOG } from '@sbg/ai-catalog';
 import {
+  ConsoleDevicesResponse,
   ConsoleEventsResponse,
+  DEVICES_PAGE_MAX,
+  DeviceHealth,
   ConsolePolicyHistory,
   ConsoleMe,
   ConsolePolicyResponse,
@@ -38,6 +41,8 @@ const EventsQuery = z
   .strict()
   .refine((q) => (q.beforeTs === undefined) === (q.beforeId === undefined), 'cursor needs beforeTs and beforeId');
 
+const DevicesQuery = z.object({ health: DeviceHealth.optional() }).strict();
+
 export function toConsoleEvent(row: EventRow): ConsoleEvent {
   const { extensions, ...rest }: Event = row.event;
   const out: ConsoleEvent = { ...rest, userEmail: row.userEmail };
@@ -68,6 +73,22 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
     const next = rows.length > limit && last !== undefined ? { beforeTs: last.ts, beforeId: last.id } : null;
     // Parsing the response guarantees nothing outside the console contract is sent.
     return ConsoleEventsResponse.parse({ events: page, next });
+  });
+
+  app.get('/api/v1/console/devices', { preHandler: [auth, requirePermission('devices:read')] }, async (request, reply) => {
+    const admin = requireAdmin(request);
+    const q = DevicesQuery.safeParse(request.query);
+    if (!q.success) return sendError(request, reply, 400, 'invalid_request');
+    const list = await deps.store.listDevices(admin.tenantId, {
+      limit: DEVICES_PAGE_MAX + 1,
+      ...(q.data.health !== undefined ? { health: q.data.health } : {}),
+    });
+    const page = list.devices.slice(0, DEVICES_PAGE_MAX);
+    return ConsoleDevicesResponse.parse({
+      devices: page.map((d) => ({ ...d, enrolledAt: d.enrolledAt.toISOString(), lastSeenAt: d.lastSeenAt?.toISOString() ?? null })),
+      summary: list.summary,
+      truncated: list.devices.length > DEVICES_PAGE_MAX,
+    });
   });
 
   app.get('/api/v1/console/policy', { preHandler: [auth, requirePermission('policy:read')] }, async (request, reply) => {

@@ -46,6 +46,22 @@ await owner.query(
    VALUES ($1, $2, $3, 'ayse.yilmaz@demo.example.test', 'chrome', '142', '0.1.0', 'win')`,
   [deviceId, tenantId, sealSecret(key, deviceId, randomBytes(32).toString('base64url'))],
 );
+await owner.query("UPDATE devices SET last_seen_at = now() - interval '2 minutes', enrolled_at = now() - interval '40 days' WHERE id = $1", [deviceId]);
+// Devices in every health state (S4-02): last seen, enrolled ago, revoked.
+for (const [email, browser, seen, enrolled, revoked] of [
+  ['mehmet.kaya@demo.example.test', 'edge', '9 hours', '30 days', false],
+  ['zeynep.demir@demo.example.test', 'chrome', '5 days', '60 days', false],
+  ['can.ozturk@demo.example.test', 'edge', null, '12 days', false],
+  ['eski.laptop@demo.example.test', 'chrome', '20 days', '200 days', true],
+] as const) {
+  const id = randomUUID();
+  await owner.query(
+    `INSERT INTO devices (id, tenant_id, secret_enc, user_email, browser, browser_version, extension_version, os, enrolled_at, last_seen_at, revoked_at)
+     VALUES ($1, $2, $3, $4, $5, '141', '0.1.0', 'win', now() - $6::interval,
+             CASE WHEN $7::text IS NULL THEN NULL ELSE now() - $7::interval END, CASE WHEN $8 THEN now() - interval '1 day' ELSE NULL END)`,
+    [id, tenantId, sealSecret(key, id, randomBytes(32).toString('base64url')), email, browser, enrolled, seen, revoked],
+  );
+}
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const demo = [
   { type: 'dlp', ts: minutesAgo(3), domain: 'chatgpt.com', aiTool: 'chatgpt', action: 'block', channel: 'paste', counts: { card: 1 } },

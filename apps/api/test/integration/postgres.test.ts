@@ -473,6 +473,53 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect((await consoleApp.inject({ method: 'GET', url: '/api/v1/console/me', headers: headers(again ?? '') })).statusCode).toBe(401);
     });
 
+    it('S4-02: devices list computes health in SQL with the shared thresholds, RLS-isolated', async () => {
+      const ids: Record<string, string> = {};
+      const seed: [string, string | null, string, boolean][] = [
+        // name, last_seen_at offset, enrolled_at offset, revoked
+        ['active', '-5 minutes', '-30 days', false],
+        ['quiet', '-20 hours', '-30 days', false],
+        ['stale', '-73 hours', '-30 days', false],
+        ['never', null, '-10 days', false],
+        ['fresh', null, '-1 minute', false],
+        ['revoked', '-1 minute', '-30 days', true],
+      ];
+      for (const [name, seen, enrolled, revoked] of seed) {
+        ids[name] = randomUUID();
+        await owner.query(
+          `INSERT INTO devices (id, tenant_id, secret_enc, user_email, browser, browser_version, extension_version, os,
+                                enrolled_at, last_seen_at, revoked_at)
+           VALUES ($1, $2, $3, $4, 'edge', '142', '0.1.0', 'win', now() + $5::interval,
+                   CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END, CASE WHEN $7 THEN now() ELSE NULL END)`,
+          [ids[name], A.id, randomBytes(40), `${name}@alpha.example`, enrolled, seen, revoked],
+        );
+      }
+      await invite(A.id, 'devices-viewer@alpha.example', 'viewer');
+      const session = await login({ sub: 'u-dev-viewer', email: 'devices-viewer@alpha.example', emailVerified: true });
+      if (session === null) throw new Error('login failed');
+      const res = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/devices', headers: headers(session) });
+      expect(res.statusCode).toBe(200);
+      const body = res.json<{ devices: { id: string; health: string }[]; summary: Record<string, number> }>();
+      const healthOf = new Map(body.devices.map((d) => [d.id, d.health]));
+      for (const [name, expected] of [
+        ['active', 'active'],
+        ['quiet', 'quiet'],
+        ['stale', 'stale'],
+        ['never', 'stale'],
+        ['fresh', 'active'],
+        ['revoked', 'revoked'],
+      ] as const) {
+        expect(healthOf.get(ids[name] ?? ''), name).toBe(expected);
+      }
+      expect(healthOf.has(A.deviceId)).toBe(true);
+      expect(healthOf.has(B.deviceId)).toBe(false);
+      expect(Object.values(body.summary).reduce((a, b) => a + b, 0)).toBe(body.devices.length);
+      expect(body.devices.map((d) => d.health).slice(0, 2)).toEqual(['stale', 'stale']);
+      expect(body.devices.at(-1)?.health).toBe('revoked');
+      const onlyStale = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/devices?health=stale', headers: headers(session) });
+      expect(onlyStale.json<{ devices: { id: string }[] }>().devices.map((d) => d.id).sort()).toEqual([ids['never'], ids['stale']].sort());
+    });
+
     it('session lookups are exact-match only and invisible across tenants', async () => {
       await expect(appPool.query('SELECT * FROM console_sessions')).rejects.toThrow();
       const res = await appPool.query('SELECT * FROM console_session_lookup($1)', [randomBytes(32)]);
