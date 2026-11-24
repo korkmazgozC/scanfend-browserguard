@@ -422,3 +422,47 @@ test.describe('IBAN-change fraud in web mail (ADR-0009)', () => {
     expect(await cardShown(page)).toBe(0);
   });
 });
+
+test.describe('Messaging app DLP (ADR-0011)', () => {
+  const queued = (sw: Worker) =>
+    sw.evaluate(async () => ((await chrome.storage.local.get('queue')).queue ?? []) as { type: string; domain?: string; aiTool?: string }[]);
+
+  test('a card number pasted into the composer is blocked; the event names only the app domain', async ({ page, sw }) => {
+    await page.goto('https://web.whatsapp.com/');
+    await pasteText(page, '#composer', 'kart 4969653287101221');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await expect(page.locator('#composer')).toHaveText('');
+    const events = await queued(sw);
+    expect(events.filter((e) => e.type === 'dlp')).toEqual([expect.objectContaining({ type: 'dlp', domain: 'web.whatsapp.com' })]);
+    expect(events.some((e) => e.aiTool !== undefined || e.type === 'ai_usage')).toBe(false);
+  });
+
+  test('sending a message with a card number typed into the composer is stopped', async ({ page }) => {
+    await page.goto('https://web.whatsapp.com/');
+    await page.locator('#composer').click();
+    await page.keyboard.type('kart 4969653287101221');
+    await page.locator('#send').click();
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await expect(page.locator('#messages p')).toHaveCount(0);
+  });
+
+  test('the search box is not guarded', async ({ page }) => {
+    await page.goto('https://web.whatsapp.com/');
+    await pasteText(page, '#search', 'kart 4969653287101221');
+    await page.waitForTimeout(1000);
+    expect(await cardShown(page)).toBe(0);
+  });
+
+  test('dlp.messaging = false turns it off in messaging apps only', async ({ page, sw }) => {
+    await sw.evaluate(async (policy) => {
+      await chrome.storage.local.set({ policy: { policy, etag: 'test-msg-off' } });
+    }, { ...DEFAULT_TEST_POLICY, dlp: { ...DEFAULT_TEST_POLICY.dlp, messaging: false } });
+    await page.goto('https://web.whatsapp.com/');
+    await pasteText(page, '#composer', 'kart 4969653287101221');
+    await page.waitForTimeout(1000);
+    expect(await cardShown(page)).toBe(0);
+    await page.goto('https://chatgpt.com/');
+    await pasteText(page, '#prompt-textarea', 'kart 4969653287101221');
+    await expect.poll(() => cardShown(page)).toBe(1);
+  });
+});

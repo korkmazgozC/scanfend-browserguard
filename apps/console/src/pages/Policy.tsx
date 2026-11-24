@@ -224,6 +224,16 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
             </select>
           </label>
           <p className="hint">{t('policy_dlp_oversize_hint')}</p>
+          <label className="choice">
+            <input
+              type="checkbox"
+              name="dlp.messaging"
+              checked={p.dlp.messaging !== false}
+              onChange={(e) => set({ ...p, dlp: { ...p.dlp, messaging: e.target.checked } })}
+            />{' '}
+            {t('policy_dlp_messaging')}
+          </label>
+          <p className="hint">{t('policy_dlp_messaging_hint')}</p>
           <h2>{t('policy_ai_tools')}</h2>
           <p className="hint">{t('policy_ai_tools_hint')}</p>
           <div className="grid">

@@ -57,6 +57,17 @@ describe('buildReport', () => {
     expect(m.dlpTotals).toEqual({ tckn: 12, vkn: 0, iban: 3, card: 2, email_bulk: 0, phone_bulk: 0 });
   });
 
+  it('lists messaging apps (ADR-0011) by name, marked as messaging, and never as AI tools', () => {
+    const m = buildReport(raw({ dlp: [...raw().dlp, { tool: 'web.whatsapp.com', type: 'iban', count: 5 }] }), RANGE, AT);
+    expect(m.dlpByTool.find((r) => r.tool === 'web.whatsapp.com')).toMatchObject({ name: 'WhatsApp', messaging: true, total: 5 });
+    expect(m.dlpByTool.find((r) => r.tool === 'chatgpt')?.messaging).toBe(false);
+    expect(m.aiTools.map((t) => t.tool)).not.toContain('web.whatsapp.com');
+    const tr = blocksText(reportBlocks(m, 'tr'));
+    const en = blocksText(reportBlocks(m, 'en'));
+    expect(tr).toContain('WhatsApp (mesajlaşma)');
+    expect(en).toContain('WhatsApp (messaging)');
+  });
+
   it('suggests enforce, stricter actions only for data types seen, and ClickFix block', () => {
     const m = buildReport(raw(), RANGE, AT);
     expect(m.mode).toBe('monitor_only');

@@ -94,6 +94,12 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Resmi alan adı listesi eklentiyle gelir (ağ çağrısı yok); `*.gov.tr` ve ödeme altyapıları
   (BKM, iyzico, PayTR, Param, Sipay) güvenilir sayılır.
 
+### F12 — WhatsApp Web ve Telegram Web DLP (ADR-0011)
+- AI araçlarındaki veri türü eylemleri (engelle/uyar/maskele/izle) mesaj kutusuna yapıştırma,
+  göndermede ve dosya eklemede de uygulanır. Konsolda ayrı aç/kapa (`dlp.messaging`).
+- Olaylar AI kullanımına sayılmaz; raporda "WhatsApp (mesajlaşma)" olarak ayrı görünür.
+  Kişi, sohbet veya mesaj bilgisi kaydedilmez.
+
 ## Kapsam dışı (v1.0)
 
 Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; AiTM proxy tespiti; oturum

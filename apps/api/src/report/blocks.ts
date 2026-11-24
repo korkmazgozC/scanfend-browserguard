@@ -107,7 +107,7 @@ export function reportBlocks(m: ReportModel, lang: ReportLang): Block[] {
         ...types.map((d) => ({ header: dataLabel(d), width: 1, align: 'right' as const })),
         { header: t('report_col_total'), width: 1, align: 'right' },
       ],
-      rows: m.dlpByTool.map((r) => [r.name, ...types.map((d) => n(r.counts[d])), n(r.total)]),
+      rows: m.dlpByTool.map((r) => [r.messaging ? t('report_messaging_name', r.name) : r.name, ...types.map((d) => n(r.counts[d])), n(r.total)]),
       empty: t('report_empty'),
     },
   );

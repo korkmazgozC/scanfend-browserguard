@@ -137,6 +137,16 @@ Kendi Gmail (veya Outlook/Yandex/Yahoo) hesabınıza kendinizden bir e-posta gö
 Benzer alan adı senaryosu (`tedarikcii.com.tr`) gerçek posta gerektirdiği için e2e testiyle
 doğrulanır (`apps/extension/test/e2e`, "web mail").
 
+## 9. WhatsApp Web ve Telegram Web DLP (ADR-0011)
+
+WhatsApp Web'de kendinize mesaj ("Siz" sohbeti) veya Telegram'da "Kayıtlı Mesajlar" kullanın.
+
+| # | Adım | Beklenen |
+| --- | --- | --- |
+| 9.1 | Mesaj kutusuna `kart 4969653287101221` yapıştırın | Engellenir, kart çıkar; konsolda `dlp` / alan adı `web.whatsapp.com`, AI aracı boş |
+| 9.2 | Aynı metni arama kutusuna yapıştırın | Kart çıkmaz |
+| 9.3 | Konsol → Politika → "Mesajlaşma uygulamalarında da uygula" kapalı → kaydet, eklentiyi yenileyin, 9.1 | Kart çıkmaz; ChatGPT'de hâlâ engellenir. Bitince açın |
+
 ## Bittiğinde
 
 - Test sunucusunu durdurun (Ctrl+C).

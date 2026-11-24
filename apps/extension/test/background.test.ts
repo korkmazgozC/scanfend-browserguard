@@ -101,6 +101,16 @@ describe('events', () => {
     expect(e).toMatchObject({ type: 'dlp', domain: 'chatgpt.com', aiTool: 'chatgpt', counts: { tckn: 1 } });
     expect(JSON.stringify(e)).not.toContain('/c/123');
   });
+  it('messaging DLP events carry the app domain and no aiTool; messaging never yields ai_usage', async () => {
+    const WA = { id: EXT_ID, url: 'https://web.whatsapp.com/chat/905551112233', tab: { id: 4 } };
+    await callMessageListener(fake, { kind: 'event', event: { type: 'dlp', action: 'block', channel: 'submit', counts: { iban: 1 } } }, WA);
+    await callMessageListener(fake, { kind: 'event', event: { type: 'ai_usage', channel: 'page' } }, WA);
+    expect(queue()).toHaveLength(1);
+    const [e] = queue();
+    expect(e).toMatchObject({ type: 'dlp', domain: 'web.whatsapp.com', counts: { iban: 1 } });
+    expect(e?.aiTool).toBeUndefined();
+    expect(JSON.stringify(e)).not.toContain('905551112233');
+  });
   it('drops dlp events from non-catalog sites', async () => {
     await callMessageListener(fake, { kind: 'event', event: { type: 'dlp', action: 'block' } }, EVIL);
     expect(queue()).toHaveLength(0);

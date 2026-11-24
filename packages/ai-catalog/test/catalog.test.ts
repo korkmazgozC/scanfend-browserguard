@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI_CATALOG, catalogDomain, findAiTool } from '../src/index.js';
+import { AI_CATALOG, MESSAGING_CATALOG, catalogDomain, findAiTool, findMessagingApp, messagingDomain } from '../src/index.js';
 
 describe('ai-catalog', () => {
   it('covers the 8 MVP tools with unique keys', () => {
@@ -12,6 +12,16 @@ describe('ai-catalog', () => {
     expect(findAiTool('www.perplexity.ai')?.key).toBe('perplexity');
     expect(findAiTool('CLAUDE.AI.')?.key).toBe('claude');
     expect(catalogDomain('www.perplexity.ai')).toBe('perplexity.ai');
+  });
+  it('messaging apps (ADR-0011) are a separate catalog', () => {
+    expect(MESSAGING_CATALOG.map((t) => t.key)).toEqual(['whatsapp', 'telegram']);
+    expect(findMessagingApp('web.whatsapp.com')?.key).toBe('whatsapp');
+    expect(findMessagingApp('web.telegram.org')?.key).toBe('telegram');
+    expect(messagingDomain('web.telegram.org')).toBe('web.telegram.org');
+    expect(findMessagingApp('whatsapp.com')).toBeUndefined(); // marketing site, not the web app
+    expect(findMessagingApp('web.whatsapp.com.evil.tr')).toBeUndefined();
+    expect(findAiTool('web.whatsapp.com')).toBeUndefined();
+    expect(catalogDomain('web.telegram.org')).toBeUndefined();
   });
   it('does not match look-alike hosts', () => {
     expect(findAiTool('notchatgpt.com')).toBeUndefined();

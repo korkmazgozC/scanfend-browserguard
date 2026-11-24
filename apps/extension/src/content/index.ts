@@ -1,6 +1,6 @@
 // Content script entry (isolated world, all frames, document_start). Fail-open: any error is
 // reported as an `error` event and the page keeps working (CLAUDE.md rule 10).
-import { findAiTool } from '@sbg/ai-catalog';
+import { findAiTool, findMessagingApp } from '@sbg/ai-catalog';
 import { t } from '../shared/i18n.js';
 import { loadPolicy, policyRef, reportError, sendEvent } from './bus.js';
 import { isWebmailHost } from '../shared/bec.js';
@@ -63,8 +63,10 @@ function main(): void {
     guard('dlp_init', () => installDlp(tool));
     if (isTop) sendEvent({ type: 'ai_usage', channel: 'page' });
   }
+  const messaging = tool ? undefined : findMessagingApp(host);
+  if (messaging) guard('dlp_messaging_init', () => installDlp(messaging, 'messaging'));
   if (isTop && isWebmailHost(host)) guard('bec_init', installBecGuard);
-  if (isTop && !tool) schedulePhishingCheck(host);
+  if (isTop && !tool && !messaging) schedulePhishingCheck(host);
 }
 
 guard('content_init', main);

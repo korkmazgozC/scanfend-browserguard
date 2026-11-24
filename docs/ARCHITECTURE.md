@@ -178,6 +178,7 @@ export const Policy = z.object({
     actions: z.record(z.enum(['tckn','vkn','iban','card','email_bulk','phone_bulk']), Action),
     allowedAiTools: z.array(z.string()),      // bu araçlarda DLP yine çalışır, sadece "izinli" raporlanır
     oversize: z.enum(['warn', 'block']).optional(), // 5 MB üstü metin (tam taranamaz); yoksa block
+    messaging: z.boolean().optional(),        // ADR-0011: WhatsApp/Telegram Web'de de uygula; yoksa açık
   }),
   password: z.object({ enabled: z.boolean(), idpDomains: z.array(z.string()), allowDomains: z.array(z.string()) }),
   phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string() }),
@@ -188,6 +189,12 @@ export const Policy = z.object({
 ```
 
 ## Eklenti iç akışları
+
+**Mesajlaşma DLP'si (ADR-0011):** `MESSAGING_CATALOG` (`@sbg/ai-catalog`) sitelerinde
+`installDlp(app, 'messaging')` çalışır; politika `dlpPolicyFor(policy, 'messaging')` ile alınır
+(`dlp.messaging === false` ise DLP kapalı). Metin yapıştırma ve Enter yalnızca besteci
+seçicilerinde denetlenir. Servis çalışanı bu sitelerden gelen `dlp` olayına `aiTool` koymaz,
+`domain` olarak katalog alan adını yazar; `ai_usage` üretmez.
 
 **Türkiye kimlik avı paketi (ADR-0010):** `schedulePhishingCheck` Microsoft/Google taklidi
 bulamazsa `collectTrSignals` çalışır: sayfada şifre, T.C. kimlik, kart veya SMS kodu alanı yoksa
