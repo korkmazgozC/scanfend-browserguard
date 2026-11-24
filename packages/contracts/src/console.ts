@@ -25,6 +25,39 @@ export const ConsoleMe = z
   .strict();
 export type ConsoleMe = z.infer<typeof ConsoleMe>;
 
+// Console TOTP second factor (docs/adr/0007-konsol-totp-2fa.md).
+export const ConsoleMfaStatus = z
+  .object({
+    /** A confirmed authenticator exists for this admin. */
+    enrolled: z.boolean(),
+    /** The current session is MFA-backed (IdP amr/flag or a TOTP step-up). */
+    sessionMfa: z.boolean(),
+    /** Enrollment is possible now: not enrolled and the login is fresh. */
+    canEnroll: z.boolean(),
+    recoveryCodesLeft: z.number().int().min(0).max(10),
+  })
+  .strict();
+export type ConsoleMfaStatus = z.infer<typeof ConsoleMfaStatus>;
+
+export const ConsoleMfaSetup = z
+  .object({
+    secret: z.string().regex(/^[A-Z2-7]{32}$/),
+    otpauthUri: z.string().startsWith('otpauth://totp/').max(512),
+  })
+  .strict();
+export type ConsoleMfaSetup = z.infer<typeof ConsoleMfaSetup>;
+
+export const MfaCode = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
+export type MfaCode = z.infer<typeof MfaCode>;
+
+export const MfaVerifyInput = z.union([MfaCode, z.object({ recoveryCode: z.string().min(10).max(32) }).strict()]);
+export type MfaVerifyInput = z.infer<typeof MfaVerifyInput>;
+
+export const ConsoleMfaConfirmed = z
+  .object({ recoveryCodes: z.array(z.string().regex(/^[a-z2-7]{5}-[a-z2-7]{5}$/)).length(10) })
+  .strict();
+export type ConsoleMfaConfirmed = z.infer<typeof ConsoleMfaConfirmed>;
+
 /** An Event as shown in the console: no extension list (only its size) plus the device user. */
 export const ConsoleEvent = z
   .object({

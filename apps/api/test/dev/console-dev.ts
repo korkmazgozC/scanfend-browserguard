@@ -28,6 +28,7 @@ const idp = await startFakeIdp({
   port: IDP_PORT,
   browserUsers: [
     { label: 'owner@demo.example.test (owner, MFA)', user: { sub: 'dev-owner', email: 'owner@demo.example.test', emailVerified: true, amr: ['pwd', 'mfa'] } },
+    { label: 'admin@gmail.example.test (admin, Gmail-like, no IdP MFA -> TOTP)', user: { sub: 'dev-gmail-admin', email: 'admin@gmail.example.test', emailVerified: true, amr: ['pwd'] } },
     { label: 'viewer@demo.example.test (viewer)', user: { sub: 'dev-viewer', email: 'viewer@demo.example.test', emailVerified: true, amr: ['pwd'] } },
     { label: 'stranger@other.example.test (not invited)', user: { sub: 'dev-stranger', email: 'stranger@other.example.test', emailVerified: true } },
   ],
@@ -37,7 +38,7 @@ const idp = await startFakeIdp({
 const tenantId = randomUUID();
 await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [tenantId, 'Demo A.S.']);
 await owner.query("DELETE FROM admins WHERE oidc_issuer = $1", [idp.issuer]);
-for (const [email, role] of [['owner@demo.example.test', 'owner'], ['viewer@demo.example.test', 'viewer']] as const) {
+for (const [email, role] of [['owner@demo.example.test', 'owner'], ['admin@gmail.example.test', 'admin'], ['viewer@demo.example.test', 'viewer']] as const) {
   await owner.query('INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, $3, $4)', [tenantId, idp.issuer, email, role]);
 }
 const deviceId = randomUUID();

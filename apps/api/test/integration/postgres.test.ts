@@ -37,6 +37,8 @@ if (!HAS_DOCKER) {
 
 /** Every table that must be tenant-isolated (tenants is keyed by id instead of tenant_id). */
 const TENANT_TABLES = [
+  'admin_totp',
+  'admin_recovery_codes',
   'enrollment_tokens',
   'devices',
   'policies',
@@ -117,6 +119,8 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       id,
       admin.rows[0]?.id,
     ]);
+    await owner.query('INSERT INTO admin_totp (admin_id, tenant_id, secret_enc) VALUES ($1, $2, $3)', [admin.rows[0]?.id, id, randomBytes(48)]);
+    await owner.query('INSERT INTO admin_recovery_codes (admin_id, tenant_id, code_hash) VALUES ($1, $2, $3)', [admin.rows[0]?.id, id, randomBytes(32)]);
     await owner.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'seed', 'tenant.create', '')", [id]);
     await owner.query('INSERT INTO blocklist_domains (tenant_id, domain) VALUES ($1, $2)', [id, `${name}-only.example`]);
     return t;
@@ -578,6 +582,52 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
         permissions: ['<all_urls>', 'cookies'],
       });
       expect(JSON.stringify(raw)).not.toMatch(/b-only|B only|gemini|beta/);
+    });
+
+    it('ADR-0007: TOTP rows are tenant-isolated, steps are single-use and step-up upgrades only the own session', async () => {
+      const store = new PgConsoleStore(appPool);
+      const adminOf = async (t: Tenant) =>
+        (await owner.query<{ id: string }>('SELECT a.id FROM admins a WHERE a.tenant_id = $1 LIMIT 1', [t.id])).rows[0]?.id ?? '';
+      const a = await adminOf(A);
+      const b = await adminOf(B);
+      const sessA = randomBytes(32);
+      const sessB = randomBytes(32);
+      await store.createSession({ idHash: sessA, tenantId: A.id, adminId: a, mfa: false, expiresAt: new Date(Date.now() + 3_600_000) });
+      await store.createSession({ idHash: sessB, tenantId: B.id, adminId: b, mfa: false, expiresAt: new Date(Date.now() + 3_600_000) });
+
+      await store.resetTotp(A.id, a);
+      expect(await store.startTotp(A.id, a, Buffer.from('sealed-a'))).toBe(true);
+      expect(await store.startTotp(A.id, a, Buffer.from('sealed-a2'))).toBe(true); // pending may be replaced
+      const hashes = Array.from({ length: 10 }, () => randomBytes(32));
+      expect(await store.confirmTotp(A.id, a, 100, hashes, sessA)).toBe(true);
+      expect(await store.startTotp(A.id, a, Buffer.from('overwrite'))).toBe(false);
+      expect(await store.getTotp(A.id, a)).toEqual({ secretEnc: Buffer.from('sealed-a2'), confirmed: true, lastStep: 100, recoveryLeft: 10 });
+      expect((await store.findSession(sessA))?.mfa).toBe(true);
+      expect((await store.findSession(sessA))?.createdAt).toBeInstanceOf(Date);
+
+      // Tenant B cannot see or touch tenant A's authenticator (RLS), and its session stays non-MFA.
+      expect(await store.getTotp(B.id, a)).toBeNull();
+      expect(await store.stepUpTotp(B.id, a, 200, sessB)).toBe(false);
+      expect(await store.stepUpRecovery(B.id, a, hashes[0] ?? Buffer.alloc(32), sessB)).toBe(false);
+      await store.resetTotp(B.id, a);
+      expect((await store.getTotp(A.id, a))?.confirmed).toBe(true);
+      expect((await store.findSession(sessB))?.mfa).toBe(false);
+
+      // Replay protection and single-use recovery codes.
+      expect(await store.stepUpTotp(A.id, a, 100, sessA)).toBe(false);
+      expect(await store.stepUpTotp(A.id, a, 101, sessA)).toBe(true);
+      expect(await store.stepUpRecovery(A.id, a, hashes[1] ?? Buffer.alloc(32), sessA)).toBe(true);
+      expect(await store.stepUpRecovery(A.id, a, hashes[1] ?? Buffer.alloc(32), sessA)).toBe(false);
+      expect((await store.getTotp(A.id, a))?.recoveryLeft).toBe(9);
+      // Another admin's session hash is never upgraded through this admin's step-up.
+      expect(await store.stepUpTotp(A.id, a, 102, sessB)).toBe(true);
+      expect((await store.findSession(sessB))?.mfa).toBe(false);
+
+      await expect(appPool.query('SELECT * FROM admin_totp')).rejects.toThrow();
+      await store.resetTotp(A.id, a);
+      expect(await store.getTotp(A.id, a)).toBeNull();
+      const left = await owner.query('SELECT 1 FROM admin_recovery_codes WHERE admin_id = $1', [a]);
+      expect(left.rowCount).toBe(0);
     });
 
     it('session lookups are exact-match only and invisible across tenants', async () => {

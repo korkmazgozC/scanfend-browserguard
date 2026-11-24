@@ -129,6 +129,7 @@ sayfa başlığı, DOM parçası.
 | `/api/v1/console/*` | OIDC oturumu + RBAC | Konsol uçları |
 | `GET /api/v1/console/devices?health=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet |
 | `GET /api/v1/console/reports/shadow-ai.pdf?from=&to=&lang=` | `reports:read` | Gölge AI Raporu PDF (sunucuda pdfkit + DejaVu Sans), İstanbul günleri, en fazla 90 gün, yönetici başına hız sınırı, `report.download` denetim kaydı; yalnızca sayılar |
+| `GET /api/v1/console/mfa`, `POST …/mfa/setup\|confirm\|verify\|reset` | oturum (tüm roller) | TOTP iki adımlı doğrulama: kurulum (girişten sonra 15 dk), onay + 10 kurtarma kodu, oturumu MFA'ya yükseltme, sıfırlama (MFA gerekli) — ADR-0007 |
 | `GET/PUT /api/v1/console/policy`, `GET /api/v1/console/policy/history` | `policy:read` / `policy:write` + MFA | Sürümlü politika (iyimser eşzamanlılık, 409), denetim kaydından değişiklik geçmişi |
 
 Cihaz kimlik doğrulaması: `Authorization: Device <deviceId>.<HMAC-SHA256(deviceSecret, method|path|ts|sha256(body))>`
@@ -148,7 +149,9 @@ events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümlem
 ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)
 extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)  -- risk_score: ingest'te 0–100 (izin ağırlıkları, tüm siteler, sideload; admin kurulumu yarı)
 admins(id, tenant_id, oidc_issuer, oidc_sub, email, role)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
-console_sessions(id_hash, tenant_id, admin_id, mfa, expires_at, revoked_at)   -- sadece SHA-256 özeti
+console_sessions(id_hash, tenant_id, admin_id, mfa, created_at, expires_at, revoked_at)   -- sadece SHA-256 özeti
+admin_totp(admin_id, tenant_id, secret_enc, confirmed_at, last_step)   -- AES-256-GCM, ADR-0007
+admin_recovery_codes(admin_id, tenant_id, code_hash, used_at)   -- sadece SHA-256 özeti
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
 ```
 

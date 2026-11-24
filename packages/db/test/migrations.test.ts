@@ -40,7 +40,8 @@ describe('migrations', () => {
       expect(header).toContain('SET search_path = public, pg_temp');
       definers.push(chunk.slice(0, chunk.indexOf('(')));
     }
-    expect(definers.sort()).toEqual(['admin_login_lookup', 'console_session_lookup', 'device_auth_lookup', 'enroll_lookup']);
+    // A later migration may redefine a function (DROP + CREATE); every definition is checked above.
+    expect([...new Set(definers)].sort()).toEqual(['admin_login_lookup', 'console_session_lookup', 'device_auth_lookup', 'enroll_lookup']);
     for (const fn of definers) expect(sql).toMatch(new RegExp(`REVOKE ALL ON FUNCTION ${fn}\\(`));
   });
 
