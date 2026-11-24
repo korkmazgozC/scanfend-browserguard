@@ -79,7 +79,7 @@ jobs:
   codeql:
     runs-on: ubuntu-latest
     permissions:
-      security-events: write
+      actions: read
       contents: read
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +87,34 @@ jobs:
         with:
           languages: javascript-typescript
           queries: security-extended
+      # Private repo without GitHub Code Security: results are not uploaded to code scanning;
+      # the SARIF is gated below and kept as an artifact instead.
       - uses: github/codeql-action/analyze@v3
+        with:
+          upload: never
+          output: codeql-results
+      - name: Fail on CodeQL findings (error or warning)
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+          bad = 0
+          for f in glob.glob('codeql-results/*.sarif'):
+              for run in json.load(open(f))['runs']:
+                  rules = {r['id']: r for r in run['tool']['driver'].get('rules', [])}
+                  for res in run.get('results', []):
+                      rule = rules.get(res.get('ruleId'), {})
+                      level = res.get('level') or rule.get('defaultConfiguration', {}).get('level', 'warning')
+                      loc = res['locations'][0]['physicalLocation']
+                      print(f"{level}: {res.get('ruleId')} {loc['artifactLocation']['uri']}:{loc.get('region', {}).get('startLine')} {res['message']['text'][:160]}")
+                      bad += level in ('error', 'warning')
+          print(f'{bad} blocking CodeQL finding(s)')
+          sys.exit(1 if bad else 0)
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif
+          path: codeql-results
 
   # SECURITY.md §6 "Her build": SBOM (CycloneDX) for the repository and the API image, Trivy on the image.
   image:
@@ -98,7 +125,8 @@ jobs:
       - name: Build API image
         run: docker build -f infra/Dockerfile.api -t sbg-api:ci .
       - name: Trivy (API image, fail on critical)
-        uses: aquasecurity/trivy-action@0.28.0
+        # Pinned to a commit: action tags can be moved or deleted upstream (0.28.0 was).
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: sbg-api:ci
           severity: CRITICAL
