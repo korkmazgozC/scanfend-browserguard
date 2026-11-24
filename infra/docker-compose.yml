@@ -1,0 +1,100 @@
+# Scanfend Browser Guard - single server stack (ADR-0002): Caddy + API + PostgreSQL 16.
+# Usage (from the repository root):
+#   cp infra/.env.example infra/.env   # fill in the values
+#   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+# Only Caddy publishes ports. PostgreSQL and the API are reachable on the internal network only.
+# TODO(release): pin images by digest.
+
+name: sbg
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sbg}
+      # Owner / superuser: runs migrations and maintenance only. The API uses sbg_app.
+      POSTGRES_USER: ${POSTGRES_USER:-sbg_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt: ['no-new-privileges:true']
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    image: sbg-api:local
+    command: ['node', 'dist/migrate.js']
+    restart: 'no'
+    environment:
+      DATABASE_URL_OWNER: postgres://${POSTGRES_USER:-sbg_owner}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sbg}
+      SBG_APP_PASSWORD: ${SBG_APP_PASSWORD:?set SBG_APP_PASSWORD in infra/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    image: sbg-api:local
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://sbg_app:${SBG_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-sbg}
+      SBG_SECRET_KEY: ${SBG_SECRET_KEY:?set SBG_SECRET_KEY in infra/.env}
+      PORT: '3000'
+      HOST: 0.0.0.0
+      TRUST_PROXY_HOPS: '1'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+    read_only: true
+    tmpfs: ['/tmp']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SBG_DOMAIN: ${SBG_DOMAIN:?set SBG_DOMAIN in infra/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in infra/.env}
+      SECURITY_CONTACT: ${SECURITY_CONTACT:?set SECURITY_CONTACT in infra/.env}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CONSOLE_DIST:-./console-placeholder}:/srv/console:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    networks: [internal, public]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    internal: true
+  public:

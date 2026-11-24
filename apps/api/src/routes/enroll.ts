@@ -1,0 +1,52 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { EnrollRequest, type EnrollResponse } from '@sbg/contracts';
+import type { FastifyInstance } from 'fastify';
+import type { Store } from '../db/store.js';
+import { sendError } from '../lib/errors.js';
+import type { RateLimiter } from '../lib/rate-limit.js';
+import { sealSecret } from '../lib/secret-box.js';
+
+export interface EnrollDeps {
+  store: Store;
+  secretKey: Buffer;
+  ipLimiter: RateLimiter;
+}
+
+export function hashEnrollmentToken(token: string): Buffer {
+  return createHash('sha256').update(token, 'utf8').digest();
+}
+
+export function registerEnroll(app: FastifyInstance, deps: EnrollDeps): void {
+  app.post('/api/v1/enroll', async (request, reply) => {
+    const limit = deps.ipLimiter.hit(request.ip);
+    if (!limit.allowed) {
+      reply.header('retry-after', String(limit.retryAfterSec));
+      return sendError(request, reply, 429, 'rate_limited');
+    }
+
+    const parsed = EnrollRequest.safeParse(request.body);
+    if (!parsed.success) return sendError(request, reply, 400, 'invalid_request');
+    const { tenantId, enrollmentToken, deviceInfo } = parsed.data;
+
+    // The token is verified against the CLAIMED tenant inside enroll_lookup; the tenant used from
+    // here on is the one stored with the token row.
+    const match = await deps.store.findEnrollmentToken(tenantId, hashEnrollmentToken(enrollmentToken));
+    if (match === null) {
+      request.log.info({ authFailure: 'enrollment_token' }, 'enroll rejected');
+      return sendError(request, reply, 401, 'unauthorized');
+    }
+
+    const deviceId = randomUUID();
+    const deviceSecret = randomBytes(32).toString('base64url');
+    await deps.store.createDevice({
+      id: deviceId,
+      tenantId: match.tenantId,
+      enrollmentTokenId: match.tokenId,
+      secretEnc: sealSecret(deps.secretKey, deviceId, deviceSecret),
+      info: deviceInfo,
+    });
+
+    const body: EnrollResponse = { deviceId, deviceSecret };
+    return reply.code(201).send(body);
+  });
+}

@@ -1,0 +1,246 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { DEFAULT_POLICY, MAX_BATCH } from '@sbg/contracts';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hashEnrollmentToken } from '../../src/routes/enroll.js';
+import { buildServer } from '../../src/server.js';
+import { FakeStore } from '../helpers/fake-store.js';
+import { makeEvent, signedInject } from '../helpers/signed.js';
+
+const TENANT = randomUUID();
+const DEVICE_INFO = { browser: 'chrome', browserVersion: '131.0', extensionVersion: '0.1.0', os: 'win' };
+
+function token(): string {
+  return randomBytes(24).toString('base64url');
+}
+
+describe('API routes (in-memory store)', () => {
+  let key: Buffer;
+  let store: FakeStore;
+  let app: FastifyInstance;
+  let device: { deviceId: string; secret: string };
+
+  beforeEach(async () => {
+    key = randomBytes(32);
+    store = new FakeStore();
+    device = store.addDevice(key, TENANT);
+    app = buildServer({ store, secretKey: key, limits: { eventsPerMinute: 5, enrollPerMinute: 3 } });
+    await app.ready();
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+
+  describe('POST /api/v1/enroll', () => {
+    it('enrolls with a valid token and the returned secret authenticates', async () => {
+      const t = token();
+      store.addToken(TENANT, hashEnrollmentToken(t));
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/enroll',
+        payload: { tenantId: TENANT, enrollmentToken: t, deviceInfo: DEVICE_INFO },
+      });
+      expect(res.statusCode).toBe(201);
+      const body = res.json<{ deviceId: string; deviceSecret: string }>();
+      expect(Buffer.from(body.deviceSecret, 'base64url')).toHaveLength(32);
+      // Stored encrypted, never in clear.
+      expect(store.devices.get(body.deviceId)?.secretEnc.includes(Buffer.from(body.deviceSecret))).toBe(false);
+      const policy = await signedInject(app, { method: 'GET', url: '/api/v1/policy', deviceId: body.deviceId, secret: body.deviceSecret });
+      expect(policy.statusCode).toBe(200);
+    });
+
+    it('returns 401 for expired, revoked, unknown or other-tenant tokens', async () => {
+      const expired = token();
+      const revoked = token();
+      const valid = token();
+      store.addToken(TENANT, hashEnrollmentToken(expired), { expired: true });
+      store.addToken(TENANT, hashEnrollmentToken(revoked), { revoked: true });
+      store.addToken(TENANT, hashEnrollmentToken(valid));
+      const cases = [
+        { tenantId: TENANT, enrollmentToken: expired },
+        { tenantId: TENANT, enrollmentToken: revoked },
+        { tenantId: TENANT, enrollmentToken: token() },
+        { tenantId: randomUUID(), enrollmentToken: valid },
+      ];
+      for (const [i, c] of cases.entries()) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/enroll',
+          remoteAddress: `10.0.0.${i + 1}`,
+          payload: { ...c, deviceInfo: DEVICE_INFO },
+        });
+        expect(res.statusCode).toBe(401);
+      }
+    });
+
+    it('rejects unknown fields with 400', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/enroll',
+        payload: { tenantId: TENANT, enrollmentToken: token(), deviceInfo: DEVICE_INFO, admin: true },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid_request', requestId: expect.any(String) });
+    });
+
+    it('rate-limits enrollment per IP', async () => {
+      const codes: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/enroll',
+          payload: { tenantId: TENANT, enrollmentToken: token(), deviceInfo: DEVICE_INFO },
+        });
+        codes.push(res.statusCode);
+      }
+      expect(codes).toEqual([401, 401, 401, 429]);
+    });
+  });
+
+  describe('POST /api/v1/events', () => {
+    it(`accepts ${MAX_BATCH} events and rejects ${MAX_BATCH + 1} with 400`, async () => {
+      const ok = await signedInject(app, {
+        method: 'POST',
+        url: '/api/v1/events',
+        body: { events: Array.from({ length: MAX_BATCH }, () => makeEvent()) },
+        ...device,
+      });
+      expect(ok.statusCode).toBe(200);
+      const tooMany = await signedInject(app, {
+        method: 'POST',
+        url: '/api/v1/events',
+        body: { events: Array.from({ length: MAX_BATCH + 1 }, () => makeEvent()) },
+        ...device,
+      });
+      expect(tooMany.statusCode).toBe(400);
+    });
+
+    it('rejects unknown fields on the batch and on events with 400', async () => {
+      const extraOnEvent = await signedInject(app, {
+        method: 'POST',
+        url: '/api/v1/events',
+        body: { events: [makeEvent({ text: 'pasted content' })] },
+        ...device,
+      });
+      const extraOnBatch = await signedInject(app, {
+        method: 'POST',
+        url: '/api/v1/events',
+        body: { events: [makeEvent()], tenantId: randomUUID() },
+        ...device,
+      });
+      const fullUrl = await signedInject(app, {
+        method: 'POST',
+        url: '/api/v1/events',
+        body: { events: [makeEvent({ domain: 'https://example.com/path' })] },
+        ...device,
+      });
+      for (const r of [extraOnEvent, extraOnBatch, fullUrl]) expect(r.statusCode).toBe(400);
+      expect(store.events.size).toBe(0);
+    });
+
+    it('is idempotent on event id', async () => {
+      const e = makeEvent();
+      const a = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [e] }, ...device });
+      const b = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [e] }, ...device });
+      expect(a.json()).toEqual({ accepted: 1, stored: 1 });
+      expect(b.json()).toEqual({ accepted: 1, stored: 0 });
+    });
+
+    it('acknowledges but does not store events outside the retention/clock window', async () => {
+      const old = makeEvent({ ts: new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString() });
+      const future = makeEvent({ ts: new Date(Date.now() + 3600 * 1000).toISOString() });
+      const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [old, future] }, ...device });
+      expect(res.json()).toEqual({ accepted: 2, stored: 0 });
+    });
+
+    it('rate-limits per device', async () => {
+      const codes: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [makeEvent()] }, ...device });
+        codes.push(res.statusCode);
+      }
+      expect(codes).toEqual([200, 200, 200, 200, 200, 429]);
+    });
+
+    it('rejects bodies over 256 KB with 413 and non-JSON with 415', async () => {
+      const big = await signedInject(app, {
+        method: 'POST',
+        url: '/api/v1/events',
+        body: { events: [makeEvent({ errorCode: 'x'.repeat(300 * 1024) })] },
+        ...device,
+      });
+      expect(big.statusCode).toBe(413);
+      const text = await app.inject({ method: 'POST', url: '/api/v1/events', headers: { 'content-type': 'text/plain' }, payload: 'hi' });
+      expect(text.statusCode).toBe(415);
+    });
+  });
+
+  describe('GET /api/v1/policy', () => {
+    it('returns the default policy and honours If-None-Match with 304', async () => {
+      const first = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
+      const body = first.json<{ etag: string; policy: unknown }>();
+      expect(body.policy).toEqual(DEFAULT_POLICY);
+      expect(first.headers.etag).toBe(`"${body.etag}"`);
+      const quoted = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, headers: { 'if-none-match': `"${body.etag}"` } });
+      expect(quoted.statusCode).toBe(304);
+      expect(quoted.body).toBe('');
+      const bare = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, headers: { 'if-none-match': body.etag } });
+      expect(bare.statusCode).toBe(304);
+      const stale = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, headers: { 'if-none-match': '"old"' } });
+      expect(stale.statusCode).toBe(200);
+    });
+
+    it('serves the tenant policy and changes the etag when it changes', async () => {
+      const a = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
+      store.policies.set(TENANT, { ...DEFAULT_POLICY, version: 7, mode: 'monitor_only' });
+      const b = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
+      expect(b.json().policy.version).toBe(7);
+      expect(b.json().etag).not.toBe(a.json().etag);
+    });
+
+    it('returns 500 (generic) when the stored policy violates the contract', async () => {
+      store.policies.set(TENANT, { ...DEFAULT_POLICY, evil: true });
+      const res = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({ error: 'internal_error', requestId: expect.any(String) });
+    });
+  });
+
+  describe('GET /api/v1/intel/blocklist', () => {
+    it('merges tenant and global lists with a content version', async () => {
+      store.blocklists.set(TENANT, ['evil.example', 'bad.example']);
+      store.blocklists.set(randomUUID(), ['other-tenant.example']);
+      store.globalBlocklist = ['global.example', 'bad.example'];
+      const res = await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', ...device });
+      const body = res.json<{ version: string; domains: string[] }>();
+      expect(body.domains).toEqual(['bad.example', 'evil.example', 'global.example']);
+      expect(body.version).toMatch(/^[0-9a-f]{32}$/);
+      const again = await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', ...device, headers: { 'if-none-match': `"${body.version}"` } });
+      expect(again.statusCode).toBe(304);
+    });
+  });
+
+  describe('cross-cutting', () => {
+    it('sets security headers and a correlation id on every response, including errors', async () => {
+      const res = await app.inject({ method: 'GET', url: '/nope' });
+      expect(res.statusCode).toBe(404);
+      expect(res.headers['strict-transport-security']).toContain('max-age=');
+      expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+      expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['x-request-id']).toBe(res.json().requestId);
+    });
+
+    it('ignores a client-supplied request id', async () => {
+      const res = await app.inject({ method: 'GET', url: '/nope', headers: { 'request-id': 'attacker' } });
+      expect(res.json().requestId).not.toBe('attacker');
+    });
+
+    it('rejects malformed JSON with a generic 400', async () => {
+      const res = await app.inject({ method: 'POST', url: '/api/v1/enroll', headers: { 'content-type': 'application/json' }, payload: '{"a":' });
+      expect(res.statusCode).toBe(400);
+      expect(Object.keys(res.json()).sort()).toEqual(['error', 'requestId']);
+    });
+  });
+});
