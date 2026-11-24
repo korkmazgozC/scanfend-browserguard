@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { trimQueue } from '../src/background/queue.js';
 import { buildRules, matchBlocked } from '../src/background/dnr.js';
 import { MAX_HOOK_TEXT, createRateLimiter, parseHookDetail } from '../src/content/clickfix-bridge.js';
-import { DLP_MAX_CHARS, addCounts, coveredBy, evaluate, fileExt, isScannableFile, stricter } from '../src/content/dlp-core.js';
+import { DLP_MAX_CHARS, addCounts, coveredBy, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter } from '../src/content/dlp-core.js';
 import { pageRole } from '../src/content/password.js';
 import { collectSignals, isOfficialHost, scoreLookalike, PHISHING_THRESHOLD } from '../src/content/phishing.js';
 import { ContentMessage } from '../src/shared/messages.js';
@@ -17,6 +17,13 @@ const withActions = (actions: Partial<Policy['dlp']['actions']>, mode: Policy['m
 });
 
 describe('dlp-core', () => {
+  it('messaging apps follow the AI rules unless dlp.messaging is off (ADR-0011)', () => {
+    expect(evaluate('TC 20433218148', dlpPolicyFor(DEFAULT_POLICY, 'messaging'))?.action).toBe(evaluate('TC 20433218148', DEFAULT_POLICY)?.action);
+    expect(dlpPolicyFor(DEFAULT_POLICY, 'ai')).toBe(DEFAULT_POLICY);
+    const off = { ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, messaging: false } };
+    expect(evaluate('TC 20433218148', dlpPolicyFor(off, 'messaging'))).toBeUndefined();
+    expect(evaluate('TC 20433218148', dlpPolicyFor(off, 'ai'))).toBeDefined();
+  });
   it('returns undefined for clean text or disabled DLP', () => {
     expect(evaluate('merhaba dünya', DEFAULT_POLICY)).toBeUndefined();
     expect(evaluate('', DEFAULT_POLICY)).toBeUndefined();

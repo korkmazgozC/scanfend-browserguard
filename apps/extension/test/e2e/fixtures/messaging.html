@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Messaging web app (DOM stand-in)</title>
+  </head>
+  <body>
+    <!-- Simplified WhatsApp Web DOM: a contenteditable search box in the side panel and the message
+         composer in #main footer (ADR-0011). Card numbers are test vectors from docs/DETECTORS.md. -->
+    <div id="side"><div id="search" contenteditable="true" role="textbox" aria-label="Ara"></div></div>
+    <div id="main">
+      <div id="messages"></div>
+      <footer>
+        <div id="composer" contenteditable="true" role="textbox" aria-label="Bir mesaj yazın"></div>
+        <button aria-label="Gönder" id="send">Gönder</button>
+      </footer>
+    </div>
+    <script>
+      document.getElementById('send').addEventListener('click', () => {
+        const c = document.getElementById('composer');
+        const p = document.createElement('p');
+        p.textContent = c.textContent;
+        document.getElementById('messages').append(p);
+        c.textContent = '';
+      });
+    </script>
+  </body>
+</html>

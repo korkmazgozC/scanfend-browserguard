@@ -124,9 +124,13 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     güncellenir (kullanıcı kararı; politika ile güncelleme yok).
   - Durum (2026-11-25): 32 marka; birim (katalog, puan, yanlış alarm örnekleri, alan türü) ve e2e
     (e-Devlet ve kargo taklidi uyarır; resmi alan ve haber sayfası uyarmaz) testleri geçiyor.
-- [ ] **F2-03 WhatsApp Web ve Telegram Web DLP**
+- [x] **F2-03 WhatsApp Web ve Telegram Web DLP** (ADR-0011, PRD F12)
   - Kabul: yapıştırma, gönderme ve dosya kanallarında TCKN/VKN/IBAN/kart DLP politikası uygulanır;
-    olayda sohbet/kişi bilgisi yok.
+    olayda sohbet/kişi bilgisi yok; olay `aiTool` taşımaz ve AI kullanımına sayılmaz; konsoldan
+    yalnızca mesajlaşma için kapatılabilir; arama kutusu denetlenmez.
+  - Durum (2026-11-25): birim (katalog, politika, olay, rapor) ve e2e (WhatsApp benzeri sayfa:
+    yapıştırma, gönder düğmesi, arama kutusu, kapalı ayar) testleri geçiyor. Gerçek WhatsApp ve
+    Telegram DOM'u elle doğrulanacak.
 - [ ] **F2-04 KVKK uyum kanıt paketi (PDF)**
   - Kabul: dönem için teknik tedbirler, politika geçmişi (denetim zinciri doğrulaması), olay
     özetleri; yalnızca sayılar; TR/EN.

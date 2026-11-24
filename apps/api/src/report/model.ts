@@ -2,7 +2,7 @@
 // recommendations and a suggested Browser Guard policy. Pure: no I/O, no clock.
 // The report only ever contains counts, catalog tool keys, eTLD+1 domains and extension
 // metadata; no e-mail addresses, no content (CLAUDE.md rule 1).
-import { AI_CATALOG } from '@sbg/ai-catalog';
+import { AI_CATALOG, MESSAGING_CATALOG } from '@sbg/ai-catalog';
 import { DATA_TYPES, DEFAULT_POLICY, EXTENSION_RISK_HIGH, Policy, type Action, type DataType } from '@sbg/contracts';
 
 /** Inclusive calendar days in Europe/Istanbul, YYYY-MM-DD. */
@@ -68,7 +68,8 @@ export interface ReportModel {
   users: number;
   aiTools: AiToolRow[];
   /** Tools that saw sensitive data, with counts per data type, most first. */
-  dlpByTool: { tool: string; name: string; counts: Record<DataType, number>; total: number }[];
+  /** `messaging`: a web messaging app (ADR-0011), keyed by its domain, not an AI tool. */
+  dlpByTool: { tool: string; name: string; messaging: boolean; counts: Record<DataType, number>; total: number }[];
   dlpTotals: Record<DataType, number>;
   dlpActions: CountRow[];
   extensions: ReportRaw['extensions'];
@@ -83,7 +84,8 @@ export interface ReportModel {
 /** Extensions at or above this score are called out for review. */
 export const HIGH_RISK = EXTENSION_RISK_HIGH;
 
-const toolName = (key: string): string => AI_CATALOG.find((t) => t.key === key)?.name ?? key;
+const messagingApp = (key: string) => MESSAGING_CATALOG.find((t) => t.domains.includes(key));
+const toolName = (key: string): string => AI_CATALOG.find((t) => t.key === key)?.name ?? messagingApp(key)?.name ?? key;
 const zero = (): Record<DataType, number> => ({ tckn: 0, vkn: 0, iban: 0, card: 0, email_bulk: 0, phone_bulk: 0 });
 
 /** Strictest of two actions. */
@@ -119,7 +121,7 @@ export function buildReport(raw: ReportRaw, range: ReportRange, generatedAt: Dat
   }
   const sum = (c: Record<DataType, number>) => DATA_TYPES.reduce((n, t) => n + c[t], 0);
   const dlpByTool = [...byTool.entries()]
-    .map(([tool, counts]) => ({ tool, name: toolName(tool), counts, total: sum(counts) }))
+    .map(([tool, counts]) => ({ tool, name: toolName(tool), messaging: messagingApp(tool) !== undefined, counts, total: sum(counts) }))
     .filter((r) => r.total > 0)
     .sort((a, b) => b.total - a.total || a.tool.localeCompare(b.tool));
 

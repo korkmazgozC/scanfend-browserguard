@@ -5,13 +5,17 @@ import type { Action, EventChannel } from '@sbg/contracts';
 import { mask, type Counts } from '@sbg/detectors-tr';
 import { describeCounts, t } from '../shared/i18n.js';
 import { policyRef, reportError, sendEvent } from './bus.js';
-import { addCounts, coveredBy, detectedTypes, evaluate, fileExt, isScannableFile, stricter, type Evaluation } from './dlp-core.js';
+import { addCounts, coveredBy, detectedTypes, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, type DlpSiteKind, type Evaluation } from './dlp-core.js';
 import { editableFrom, insertText, readText, replaceAll, saveSelection, type Editable } from './editing.js';
 import { isOwnUiEvent, showCard } from './ui/card.js';
 
 type DlpChannel = Extract<EventChannel, 'paste' | 'submit' | 'file' | 'drop'>;
 
-export function installDlp(tool: AiTool): void {
+export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
+  const policy = () => dlpPolicyFor(policyRef.current, kind);
+  /** Messaging apps: only the message composer is guarded (not search or other fields). */
+  const composerSelector = tool.inputSelectors.join(',');
+  const inScope = (el: Editable): boolean => kind === 'ai' || el.closest(composerSelector) !== null;
   /** Counts the user explicitly approved with a reason in this page; avoids double prompts on send. */
   let approved: Counts = {};
   /** The user approved (warn + reason) sending text too large to scan fully. */
@@ -96,8 +100,10 @@ export function installDlp(tool: AiTool): void {
       });
       return;
     }
+    const target = editableFrom(e.target);
+    if (kind === 'messaging' && !(target && inScope(target))) return;
     const text = e.clipboardData.getData('text/plain');
-    const ev = evaluate(text, policyRef.current);
+    const ev = evaluate(text, policy());
     if (!ev) return;
     if (ev.action === 'monitor') return void handleText(ev, 'paste', () => undefined, () => undefined, text);
     e.preventDefault();
@@ -115,7 +121,7 @@ export function installDlp(tool: AiTool): void {
 
   function trySubmit(e: Event, el: Editable, resend: () => void): void {
     const text = readText(el);
-    const ev = evaluate(text, policyRef.current);
+    const ev = evaluate(text, policy());
     if (!ev || (coveredBy(ev.counts, approved) && (!ev.oversize || approvedOversize))) return;
     if (ev.action === 'monitor') return void handleText(ev, 'submit', () => undefined, () => undefined, text);
     e.preventDefault();
@@ -139,7 +145,7 @@ export function installDlp(tool: AiTool): void {
   function onKeyDown(e: KeyboardEvent): void {
     if (bypass.submit || e.key !== 'Enter' || e.shiftKey || e.isComposing || isOwnUiEvent(e)) return;
     const el = editableFrom(e.target);
-    if (!el) return;
+    if (!el || !inScope(el)) return;
     trySubmit(e, el, () =>
       el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true })),
     );
@@ -168,7 +174,7 @@ export function installDlp(tool: AiTool): void {
       const item: Item = { file, ext: fileExt(file.name), sizeKb: Math.ceil(file.size / 1024) };
       if (isScannableFile(file.name, file.size)) {
         const text = await file.text();
-        const ev = evaluate(text, policyRef.current);
+        const ev = evaluate(text, policy());
         if (ev) {
           item.ev = ev;
           item.text = text;
@@ -222,7 +228,7 @@ export function installDlp(tool: AiTool): void {
   }
 
   function holdFiles(e: Event, files: File[], channel: DlpChannel, release: (files: File[]) => void): void {
-    if (!policyRef.current.dlp.enabled) return;
+    if (!policy().dlp.enabled) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     processFiles(files, channel)
@@ -237,7 +243,7 @@ export function installDlp(tool: AiTool): void {
     const input = e.target;
     if (!(input instanceof HTMLInputElement) || input.type !== 'file' || releasing.has(input)) return;
     const files = input.files ? Array.from(input.files) : [];
-    if (files.length === 0 || !policyRef.current.dlp.enabled) return;
+    if (files.length === 0 || !policy().dlp.enabled) return;
     e.stopImmediatePropagation();
     if (held.has(input)) return; // 'change' following the 'input' we are already handling
     held.add(input);
@@ -283,7 +289,7 @@ export function installDlp(tool: AiTool): void {
       return;
     }
     const text = e.dataTransfer.getData('text/plain');
-    const ev = evaluate(text, policyRef.current);
+    const ev = evaluate(text, policy());
     if (!ev) return;
     if (ev.action === 'monitor') return void handleText(ev, 'drop', () => undefined, () => undefined, text);
     e.preventDefault();

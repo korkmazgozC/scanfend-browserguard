@@ -17,6 +17,8 @@ export const Policy = z
         allowedAiTools: z.array(z.string().max(64)).max(100),
         /** Text longer than the DLP scan limit (5 MB): what to do with the unscanned rest. Absent = block. */
         oversize: z.enum(['warn', 'block']).optional(),
+        /** Apply the same rules in web messaging apps (WhatsApp, Telegram; ADR-0011). Absent = on. */
+        messaging: z.boolean().optional(),
       })
       .strict(),
     password: z.object({ enabled: z.boolean(), idpDomains: DomainList, allowDomains: DomainList }).strict(),

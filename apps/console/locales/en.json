@@ -237,5 +237,7 @@
   "channel_copy": "Copy",
   "section_bec": "IBAN fraud",
   "policy_bec": "IBAN fraud warning (web mail)",
-  "policy_bec_hint": "Warns about IBANs in Gmail, Outlook, Yandex and Yahoo messages that announce an account change or come from a look-alike of a known sender. Sender addresses never leave the device."
+  "policy_bec_hint": "Warns about IBANs in Gmail, Outlook, Yandex and Yahoo messages that announce an account change or come from a look-alike of a known sender. Sender addresses never leave the device.",
+  "policy_dlp_messaging": "Also apply in messaging apps (WhatsApp Web, Telegram Web)",
+  "policy_dlp_messaging_hint": "The actions above also apply to pasting, sending and attaching files in the message box. These events are not counted as AI usage; contacts and chats are never recorded."
 }

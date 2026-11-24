@@ -76,6 +76,28 @@ export const AI_CATALOG: readonly AiTool[] = [
   },
 ];
 
+/**
+ * Web messaging apps (ADR-0011). DLP runs here with the AI rules (unless `dlp.messaging` is off),
+ * but they are not AI tools: their events carry only the domain, never `aiTool`, and no
+ * `ai_usage`. Selectors target the message composer only (not search boxes).
+ */
+export const MESSAGING_CATALOG: readonly AiTool[] = [
+  {
+    key: 'whatsapp',
+    name: 'WhatsApp',
+    domains: ['web.whatsapp.com'],
+    inputSelectors: ['footer div[contenteditable="true"]', '#main div[contenteditable="true"][role="textbox"]'],
+    sendSelectors: ['button[aria-label="Send"]', 'button[aria-label="Gönder"]', 'button[data-tab="11"]', 'span[data-icon="send"]', 'span[data-icon="wds-ic-send-filled"]'],
+  },
+  {
+    key: 'telegram',
+    name: 'Telegram',
+    domains: ['web.telegram.org'],
+    inputSelectors: ['#editable-message-text', '.input-message-input[contenteditable="true"]'],
+    sendSelectors: ['button.btn-send', 'button.send', 'button[aria-label="Send Message"]', 'button[aria-label="Mesaj Gönder"]'],
+  },
+];
+
 function hostMatches(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
@@ -84,6 +106,25 @@ function hostMatches(host: string, domain: string): boolean {
 export function findAiTool(hostname: string): AiTool | undefined {
   const host = hostname.toLowerCase().replace(/\.$/, '');
   return AI_CATALOG.find((t) => t.domains.some((d) => hostMatches(host, d)));
+}
+
+function findIn(catalog: readonly AiTool[], hostname: string): { tool: AiTool; domain: string } | undefined {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  for (const tool of catalog) {
+    const domain = tool.domains.find((d) => hostMatches(host, d));
+    if (domain !== undefined) return { tool, domain };
+  }
+  return undefined;
+}
+
+/** Messaging app entry for a hostname, or undefined. Never pass a full URL. */
+export function findMessagingApp(hostname: string): AiTool | undefined {
+  return findIn(MESSAGING_CATALOG, hostname)?.tool;
+}
+
+/** Messaging catalog domain (as listed); the `domain` of messaging DLP events. */
+export function messagingDomain(hostname: string): string | undefined {
+  return findIn(MESSAGING_CATALOG, hostname)?.domain;
 }
 
 /** Catalog domain (as listed) that matched; used as the `domain` field of ai_usage events. */

@@ -17,6 +17,7 @@
   "report_col_users": "Users",
   "report_col_visits": "Visits",
   "report_col_status": "Status",
+  "report_messaging_name": "{0} (messaging)",
   "report_tool_approved": "Approved",
   "report_tool_unapproved": "Not approved",
   "report_s3": "2. Sensitive data attempts",

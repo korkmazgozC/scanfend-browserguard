@@ -37,6 +37,14 @@ export function addCounts(a: Counts, b: Counts): Counts {
  * fully checked: the policy's `dlp.oversize` (default block) applies even if the scanned part is
  * clean, and `mask` is escalated to `block` because masking would let the unscanned tail through.
  */
+export type DlpSiteKind = 'ai' | 'messaging';
+
+/** The policy DLP applies on a site kind: messaging apps use the AI rules unless `dlp.messaging` is off. */
+export function dlpPolicyFor(policy: Policy, kind: DlpSiteKind): Policy {
+  if (kind === 'ai' || policy.dlp.messaging !== false) return policy;
+  return { ...policy, dlp: { ...policy.dlp, enabled: false } };
+}
+
 export function evaluate(text: string, policy: Policy): Evaluation | undefined {
   if (!policy.dlp.enabled || text.length === 0) return undefined;
   const r = scan(text, { maxChars: DLP_MAX_CHARS });

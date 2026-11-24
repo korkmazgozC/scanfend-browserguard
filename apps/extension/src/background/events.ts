@@ -1,6 +1,6 @@
 // Builds outgoing events. domain/aiTool are derived here from the browser-reported sender URL;
 // a content script (or a page that compromised it) can never choose them.
-import { catalogDomain, findAiTool } from '@sbg/ai-catalog';
+import { catalogDomain, findAiTool, messagingDomain } from '@sbg/ai-catalog';
 import { Event, isHostname } from '@sbg/contracts';
 import { mask, scan } from '@sbg/detectors-tr';
 import { getDomain } from 'tldts';
@@ -30,7 +30,10 @@ function baseEvent(type: Event['type']): Pick<Event, 'id' | 'ts' | 'type'> {
 export function buildEvent(draft: EventDraft, senderUrl: string | undefined): Event | undefined {
   const host = hostOf(senderUrl);
   const candidate: Record<string, unknown> = { ...baseEvent(draft.type), ...draft };
-  if (draft.type === 'dlp' || draft.type === 'ai_usage') {
+  const messaging = host && draft.type === 'dlp' ? messagingDomain(host) : undefined;
+  if (messaging) {
+    candidate.domain = messaging; // ADR-0011: messaging apps are not AI tools (no aiTool)
+  } else if (draft.type === 'dlp' || draft.type === 'ai_usage') {
     const tool = host ? findAiTool(host) : undefined;
     const domain = host ? catalogDomain(host) : undefined;
     if (!tool || !domain) return undefined; // only catalog sites may produce these

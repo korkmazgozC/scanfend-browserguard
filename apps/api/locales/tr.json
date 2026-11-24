@@ -17,6 +17,7 @@
   "report_col_users": "Kullanıcı",
   "report_col_visits": "Ziyaret",
   "report_col_status": "Durum",
+  "report_messaging_name": "{0} (mesajlaşma)",
   "report_tool_approved": "Onaylı",
   "report_tool_unapproved": "Onaysız",
   "report_s3": "2. Hassas veri denemeleri",
