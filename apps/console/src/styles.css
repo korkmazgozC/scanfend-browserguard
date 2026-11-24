@@ -108,3 +108,13 @@ tr[data-health="stale"] td:first-child { box-shadow: inset 3px 0 0 var(--danger)
   font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
 }
 .report .button.primary { display: inline-block; }
+
+.banner.warn { color: var(--warn); }
+.ok-text { color: var(--ok, #2e9e5b); font-weight: 500; }
+.security form { margin-top: 8px; }
+.security .steps { padding-left: 20px; margin: 8px 0; }
+.security .actions { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.security input[name="code"] { font: inherit; font-size: 18px; letter-spacing: 2px; max-width: 220px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.qr { width: 200px; height: 200px; display: block; margin: 8px 0; border-radius: 6px; }
+.secret { display: inline-block; font-size: 15px; letter-spacing: 1px; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 6px; user-select: all; }
+.recovery-codes { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 24px; list-style: none; padding: 0; margin: 12px 0; font-size: 16px; }

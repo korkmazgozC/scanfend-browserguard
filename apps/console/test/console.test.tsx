@@ -10,6 +10,7 @@ import { App } from '../src/App.js';
 import { detailOf, formatRelative, siteOf } from '../src/format.js';
 import { fromDraft, validateDraft } from '../src/pages/Policy.js';
 import { addDays, istanbulToday, rangeError, reportUrl } from '../src/pages/Report.js';
+import { groupSecret } from '../src/pages/Security.js';
 import { detectLang, translate } from '../src/i18n.js';
 import en from '../locales/en.json';
 import tr from '../locales/tr.json';
@@ -186,7 +187,7 @@ const policyRoutes = (me: ConsoleMe, extra: Record<string, () => Response> = {})
   'GET /api/v1/console/events': () => json(200, { events: [], next: null }),
   ...extra,
 });
-function setValue(el: HTMLTextAreaElement | HTMLSelectElement, value: string) {
+function setValue(el: HTMLTextAreaElement | HTMLSelectElement | HTMLInputElement, value: string) {
   const proto = Object.getPrototypeOf(el) as object;
   Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
   el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
@@ -217,7 +218,7 @@ describe('policy page (S4-01)', () => {
 
   it('admin without MFA cannot edit and is told why', async () => {
     const { host } = await render(policyRoutes({ ...ADMIN, mfa: false }), '/policy');
-    expect(host.textContent).toContain('Politikayı değiştirmek için MFA ile giriş yapmalısınız.');
+    expect(host.textContent).toContain('Politikayı değiştirmek için Güvenlik sekmesinden iki adımlı doğrulamayı tamamlayın.');
     expect(button(host, 'Kaydet')).toBeUndefined();
   });
 
@@ -392,5 +393,101 @@ describe('report page (S4-03)', () => {
     expect(rangeError('', today, today)).toBe('invalid');
     expect(istanbulToday(Date.parse('2026-11-23T21:30:00.000Z'))).toBe('2026-11-24');
     expect(reportUrl('2026-11-01', '2026-11-14', 'en')).toBe('/api/v1/console/reports/shadow-ai.pdf?from=2026-11-01&to=2026-11-14&lang=en');
+  });
+});
+
+describe('security page: two-step verification (ADR-0007)', () => {
+  const NO_MFA: ConsoleMe = { ...ADMIN, mfa: false };
+  const SETUP = { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/Scanfend%20Browser%20Guard:admin%40corp.example.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' };
+  const CODES = [...'abcdefghij'].map((c) => `abcd${c}-efgh${c}`);
+  const submit = async (host: HTMLElement) => {
+    const form = host.querySelector('form');
+    await act(async () => form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+  };
+  const enterCode = async (host: HTMLElement, code: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[name="code"]');
+    if (input === null) throw new Error('no code input');
+    await act(async () => setValue(input, code));
+  };
+
+  it('a non-MFA admin sees a banner that leads to the security tab; viewers do not', async () => {
+    const { host } = await render(policyRoutes(NO_MFA, { 'GET /api/v1/console/mfa': () => json(200, { enrolled: false, sessionMfa: false, canEnroll: true, recoveryCodesLeft: 0 }) }), '/');
+    const link = [...host.querySelectorAll('.banner a')].find((a) => a.textContent === 'Doğrula') as HTMLAnchorElement;
+    expect(link).toBeDefined();
+    await act(async () => link.click());
+    for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(window.location.pathname).toBe('/security');
+    expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('Güvenlik');
+    expect(host.querySelector('.banner')).toBeNull();
+    const viewer = await render(policyRoutes(ME), '/');
+    expect(viewer.host.querySelector('.banner')).toBeNull();
+  });
+
+  it('sets up an authenticator: QR as SVG rects, grouped manual key, code confirm, recovery codes once, session refreshed', async () => {
+    let me: ConsoleMe = NO_MFA;
+    const { host, calls, bodies } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, me),
+        'GET /api/v1/console/mfa': () => json(200, { enrolled: false, sessionMfa: false, canEnroll: true, recoveryCodesLeft: 0 }),
+        'POST /api/v1/console/mfa/setup': () => json(200, SETUP),
+        'POST /api/v1/console/mfa/confirm': () => {
+          me = { ...NO_MFA, mfa: true };
+          return json(200, { recoveryCodes: CODES });
+        },
+      },
+      '/security',
+    );
+    await act(async () => button(host, 'Kurulumu başlat')?.click());
+    for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+    const svg = host.querySelector('svg.qr');
+    expect(svg?.getAttribute('role')).toBe('img');
+    expect(svg?.querySelectorAll('rect').length).toBeGreaterThan(100);
+    expect(host.querySelector('code.secret')?.textContent).toBe('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP');
+    await enterCode(host, '123456');
+    await submit(host);
+    expect(bodies).toContainEqual({ code: '123456' });
+    expect([...host.querySelectorAll('.recovery-codes code')].map((c) => c.textContent)).toEqual(CODES);
+    expect(calls.filter((c) => c === 'GET /api/v1/console/me')).toHaveLength(2);
+    expect(host.querySelector('.who .badge')).toBeNull();
+  });
+
+  it('steps up with a code or a recovery code and shows clear errors', async () => {
+    let status = 400;
+    const { host, bodies } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, NO_MFA),
+        'GET /api/v1/console/mfa': () => json(200, { enrolled: true, sessionMfa: false, canEnroll: false, recoveryCodesLeft: 7 }),
+        'POST /api/v1/console/mfa/verify': () => (status === 204 ? new Response(null, { status: 204 }) : json(status, { error: 'x', requestId: 'r' })),
+      },
+      '/security',
+    );
+    await enterCode(host, '000000');
+    await submit(host);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Kod hatalı veya süresi geçmiş. Uygulamadaki güncel kodu girin.');
+    status = 429;
+    await submit(host);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Çok fazla deneme. 5 dakika sonra tekrar deneyin.');
+    status = 204;
+    await act(async () => button(host, 'Telefonum yanımda değil: kurtarma kodu kullan')?.click());
+    await enterCode(host, 'abcde-fghij');
+    await submit(host);
+    expect(bodies.at(-1)).toEqual({ recoveryCode: 'abcde-fghij' });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('asks to sign in again when the setup window has passed', async () => {
+    const { host } = await render(
+      { 'GET /api/v1/console/me': () => json(200, NO_MFA), 'GET /api/v1/console/mfa': () => json(200, { enrolled: false, sessionMfa: false, canEnroll: false, recoveryCodesLeft: 0 }) },
+      '/security',
+    );
+    expect(host.textContent).toContain('girişten sonraki 15 dakika içinde');
+    expect(button(host, 'Kurulumu başlat')).toBeUndefined();
+  });
+
+  it('rejects an MFA setup response outside the contract', async () => {
+    const api = createApi(async () => json(200, { ...SETUP, secret: 'not-base32!' }));
+    await expect(api.mfaSetup()).rejects.toBeInstanceOf(ApiFailure);
+    expect(groupSecret('ABCDEFGH')).toBe('ABCD EFGH');
   });
 });
