@@ -189,6 +189,12 @@ export const Policy = z.object({
 
 ## Eklenti iç akışları
 
+**Türkiye kimlik avı paketi (ADR-0010):** `schedulePhishingCheck` Microsoft/Google taklidi
+bulamazsa `collectTrSignals` çalışır: sayfada şifre, T.C. kimlik, kart veya SMS kodu alanı yoksa
+metin hiç okunmaz. Varsa `shared/tr-brands.ts` kataloğundaki markalar puanlanır (alan 2/3, marka
+alan adında 3, başlıkta 2, metinde 1, logo/favicon 1, kategoriye özgü tuzak ifadesi 2; eşik 6).
+Marka başlıkta veya alan adında yoksa puanlanmaz. Olay mevcut `phishing_warn`; marka olayda yok.
+
 **IBAN değişikliği dolandırıcılığı (ADR-0009):** yalnızca üst çerçevede ve `WEBMAIL_HOSTS`
 (Gmail, Outlook, Yandex, Yahoo) üzerinde `content/bec.ts` çalışır. `MutationObserver` + 1,5 sn
 gecikmeyle açık iletideki IBAN'ları `@sbg/detectors-tr` ile bulur; gönderen alan adı başlık

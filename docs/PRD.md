@@ -86,6 +86,14 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Gönderen alan adları yalnızca cihazda, özetlenmiş olarak tutulur; olay yalnızca
   `bec_warn` + web posta servisi + kanal taşır. Politika: `bec.enabled`.
 
+### F11 — Türkiye kimlik avı paketi (ADR-0010)
+- e-Devlet, GİB, SGK, HGS, MHRS, e-Nabız; 14 banka/ödeme markası; PTT ve kargo firmaları;
+  Trendyol, Hepsiburada, n11, Amazon, Getir, Yemeksepeti.
+- Şifre, T.C. kimlik, kart veya SMS kodu isteyen, markayı başlığında ya da alan adında taşıyan
+  ve resmi alan adında olmayan sayfada uyarı kartı (markanın adıyla). Engellemez.
+- Resmi alan adı listesi eklentiyle gelir (ağ çağrısı yok); `*.gov.tr` ve ödeme altyapıları
+  (BKM, iyzico, PayTR, Param, Sipay) güvenilir sayılır.
+
 ## Kapsam dışı (v1.0)
 
 Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; AiTM proxy tespiti; oturum
