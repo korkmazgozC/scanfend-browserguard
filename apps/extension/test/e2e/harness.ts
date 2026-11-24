@@ -40,7 +40,9 @@ export const test = base.extend<{ context: BrowserContext; sw: Worker; page: Pag
   context: async ({}, use) => {
     const executablePath = chromiumPath();
     const context = await chromium.launchPersistentContext('', {
-      ...(executablePath ? { executablePath } : {}),
+      // Without an explicit binary, 'chromium' picks the full browser in new headless mode; the
+      // default headless shell (used on Linux CI) cannot load extensions.
+      ...(executablePath ? { executablePath } : { channel: 'chromium' }),
       headless: true,
       // SBG_LANG picks the browser UI language (chrome.i18n), e.g. for store screenshots.
       ...(process.env['SBG_LANG'] !== undefined ? { locale: process.env['SBG_LANG'] } : {}),
