@@ -101,3 +101,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .banner { padding: 10px 12px; border-radius: 6px; border: 1px solid currentColor; margin: 0 0 8px; }
 .banner.danger { color: var(--danger); }
 tr[data-health="stale"] td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+
+.report .sections { margin: 8px 0; padding-left: 20px; }
+.report-form { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0; }
+.report-form input[type="date"] {
+  font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+}
+.report .button.primary { display: inline-block; }

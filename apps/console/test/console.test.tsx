@@ -9,6 +9,7 @@ import { ApiFailure, createApi } from '../src/api.js';
 import { App } from '../src/App.js';
 import { detailOf, formatRelative, siteOf } from '../src/format.js';
 import { fromDraft, validateDraft } from '../src/pages/Policy.js';
+import { addDays, istanbulToday, rangeError, reportUrl } from '../src/pages/Report.js';
 import { detectLang, translate } from '../src/i18n.js';
 import en from '../locales/en.json';
 import tr from '../locales/tr.json';
@@ -366,5 +367,30 @@ describe('devices page (S4-02)', () => {
     expect(formatRelative('tr', '2026-11-24T11:55:00.000Z', now)).toBe('5 dakika önce');
     expect(formatRelative('en', '2026-11-21T12:00:00.000Z', now)).toBe('3 days ago');
     expect(formatRelative('en', '2026-11-24T11:59:40.000Z', now)).toBe('this minute');
+  });
+});
+
+describe('report page (S4-03)', () => {
+  it('defaults to the last 14 Istanbul days and links to the PDF without any API call', async () => {
+    const { host, calls } = await render({ 'GET /api/v1/console/me': () => json(200, ME) }, '/report');
+    expect(calls).toEqual(['GET /api/v1/console/me']);
+    const today = istanbulToday(Date.now());
+    const link = host.querySelector<HTMLAnchorElement>('a.button.primary');
+    expect(link?.textContent).toBe('PDF indir');
+    expect(link?.getAttribute('href')).toBe(reportUrl(addDays(today, -13), today, 'tr'));
+    expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('Rapor');
+  });
+
+  it('validates the range like the API', () => {
+    const today = '2026-11-24';
+    expect(rangeError('2026-11-11', today, today)).toBeNull();
+    expect(rangeError('2026-11-25', today, today)).toBe('order');
+    expect(rangeError('2026-11-20', '2026-11-25', today)).toBe('future');
+    expect(rangeError('2026-08-26', today, today)).toBe('too_long');
+    expect(rangeError('2026-08-27', today, today)).toBeNull();
+    expect(rangeError('2026-02-30', today, today)).toBe('invalid');
+    expect(rangeError('', today, today)).toBe('invalid');
+    expect(istanbulToday(Date.parse('2026-11-23T21:30:00.000Z'))).toBe('2026-11-24');
+    expect(reportUrl('2026-11-01', '2026-11-14', 'en')).toBe('/api/v1/console/reports/shadow-ai.pdf?from=2026-11-01&to=2026-11-14&lang=en');
   });
 });
