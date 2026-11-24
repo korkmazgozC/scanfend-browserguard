@@ -1,0 +1,7 @@
+# CodeQL findings reviewed and accepted. The CI gate fails on any error/warning not listed here.
+# Matched by rule id + file (not line), so a new finding of the same rule in another file still fails.
+# rule_id	path	reason
+js/missing-rate-limiting	apps/api/src/routes/console-auth.ts	Login start and callback are limited per IP by lib/rate-limit.ts (deps.loginLimiter); CodeQL only models express/fastify rate-limit packages.
+js/missing-rate-limiting	apps/api/src/routes/console-mfa.ts	confirm/verify are limited per admin by deps.verifyLimiter; setup verifies nothing (creates a new secret) and needs a fresh session plus CSRF check.
+js/clear-text-storage-of-sensitive-data	apps/api/src/routes/console-auth.ts	The login-state cookie holds sealLoginState output (authenticated encryption), not clear text.
+js/reflected-xss	apps/api/test/helpers/fake-oidc.ts	Test-only fake IdP, never shipped; the value is URL-encoded and the page sends CSP default-src 'none'.

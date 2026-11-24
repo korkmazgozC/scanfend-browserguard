@@ -93,23 +93,8 @@ jobs:
         with:
           upload: never
           output: codeql-results
-      - name: Fail on CodeQL findings (error or warning)
-        run: |
-          python3 - <<'PY'
-          import glob, json, sys
-          bad = 0
-          for f in glob.glob('codeql-results/*.sarif'):
-              for run in json.load(open(f))['runs']:
-                  rules = {r['id']: r for r in run['tool']['driver'].get('rules', [])}
-                  for res in run.get('results', []):
-                      rule = rules.get(res.get('ruleId'), {})
-                      level = res.get('level') or rule.get('defaultConfiguration', {}).get('level', 'warning')
-                      loc = res['locations'][0]['physicalLocation']
-                      print(f"{level}: {res.get('ruleId')} {loc['artifactLocation']['uri']}:{loc.get('region', {}).get('startLine')} {res['message']['text'][:160]}")
-                      bad += level in ('error', 'warning')
-          print(f'{bad} blocking CodeQL finding(s)')
-          sys.exit(1 if bad else 0)
-          PY
+      - name: Fail on CodeQL findings not accepted in .github/codeql/accepted-findings.tsv
+        run: python3 .github/codeql/gate.py codeql-results
       - if: always()
         uses: actions/upload-artifact@v4
         with:
