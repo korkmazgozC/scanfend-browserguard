@@ -30,9 +30,9 @@ function cookieValue(res: LightMyRequestResponse, name: string): string | null {
 
 describe('RBAC matrix', () => {
   const matrix: Record<Role, Record<keyof typeof PERMISSIONS, boolean>> = {
-    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
-    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
-    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
+    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
+    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
+    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
   };
   it.each(Object.entries(matrix))('%s', (role, perms) => {
     for (const [perm, allowed] of Object.entries(perms)) expect(can(role as Role, perm as keyof typeof PERMISSIONS), perm).toBe(allowed);
@@ -182,7 +182,7 @@ describe('console API', () => {
       expect(line).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/);
       expect(setCookies(res).some((c) => c.startsWith(`${STATE_COOKIE}=;`))).toBe(true);
       expect(admin.sub).toBe('sub-1');
-      expect(store.auditLog).toContainEqual({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: 'mfa:amr' });
+      expect(store.auditLog).toContainEqual(expect.objectContaining({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: 'mfa:amr' }));
       const stored = [...store.sessions.values()][0];
       expect(stored?.mfa).toBe(true);
       // Only the hash is stored.
@@ -290,7 +290,7 @@ describe('console API', () => {
         headers: { cookie: `${STATE_COOKIE}=${cookieValue(start, STATE_COOKIE) ?? ''}` },
       });
       const session = cookieValue(cb, SESSION_COOKIE) ?? '';
-      expect(store.auditLog).toContainEqual({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: 'mfa:idp_policy' });
+      expect(store.auditLog).toContainEqual(expect.objectContaining({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: 'mfa:idp_policy' }));
       const put = await enforced.inject({
         method: 'PUT',
         url: '/api/v1/console/policy',
@@ -318,7 +318,7 @@ describe('console API', () => {
       const session = await sessionFor('viewer');
       const me = await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(session) });
       expect(me.statusCode).toBe(200);
-      expect(me.json()).toMatchObject({ role: 'viewer', mfa: false, permissions: ['events:read', 'devices:read', 'reports:read', 'policy:read'] });
+      expect(me.json()).toMatchObject({ role: 'viewer', mfa: false, permissions: ['events:read', 'devices:read', 'reports:read', 'audit:read', 'policy:read'] });
     });
 
     it('expires after 8 hours', async () => {
@@ -733,6 +733,110 @@ describe('console API', () => {
       expect(Object.keys(res.json<{ devices: object[] }>().devices[0] ?? {}).sort()).toEqual(
         ['browser', 'browserVersion', 'enrolledAt', 'extensionVersion', 'health', 'id', 'lastSeenAt', 'os', 'userEmail'].sort(),
       );
+    });
+  });
+
+  describe('audit log (PRD F8)', () => {
+    it('lists the session tenant entries newest first with the actor resolved; never another tenant', async () => {
+      const session = await sessionFor('viewer');
+      const owner = store.invite(A, idp.issuer, 'owner-audit@corp.example.test', 'owner');
+      await store.audit(A, 'operator', 'tenant.create', '');
+      await store.audit(A, `admin:${owner.adminId}`, 'policy.update', 'v2:mode');
+      await store.audit(A, 'admin:00000000-0000-0000-0000-000000000000', 'console.logout', '');
+      await store.audit(B, 'operator', 'b-only.action', 'b-only');
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/audit', headers: asAdmin(session) });
+      expect(res.statusCode).toBe(200);
+      const body = res.json<{
+        entries: { seq: number; actorKind: string; actorEmail: string | null; action: string; target: string }[];
+        next: unknown;
+        chainBrokenAt: number | null;
+      }>();
+      const mine = body.entries.filter((e) => ['tenant.create', 'policy.update', 'console.logout'].includes(e.action));
+      expect(mine.map((e) => [e.action, e.actorKind, e.actorEmail, e.target])).toEqual([
+        ['console.logout', 'admin', null, ''],
+        ['policy.update', 'admin', 'owner-audit@corp.example.test', 'v2:mode'],
+        ['tenant.create', 'operator', null, ''],
+      ]);
+      const seqs = body.entries.map((e) => e.seq);
+      expect(seqs).toEqual([...seqs].sort((x, y) => y - x));
+      expect(body.next).toBeNull();
+      expect(body.chainBrokenAt).toBeNull();
+      expect(JSON.stringify(body)).not.toContain('b-only');
+    });
+
+    it('pages with beforeSeq and reports a broken hash chain', async () => {
+      const session = await sessionFor('admin');
+      for (let i = 0; i < 5; i++) await store.audit(A, 'operator', `x.${String(i)}`, '');
+      const first = await app.inject({ method: 'GET', url: '/api/v1/console/audit?limit=2', headers: asAdmin(session) });
+      const p1 = first.json<{ entries: { seq: number }[]; next: { beforeSeq: number } | null }>();
+      expect(p1.entries).toHaveLength(2);
+      expect(p1.next).toEqual({ beforeSeq: p1.entries[1]?.seq });
+      const cursor = String(p1.next?.beforeSeq);
+      const second = await app.inject({ method: 'GET', url: `/api/v1/console/audit?limit=2&beforeSeq=${cursor}`, headers: asAdmin(session) });
+      const p2 = second.json<{ entries: { seq: number }[] }>();
+      expect(p2.entries).toHaveLength(2);
+      expect(p2.entries.every((e) => e.seq < Number(cursor))).toBe(true);
+      store.brokenChains.set(A, 3);
+      const broken = await app.inject({ method: 'GET', url: '/api/v1/console/audit', headers: asAdmin(session) });
+      expect(broken.json<{ chainBrokenAt: number | null }>().chainBrokenAt).toBe(3);
+    });
+
+    it('rejects unknown or invalid params and requires a session', async () => {
+      const session = await sessionFor('viewer');
+      for (const bad of ['limit=0', 'limit=201', 'beforeSeq=abc', 'beforeSeq=0', `tenantId=${B}`]) {
+        expect((await app.inject({ method: 'GET', url: `/api/v1/console/audit?${bad}`, headers: asAdmin(session) })).statusCode, bad).toBe(400);
+      }
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/audit' })).statusCode).toBe(401);
+    });
+  });
+
+  describe('extensions (PRD F7/F8)', () => {
+    function addExtension(
+      tenantId: string,
+      deviceId: string,
+      extId: string,
+      opts: { name?: string; version?: string; risk?: number | null; seenAgoMs?: number } = {},
+    ) {
+      store.extensions.push({
+        tenantId,
+        deviceId,
+        extId,
+        name: opts.name ?? `Ext ${extId}`,
+        version: opts.version ?? '1.0.0',
+        installType: 'normal',
+        permissions: ['storage', '<all_urls>'],
+        risk: opts.risk === undefined ? 10 : opts.risk,
+        seenAt: new Date(now - (opts.seenAgoMs ?? 0)),
+      });
+    }
+
+    it('aggregates per extension across the session tenant devices, highest risk first', async () => {
+      const d1 = randomUUID();
+      const d2 = randomUUID();
+      addExtension(A, d1, 'aaaa', { risk: 20, version: '1.0.0', seenAgoMs: 60_000 });
+      addExtension(A, d2, 'aaaa', { risk: 20, version: '1.1.0' });
+      addExtension(A, d1, 'bbbb', { risk: 90 });
+      addExtension(A, d1, 'cccc', { risk: null });
+      addExtension(B, randomUUID(), 'b-only-ext', { risk: 100, name: 'b-only' });
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/extensions', headers: asAdmin(await sessionFor('viewer')) });
+      expect(res.statusCode).toBe(200);
+      const body = res.json<{ extensions: { extId: string; devices: number; version: string; risk: number | null }[]; truncated: boolean }>();
+      expect(body.extensions.map((e) => [e.extId, e.risk, e.devices, e.version])).toEqual([
+        ['bbbb', 90, 1, '1.0.0'],
+        ['aaaa', 20, 2, '1.1.0'],
+        ['cccc', null, 1, '1.0.0'],
+      ]);
+      expect(body.truncated).toBe(false);
+      expect(JSON.stringify(body)).not.toContain('b-only');
+      expect(Object.keys(body.extensions[0] ?? {}).sort()).toEqual(
+        ['devices', 'extId', 'installType', 'lastSeenAt', 'name', 'permissions', 'risk', 'version'].sort(),
+      );
+    });
+
+    it('rejects params and requires a session', async () => {
+      const session = await sessionFor('viewer');
+      expect((await app.inject({ method: 'GET', url: `/api/v1/console/extensions?tenantId=${B}`, headers: asAdmin(session) })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/extensions' })).statusCode).toBe(401);
     });
   });
 });

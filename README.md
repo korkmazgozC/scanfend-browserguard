@@ -209,7 +209,14 @@ Kayıtlı her cihaz için:
 72 saattir kalp atışı gelmeyen cihaz **kırmızı** görünür. Bu, eklentinin kaldırıldığını veya
 cihazın kapalı olduğunu gösterebilir.
 
-#### 8.5 Politika
+#### 8.5 Eklentiler
+
+Cihazlarda kurulu tarayıcı eklentileri, günde bir kez toplanır. Her eklenti için ad, kimlik, sürüm,
+kurulum türü, izinler, kaç cihazda görüldüğü ve 0-100 risk puanı gösterilir. Puan izinlere ve kurulum
+türüne göre sunucuda hesaplanır: **70 ve üstü Yüksek** (kırmızı), **40 ve üstü Orta**. En riskliler
+üstte listelenir. Eklentinin içeriği veya tarama verisi toplanmaz.
+
+#### 8.6 Politika
 
 | Ayar | Açıklama |
 | --- | --- |
@@ -225,7 +232,7 @@ Kaydedince yeni sürüm oluşur. Eklentiler birkaç dakika içinde alır. Aynı 
 değiştirirse ikincisi uyarılır ve güncel sürüm yeniden yüklenir. Her değişiklik değiştirilemez
 denetim kaydına (hash zinciri) yazılır.
 
-#### 8.6 Rapor (Gölge AI Raporu)
+#### 8.7 Rapor (Gölge AI Raporu)
 
 Tarih aralığı seçin (en fazla 90 gün) ve Türkçe ya da İngilizce PDF indirin. Raporda:
 
@@ -237,6 +244,14 @@ Tarih aralığı seçin (en fazla 90 gün) ve Türkçe ya da İngilizce PDF indi
 
 Yalnızca sayılar vardır, içerik yoktur. Deneme döneminde `Yalnızca izle` moduyla birlikte
 kullanılması önerilir.
+
+#### 8.8 Denetim kaydı
+
+Konsol ve sunucu operatörü işlemlerinin değiştirilemez kaydı: girişler, iki adımlı doğrulama,
+politika değişiklikleri, rapor indirmeleri, davet ve kayıt anahtarı işlemleri. Her kayıtta zaman,
+yapan kişi, işlem ve kısa ayrıntı vardır. Kayıtlar birbirine hash zinciriyle bağlıdır ve sayfa her
+açıldığında sunucuda doğrulanır. Zincir bozulursa (kayıt veritabanında değiştirilmişse) kırmızı
+uyarı çıkar. Bütün roller görebilir.
 
 ### 9. Çalışanın gördükleri
 
@@ -489,7 +504,14 @@ For each enrolled device you see:
 A device with no heartbeat for 72 hours shows **red**. This may mean the extension was removed or
 the device is off.
 
-#### 8.5 Policy
+#### 8.5 Extensions
+
+Browser extensions installed on the devices, collected once a day. Each row shows the name, id,
+version, install type, permissions, how many devices have it, and a 0-100 risk score. The score is
+computed on the server from permissions and install type: **70 and above is High** (red), **40 and
+above Medium**. The riskiest are listed first. No extension content or browsing data is collected.
+
+#### 8.6 Policy
 
 | Setting | Description |
 | --- | --- |
@@ -505,7 +527,7 @@ Saving creates a new version, and extensions pick it up within minutes. If two a
 at the same time, the second one is warned and the latest version is reloaded. Every change is
 written to a tamper-evident audit log (hash chain).
 
-#### 8.6 Report (Shadow AI Report)
+#### 8.7 Report (Shadow AI Report)
 
 Choose a date range (up to 90 days) and download a PDF in Turkish or English. The report contains:
 
@@ -517,6 +539,14 @@ Choose a date range (up to 90 days) and download a PDF in Turkish or English. Th
 
 It contains numbers only, no content. It works well together with `Monitor only` mode during a
 trial.
+
+#### 8.8 Audit log
+
+A tamper-evident record of console and server operator actions: sign-ins, two-step verification,
+policy changes, report downloads, invitations and enrollment token actions. Each entry shows the
+time, who did it, the action and a short detail. Entries are linked by a hash chain that the
+server verifies every time the page opens. If the chain is broken (an entry was altered in the
+database) a red alert is shown. All roles can view it.
 
 ### 9. What employees see
 

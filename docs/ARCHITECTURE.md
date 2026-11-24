@@ -135,6 +135,8 @@ sayfa başlığı, DOM parçası.
 | `GET /api/v1/console/devices?health=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet |
 | `GET /api/v1/console/reports/shadow-ai.pdf?from=&to=&lang=` | `reports:read` | Gölge AI Raporu PDF (sunucuda pdfkit + DejaVu Sans), İstanbul günleri, en fazla 90 gün, yönetici başına hız sınırı, `report.download` denetim kaydı; yalnızca sayılar |
 | `GET /api/v1/console/mfa`, `POST …/mfa/setup\|confirm\|verify\|reset` | oturum (tüm roller) | TOTP iki adımlı doğrulama: kurulum (girişten sonra 15 dk), onay + 10 kurtarma kodu, oturumu MFA'ya yükseltme, sıfırlama (MFA gerekli) — ADR-0007 |
+| `GET /api/v1/console/extensions` | `devices:read` | Eklenti envanteri, eklenti kimliği başına bir satır: en yüksek risk puanı, cihaz sayısı, son görülen ad/sürüm/izinler; en riskli önce, en fazla 500 |
+| `GET /api/v1/console/audit?limit=&beforeSeq=` | `audit:read` (tüm roller) | Denetim kaydı, en yeni önce (`chain_seq` ile sayfalama, en fazla 200); yapan e-postası aynı kiracının `admins` tablosundan; `chainBrokenAt` = `audit_log_verify()` |
 | `GET/PUT /api/v1/console/policy`, `GET /api/v1/console/policy/history` | `policy:read` / `policy:write` + MFA | Sürümlü politika (iyimser eşzamanlılık, 409), denetim kaydından değişiklik geçmişi |
 
 Cihaz kimlik doğrulaması: `Authorization: Device <deviceId>.<HMAC-SHA256(deviceSecret, method|path|ts|sha256(body))>`

@@ -5,6 +5,8 @@ import { DEFAULT_POLICY, Policy as PolicySchema, changedSections, deviceHealth, 
 import type { Role } from '../../src/auth/rbac.js';
 import type {
   AdminIdentity,
+  AuditRow,
+  ExtensionRow,
   ConsoleSession,
   ConsoleStore,
   DeviceList,
@@ -38,7 +40,10 @@ export class FakeConsoleStore implements ConsoleStore {
   readonly devices: (Omit<DeviceRow, 'health'> & { tenantId: string; revokedAt: Date | null })[] = [];
   readonly policies = new Map<string, Omit<StoredPolicy, 'updatedBy'>>();
   private readonly policyActors = new Map<string, string>();
-  readonly auditLog: { tenantId: string; actor: string; action: string; target: string }[] = [];
+  readonly auditLog: { tenantId: string; seq: number; ts: Date; actor: string; action: string; target: string }[] = [];
+  /** tenant -> first bad chain_seq (simulates a tampered hash chain). */
+  readonly brokenChains = new Map<string, number>();
+  readonly extensions: (Omit<ExtensionRow, 'devices' | 'lastSeenAt'> & { tenantId: string; deviceId: string; seenAt: Date })[] = [];
   now: () => number = Date.now;
   /** Canned report aggregates per tenant (the SQL is covered by the PostgreSQL integration test). */
   readonly reports = new Map<string, ReportRaw>();
@@ -117,7 +122,7 @@ export class FakeConsoleStore implements ConsoleStore {
     if (changes.length === 0) return { ok: true, version: currentVersion, changes };
     this.policies.set(tenantId, { version, body: next, updatedAt: new Date(this.now()) });
     this.policyActors.set(tenantId, actor);
-    this.auditLog.push({ tenantId, actor, action: 'policy.update', target: policyAuditTarget(version, changes) });
+    this.pushAudit(tenantId, actor, 'policy.update', policyAuditTarget(version, changes));
     return { ok: true, version, changes };
   }
 
@@ -131,8 +136,8 @@ export class FakeConsoleStore implements ConsoleStore {
     return out.slice(0, limit);
   }
 
-  private emailOf(actor: string | undefined): string | null {
-    return this.admins.find((a) => `admin:${a.adminId}` === actor)?.email ?? null;
+  private emailOf(actor: string | undefined, tenantId?: string): string | null {
+    return this.admins.find((a) => `admin:${a.adminId}` === actor && (tenantId === undefined || a.tenantId === tenantId))?.email ?? null;
   }
 
   async reportData(tenantId: string, range: ReportRange): Promise<ReportRaw> {
@@ -206,6 +211,45 @@ export class FakeConsoleStore implements ConsoleStore {
   }
 
   async audit(tenantId: string, actor: string, action: string, target: string): Promise<void> {
-    this.auditLog.push({ tenantId, actor, action, target });
+    this.pushAudit(tenantId, actor, action, target);
+  }
+
+  private pushAudit(tenantId: string, actor: string, action: string, target: string): void {
+    const seq = this.auditLog.filter((r) => r.tenantId === tenantId).length + 1;
+    this.auditLog.push({ tenantId, seq, ts: new Date(this.now()), actor, action, target });
+  }
+
+  async listAudit(tenantId: string, q: { limit: number; beforeSeq?: number }): Promise<AuditRow[]> {
+    return this.auditLog
+      .filter((r) => r.tenantId === tenantId && (q.beforeSeq === undefined || r.seq < q.beforeSeq))
+      .sort((x, y) => y.seq - x.seq)
+      .slice(0, q.limit)
+      .map((r) => ({ seq: r.seq, ts: r.ts, actor: r.actor, actorEmail: this.emailOf(r.actor, tenantId), action: r.action, target: r.target }));
+  }
+
+  async auditChainBrokenAt(tenantId: string): Promise<number | null> {
+    return this.brokenChains.get(tenantId) ?? null;
+  }
+
+  async listExtensions(tenantId: string, limit: number): Promise<ExtensionRow[]> {
+    const byId = new Map<string, ExtensionRow & { latest: number; deviceIds: Set<string> }>();
+    for (const e of this.extensions) {
+      if (e.tenantId !== tenantId) continue;
+      const seen = e.seenAt.getTime();
+      const cur = byId.get(e.extId);
+      if (cur === undefined) {
+        byId.set(e.extId, { ...e, devices: 1, lastSeenAt: e.seenAt, latest: seen, deviceIds: new Set([e.deviceId]) });
+        continue;
+      }
+      cur.deviceIds.add(e.deviceId);
+      cur.devices = cur.deviceIds.size;
+      if (e.risk !== null && (cur.risk === null || e.risk > cur.risk)) cur.risk = e.risk;
+      if (seen > cur.latest) Object.assign(cur, { name: e.name, version: e.version, installType: e.installType, permissions: e.permissions, latest: seen, lastSeenAt: e.seenAt });
+    }
+    const rank = (r: number | null) => (r === null ? -1 : r);
+    return [...byId.values()]
+      .sort((x, y) => rank(y.risk) - rank(x.risk) || y.devices - x.devices || x.extId.localeCompare(y.extId))
+      .slice(0, limit)
+      .map(({ extId, name, version, installType, risk, devices, permissions, lastSeenAt }) => ({ extId, name, version, installType, risk, devices, permissions, lastSeenAt }));
   }
 }

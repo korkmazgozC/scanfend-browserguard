@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   'events:read': ['owner', 'admin', 'viewer'],
   'devices:read': ['owner', 'admin', 'viewer'],
   'reports:read': ['owner', 'admin', 'viewer'],
+  'audit:read': ['owner', 'admin', 'viewer'],
   'policy:read': ['owner', 'admin', 'viewer'],
   'policy:write': ['owner', 'admin'],
   'admins:manage': ['owner'],
