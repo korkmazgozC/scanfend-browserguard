@@ -15,6 +15,7 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
   - Manifest izin farkı kontrolü: `permissions`/`host_permissions` değişirse iş başarısız
   - Kabul: kasıtlı `innerHTML` ve `fetch` içeren bir test dalı CI'da kırmızı
   - Durum (2026-11-24): workflow yazıldı ve güvenlik kuralları lokal testle doğrulandı (scripts/security-lint.test.ts); GitHub üzerinde henüz çalıştırılmadı (remote yok).
+  - Durum (2026-11-24, 2): SECURITY.md §6 "Her build" eklendi: API imajı için Trivy (kritik = kırmızı) ve CycloneDX SBOM (depo + imaj); sürüm etiketinde (`v*`) mağaza zip paketi; Dependabot (npm, actions, docker). actionlint temiz. Kalan: GitHub deposunda çalıştırmak ve kasıtlı `innerHTML`/`fetch` dalının kırmızı olduğunu görmek.
 - [x] **S1-03 `packages/contracts`**
   - `Event`, `EventBatch`, `Policy`, `EnrollRequest/Response` Zod şemaları (`docs/ARCHITECTURE.md`)
   - Kabul: bilinmeyen alan içeren olay reddediliyor (test)
