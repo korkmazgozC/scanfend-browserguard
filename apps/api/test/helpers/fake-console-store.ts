@@ -1,12 +1,14 @@
 // In-memory ConsoleStore for unit tests. Mirrors PgConsoleStore: tenant-keyed methods only see
 // rows of the tenant they are given; session lookup returns the admin's CURRENT role.
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_POLICY, Policy as PolicySchema, changedSections, type Event, type Policy } from '@sbg/contracts';
+import { DEFAULT_POLICY, Policy as PolicySchema, changedSections, deviceHealth, type DeviceHealth, type Event, type Policy } from '@sbg/contracts';
 import type { Role } from '../../src/auth/rbac.js';
 import type {
   AdminIdentity,
   ConsoleSession,
   ConsoleStore,
+  DeviceList,
+  DeviceRow,
   EventQuery,
   EventRow,
   NewConsoleSession,
@@ -14,7 +16,7 @@ import type {
   PolicyUpdateResult,
   StoredPolicy,
 } from '../../src/db/console-store.js';
-import { nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
+import { HEALTH_RANK, nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
 
 export interface FakeAdmin {
   adminId: string;
@@ -29,6 +31,7 @@ export class FakeConsoleStore implements ConsoleStore {
   readonly admins: FakeAdmin[] = [];
   readonly sessions = new Map<string, NewConsoleSession & { revoked: boolean }>();
   readonly events: { tenantId: string; userEmail: string | null; event: Event }[] = [];
+  readonly devices: (Omit<DeviceRow, 'health'> & { tenantId: string; revokedAt: Date | null })[] = [];
   readonly policies = new Map<string, Omit<StoredPolicy, 'updatedBy'>>();
   private readonly policyActors = new Map<string, string>();
   readonly auditLog: { tenantId: string; actor: string; action: string; target: string }[] = [];
@@ -73,6 +76,20 @@ export class FakeConsoleStore implements ConsoleStore {
       .filter((e) => q.before === undefined || e.event.ts < q.before.ts || (e.event.ts === q.before.ts && e.event.id < q.before.id))
       .slice(0, q.limit)
       .map((e) => ({ event: e.event, userEmail: e.userEmail }));
+  }
+
+  async listDevices(tenantId: string, q: { health?: DeviceHealth; limit: number }): Promise<DeviceList> {
+    const summary: Record<DeviceHealth, number> = { stale: 0, quiet: 0, active: 0, revoked: 0 };
+    const rows: DeviceRow[] = [];
+    for (const { tenantId: t, revokedAt, ...d } of this.devices) {
+      if (t !== tenantId) continue;
+      const health = deviceHealth({ lastSeenAt: d.lastSeenAt, enrolledAt: d.enrolledAt, revokedAt }, this.now());
+      summary[health] += 1;
+      if (q.health === undefined || q.health === health) rows.push({ ...d, health });
+    }
+    const contact = (d: DeviceRow) => (d.lastSeenAt ?? d.enrolledAt).getTime();
+    rows.sort((x, y) => HEALTH_RANK[x.health] - HEALTH_RANK[y.health] || contact(x) - contact(y) || x.id.localeCompare(y.id));
+    return { devices: rows.slice(0, q.limit), summary };
   }
 
   async getPolicy(tenantId: string): Promise<StoredPolicy | null> {

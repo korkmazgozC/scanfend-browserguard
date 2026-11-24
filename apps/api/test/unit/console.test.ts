@@ -1,6 +1,6 @@
 // S1-07: console OIDC login, sessions, RBAC (viewer -> 403 on policy write), CSRF, events list.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { DEFAULT_POLICY, type Event } from '@sbg/contracts';
+import { DEFAULT_POLICY, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, deviceHealth, type Event } from '@sbg/contracts';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE, STATE_COOKIE, readCookie } from '../../src/auth/console-session.js';
@@ -29,9 +29,9 @@ function cookieValue(res: LightMyRequestResponse, name: string): string | null {
 
 describe('RBAC matrix', () => {
   const matrix: Record<Role, Record<keyof typeof PERMISSIONS, boolean>> = {
-    owner: { 'events:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
-    admin: { 'events:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
-    viewer: { 'events:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
+    owner: { 'events:read': true, 'devices:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
+    admin: { 'events:read': true, 'devices:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
+    viewer: { 'events:read': true, 'devices:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
   };
   it.each(Object.entries(matrix))('%s', (role, perms) => {
     for (const [perm, allowed] of Object.entries(perms)) expect(can(role as Role, perm as keyof typeof PERMISSIONS), perm).toBe(allowed);
@@ -317,7 +317,7 @@ describe('console API', () => {
       const session = await sessionFor('viewer');
       const me = await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(session) });
       expect(me.statusCode).toBe(200);
-      expect(me.json()).toMatchObject({ role: 'viewer', mfa: false, permissions: ['events:read', 'policy:read'] });
+      expect(me.json()).toMatchObject({ role: 'viewer', mfa: false, permissions: ['events:read', 'devices:read', 'policy:read'] });
     });
 
     it('expires after 8 hours', async () => {
@@ -510,6 +510,90 @@ describe('console API', () => {
     it('requires a session', async () => {
       expect((await app.inject({ method: 'GET', url: '/api/v1/console/events' })).statusCode).toBe(401);
     });
+  });
+
+  describe('devices (S4-02)', () => {
+    const MIN = 60_000;
+    function addDevice(tenantId: string, lastSeenAgoMs: number | null, opts: { enrolledAgoMs?: number; revoked?: boolean; email?: string } = {}) {
+      const id = randomUUID();
+      store.devices.push({
+        tenantId,
+        id,
+        userEmail: opts.email ?? `${id.slice(0, 6)}@corp.example.test`,
+        browser: 'chrome',
+        browserVersion: '142',
+        extensionVersion: '0.1.0',
+        os: 'win',
+        enrolledAt: new Date(now - (opts.enrolledAgoMs ?? 30 * 24 * 60 * MIN)),
+        lastSeenAt: lastSeenAgoMs === null ? null : new Date(now - lastSeenAgoMs),
+        revokedAt: opts.revoked === true ? new Date(now - MIN) : null,
+      });
+      return id;
+    }
+
+    it('lists the session tenant devices worst-first with health and a tenant-wide summary', async () => {
+      const active = addDevice(A, 2 * MIN);
+      const quiet = addDevice(A, 20 * 60 * MIN);
+      const stale = addDevice(A, 80 * 60 * MIN);
+      const never = addDevice(A, null);
+      const fresh = addDevice(A, null, { enrolledAgoMs: MIN });
+      const revoked = addDevice(A, 2 * MIN, { revoked: true });
+      addDevice(B, 2 * MIN, { email: 'b-only@corp.example.test' });
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/devices', headers: asAdmin(await sessionFor('viewer')) });
+      expect(res.statusCode).toBe(200);
+      const body = res.json<{ devices: { id: string; health: string }[]; summary: Record<string, number>; truncated: boolean }>();
+      expect(body.devices.map((d) => [d.id, d.health])).toEqual([
+        [never, 'stale'],
+        [stale, 'stale'],
+        [quiet, 'quiet'],
+        [active, 'active'],
+        [fresh, 'active'],
+        [revoked, 'revoked'],
+      ]);
+      expect(body.summary).toEqual({ stale: 2, quiet: 1, active: 2, revoked: 1 });
+      expect(body.truncated).toBe(false);
+      expect(JSON.stringify(body)).not.toContain('b-only');
+    });
+
+    it('filters by health, rejects unknown params, requires a session', async () => {
+      addDevice(A, 2 * MIN);
+      const staleId = addDevice(A, 100 * 60 * MIN);
+      const session = await sessionFor('viewer');
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/devices?health=stale', headers: asAdmin(session) });
+      const body = res.json<{ devices: { id: string }[]; summary: Record<string, number> }>();
+      expect(body.devices.map((d) => d.id)).toEqual([staleId]);
+      expect(body.summary).toEqual({ stale: 1, quiet: 0, active: 1, revoked: 0 });
+      for (const bad of ['health=red', `tenantId=${B}`, 'limit=1']) {
+        expect((await app.inject({ method: 'GET', url: `/api/v1/console/devices?${bad}`, headers: asAdmin(session) })).statusCode, bad).toBe(400);
+      }
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/devices' })).statusCode).toBe(401);
+    });
+
+    it('never exposes device secrets or enrollment links', async () => {
+      addDevice(A, MIN);
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/devices', headers: asAdmin(await sessionFor('owner')) });
+      expect(Object.keys(res.json<{ devices: object[] }>().devices[0] ?? {}).sort()).toEqual(
+        ['browser', 'browserVersion', 'enrolledAt', 'extensionVersion', 'health', 'id', 'lastSeenAt', 'os', 'userEmail'].sort(),
+      );
+    });
+  });
+});
+
+describe('device health thresholds (S4-02)', () => {
+  const now = Date.parse('2026-11-24T12:00:00.000Z');
+  const at = (agoMs: number) => new Date(now - agoMs);
+  const enrolledAt = at(10 * DEVICE_STALE_MS);
+  it('active < 15 min <= quiet < 72 h <= stale; revoked wins; never-seen counts from enrollment', () => {
+    expect(deviceHealth({ lastSeenAt: at(0), enrolledAt, revokedAt: null }, now)).toBe('active');
+    expect(deviceHealth({ lastSeenAt: at(DEVICE_ACTIVE_MS - 1), enrolledAt, revokedAt: null }, now)).toBe('active');
+    expect(deviceHealth({ lastSeenAt: at(DEVICE_ACTIVE_MS), enrolledAt, revokedAt: null }, now)).toBe('quiet');
+    expect(deviceHealth({ lastSeenAt: at(DEVICE_STALE_MS - 1), enrolledAt, revokedAt: null }, now)).toBe('quiet');
+    expect(deviceHealth({ lastSeenAt: at(DEVICE_STALE_MS), enrolledAt, revokedAt: null }, now)).toBe('stale');
+    expect(deviceHealth({ lastSeenAt: null, enrolledAt, revokedAt: null }, now)).toBe('stale');
+    expect(deviceHealth({ lastSeenAt: null, enrolledAt: at(1000), revokedAt: null }, now)).toBe('active');
+    expect(deviceHealth({ lastSeenAt: at(0), enrolledAt, revokedAt: at(0) }, now)).toBe('revoked');
+    expect(DEVICE_ACTIVE_MS).toBe(15 * 60_000);
+    expect(DEVICE_STALE_MS).toBe(72 * 3_600_000);
   });
 });
 

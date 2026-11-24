@@ -1,7 +1,7 @@
 // Data access for the admin console. Like Store, routes depend on the interface only.
 // Every tenant-scoped method takes the tenant id from the authenticated SESSION (never from the
 // request) and runs inside withTenant, so RLS applies to every statement.
-import { DEFAULT_POLICY, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
+import { DEFAULT_POLICY, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHealth, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
 import type pg from 'pg';
 import type { Role } from '../auth/rbac.js';
 import { createWithTenant, type WithTenant } from './with-tenant.js';
@@ -41,6 +41,26 @@ export interface EventRow {
   event: Event;
   userEmail: string | null;
 }
+
+export interface DeviceRow {
+  id: string;
+  userEmail: string | null;
+  browser: 'chrome' | 'edge' | 'other';
+  browserVersion: string;
+  extensionVersion: string;
+  os: string;
+  enrolledAt: Date;
+  lastSeenAt: Date | null;
+  health: DeviceHealth;
+}
+
+export interface DeviceList {
+  devices: DeviceRow[];
+  summary: Record<DeviceHealth, number>;
+}
+
+/** Sort rank: worst health first. */
+export const HEALTH_RANK: Record<DeviceHealth, number> = { stale: 0, quiet: 1, active: 2, revoked: 3 };
 
 export interface StoredPolicy {
   version: number;
@@ -93,6 +113,11 @@ export interface ConsoleStore {
   findSession(idHash: Buffer): Promise<ConsoleSession | null>;
   revokeSession(tenantId: string, idHash: Buffer): Promise<void>;
   listEvents(tenantId: string, query: EventQuery): Promise<EventRow[]>;
+  /**
+   * Devices with health (see deviceHealth in @sbg/contracts), worst first and, within a health,
+   * longest without contact first. The summary counts ALL devices of the tenant.
+   */
+  listDevices(tenantId: string, query: { health?: DeviceHealth; limit: number }): Promise<DeviceList>;
   getPolicy(tenantId: string): Promise<StoredPolicy | null>;
   /**
    * Optimistic concurrency on version; writes the audit log (with the changed sections) in the
@@ -169,6 +194,59 @@ export class PgConsoleStore implements ConsoleStore {
         if (parsed.success) rows.push({ event: parsed.data, userEmail: r.user_email });
       }
       return rows;
+    });
+  }
+
+  async listDevices(tenantId: string, q: { health?: DeviceHealth; limit: number }): Promise<DeviceList> {
+    // Same thresholds as deviceHealth(); the database clock decides "now".
+    const healthSql = `CASE WHEN revoked_at IS NOT NULL THEN 'revoked'
+        WHEN coalesce(last_seen_at, enrolled_at) > now() - make_interval(secs => $2) THEN 'active'
+        WHEN coalesce(last_seen_at, enrolled_at) > now() - make_interval(secs => $3) THEN 'quiet'
+        ELSE 'stale' END`;
+    const params = [tenantId, DEVICE_ACTIVE_MS / 1000, DEVICE_STALE_MS / 1000];
+    return this.withTenant(tenantId, async (c) => {
+      const rows = await c.query<{
+        id: string;
+        user_email: string | null;
+        browser: DeviceRow['browser'];
+        browser_version: string;
+        extension_version: string;
+        os: string;
+        enrolled_at: Date;
+        last_seen_at: Date | null;
+        health: string;
+      }>(
+        `SELECT * FROM (
+           SELECT id, user_email, browser, browser_version, extension_version, os, enrolled_at, last_seen_at,
+                  ${healthSql} AS health
+           FROM devices WHERE tenant_id = $1
+         ) d
+         WHERE ($4::text IS NULL OR d.health = $4)
+         ORDER BY CASE d.health WHEN 'stale' THEN 0 WHEN 'quiet' THEN 1 WHEN 'active' THEN 2 ELSE 3 END,
+                  coalesce(d.last_seen_at, d.enrolled_at) ASC, d.id
+         LIMIT $5`,
+        [...params, q.health ?? null, q.limit],
+      );
+      const counts = await c.query<{ health: string; n: string }>(
+        `SELECT ${healthSql} AS health, count(*)::text AS n FROM devices WHERE tenant_id = $1 GROUP BY 1`,
+        params,
+      );
+      const summary: Record<DeviceHealth, number> = { stale: 0, quiet: 0, active: 0, revoked: 0 };
+      for (const r of counts.rows) summary[DeviceHealth.parse(r.health)] = Number(r.n);
+      return {
+        summary,
+        devices: rows.rows.map((r) => ({
+          id: r.id,
+          userEmail: r.user_email,
+          browser: r.browser,
+          browserVersion: r.browser_version,
+          extensionVersion: r.extension_version,
+          os: r.os,
+          enrolledAt: r.enrolled_at,
+          lastSeenAt: r.last_seen_at,
+          health: DeviceHealth.parse(r.health),
+        })),
+      };
     });
   }
 
