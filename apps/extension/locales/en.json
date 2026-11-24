@@ -26,6 +26,9 @@
     "message": "This content is about to be sent to $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; the action is recorded.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
+  "dlp_oversize_title": {"message": "Text too large to check"},
+  "dlp_oversize_block_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. Your organisation's policy does not allow sending it to $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_oversize_warn_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. If you are sure it contains no personal data, enter a reason to send it to $TOOL$; this is recorded.", "placeholders": {"tool": {"content": "$1"}}},
   "dlp_mask_title": { "message": "Personal data masked" },
   "dlp_mask_body": {
     "message": "Personal data in the content for $TOOL$ was replaced with (*): $TYPES$. Review the text before sending.",

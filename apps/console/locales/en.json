@@ -82,6 +82,8 @@
   "policy_dlp": "Data loss prevention (DLP)",
   "policy_enabled": "Enabled",
   "policy_dlp_actions": "Action per data type",
+  "policy_dlp_oversize": "Text over 5 MB",
+  "policy_dlp_oversize_hint": "Text up to 5 MB is scanned in full. Larger text cannot be fully checked: Block (recommended) stops it, Warn asks the user for a reason.",
   "policy_action_monitor": "Monitor",
   "policy_action_warn": "Warn",
   "policy_action_mask": "Mask",

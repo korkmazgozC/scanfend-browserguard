@@ -60,6 +60,7 @@ export const test = base.extend<{ context: BrowserContext; sw: Worker; page: Pag
     await route('https://login.microsoftonline.com/**', fixture(join(malicious, 'fake-login.html')));
     await route('https://evil.sbg-test.com/**', fixture(join(malicious, 'fake-login.html')));
     await route('https://xss.sbg-test.com/**', fixture(join(malicious, 'xss-event.html')));
+    await route('https://realms.sbg-test.com/**', fixture(join(malicious, 'clickfix-realms.html')));
     await route('https://phish.sbg-blocked.com/**', '<h1>phish</h1>');
     await route('https://safe.sbg-test.com/**', '<h1>safe</h1><textarea></textarea>');
     await use(context);

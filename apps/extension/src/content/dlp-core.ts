@@ -7,7 +7,12 @@ export interface Evaluation {
   counts: Counts;
   matches: Match[];
   truncated: boolean;
+  /** The text was longer than DLP_MAX_CHARS; the action already includes the policy's oversize rule. */
+  oversize: boolean;
 }
+
+/** Full-text scan limit. Linear detectors scan 5 MB in ~35 ms; above this the policy decides. */
+export const DLP_MAX_CHARS = 5_000_000;
 
 export const TEXT_FILE_EXT = new Set(['txt', 'csv', 'json', 'md']);
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
@@ -28,17 +33,22 @@ export function addCounts(a: Counts, b: Counts): Counts {
 }
 
 /**
- * Returns undefined when nothing is detected or DLP is off. Masking a truncated scan would let
- * the unscanned tail through, so `mask` is escalated to `block` in that case.
+ * Returns undefined when nothing is detected or DLP is off. Text over DLP_MAX_CHARS cannot be
+ * fully checked: the policy's `dlp.oversize` (default block) applies even if the scanned part is
+ * clean, and `mask` is escalated to `block` because masking would let the unscanned tail through.
  */
 export function evaluate(text: string, policy: Policy): Evaluation | undefined {
   if (!policy.dlp.enabled || text.length === 0) return undefined;
-  const r = scan(text);
+  const r = scan(text, { maxChars: DLP_MAX_CHARS });
   const types = detectedTypes(r.counts);
-  if (types.length === 0) return undefined;
-  let action = strictestAction(policy, types);
-  if (action === 'mask' && r.truncated) action = 'block';
-  return { action, counts: r.counts, matches: r.matches, truncated: r.truncated };
+  if (!r.truncated) {
+    if (types.length === 0) return undefined;
+    return { action: strictestAction(policy, types), counts: r.counts, matches: r.matches, truncated: false, oversize: false };
+  }
+  const oversize: Action = policy.mode === 'monitor_only' ? 'monitor' : (policy.dlp.oversize ?? 'block');
+  let action = stricter(strictestAction(policy, types), oversize);
+  if (action === 'mask') action = 'block';
+  return { action, counts: r.counts, matches: r.matches, truncated: true, oversize: true };
 }
 
 const RANK: Record<Action, number> = { monitor: 0, warn: 1, mask: 2, block: 3 };

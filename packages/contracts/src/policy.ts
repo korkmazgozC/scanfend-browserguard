@@ -15,6 +15,8 @@ export const Policy = z
         enabled: z.boolean(),
         actions: z.record(DataType, Action),
         allowedAiTools: z.array(z.string().max(64)).max(100),
+        /** Text longer than the DLP scan limit (5 MB): what to do with the unscanned rest. Absent = block. */
+        oversize: z.enum(['warn', 'block']).optional(),
       })
       .strict(),
     password: z.object({ enabled: z.boolean(), idpDomains: DomainList, allowDomains: DomainList }).strict(),
@@ -33,6 +35,7 @@ export const DEFAULT_POLICY: Policy = {
     enabled: true,
     actions: { tckn: 'warn', vkn: 'warn', iban: 'warn', card: 'block', email_bulk: 'warn', phone_bulk: 'warn' },
     allowedAiTools: [],
+    oversize: 'block',
   },
   password: {
     enabled: true,

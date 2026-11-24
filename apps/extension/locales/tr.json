@@ -26,6 +26,9 @@
     "message": "Bu içerik $TOOL$ aracına gönderilmek üzere ve kişisel veri içeriyor: $TYPES$. Gerçekten gerekliyse gerekçenizi yazarak devam edebilirsiniz; işlem kaydedilir.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
+  "dlp_oversize_title": {"message": "Metin denetlenemeyecek kadar büyük"},
+  "dlp_oversize_block_body": {"message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Kurum politikası gereği $TOOL$ aracına gönderilemez. Metni bölerek deneyebilirsiniz.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_oversize_warn_body": {"message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Kişisel veri içermediğinden eminseniz gerekçenizi yazarak $TOOL$ aracına gönderebilirsiniz; işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}}},
   "dlp_mask_title": { "message": "Kişisel veriler maskelendi" },
   "dlp_mask_body": {
     "message": "$TOOL$ aracına giden içerikteki kişisel veriler (*) ile gizlendi: $TYPES$. Göndermeden önce metni kontrol edin.",
