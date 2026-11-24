@@ -40,6 +40,8 @@ function copyStatic() {
   cpSync(`${root}src/pages/blocked.html`, `${out}/pages/blocked.html`);
   cpSync(`${root}src/pages/welcome.html`, `${out}/pages/welcome.html`);
   cpSync(`${root}src/pages/page.css`, `${out}/pages/page.css`);
+  mkdirSync(`${out}/icons`, { recursive: true });
+  for (const size of [16, 32, 48, 128]) cpSync(`${root}icons/icon-${size}.png`, `${out}/icons/icon-${size}.png`);
   for (const lang of ['tr', 'en']) {
     // locales/<lang>.json is authored in chrome.i18n "messages.json" format.
     mkdirSync(`${out}/_locales/${lang}`, { recursive: true });
