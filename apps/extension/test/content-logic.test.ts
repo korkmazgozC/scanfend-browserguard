@@ -3,7 +3,7 @@ import { DEFAULT_POLICY, type Policy } from '@sbg/contracts';
 import { describe, expect, it } from 'vitest';
 import { trimQueue } from '../src/background/queue.js';
 import { buildRules, matchBlocked } from '../src/background/dnr.js';
-import { createRateLimiter } from '../src/content/clickfix-bridge.js';
+import { MAX_HOOK_TEXT, createRateLimiter, parseHookDetail } from '../src/content/clickfix-bridge.js';
 import { DLP_MAX_CHARS, addCounts, coveredBy, evaluate, fileExt, isScannableFile, stricter } from '../src/content/dlp-core.js';
 import { pageRole } from '../src/content/password.js';
 import { isOfficialHost, scoreLookalike, PHISHING_THRESHOLD } from '../src/content/phishing.js';
@@ -67,6 +67,24 @@ describe('message schema', () => {
     expect(ContentMessage.safeParse({ kind: 'event', event: { type: 'dlp', domain: 'x.com' } }).success).toBe(false);
     expect(ContentMessage.safeParse({ kind: 'event', event: { type: 'heartbeat' } }).success).toBe(false);
     expect(ContentMessage.safeParse({ kind: 'pwCheck', password: '' }).success).toBe(false);
+  });
+});
+
+describe('clickfix hook detail (ADR-0008)', () => {
+  it('parses "<kind>\n<text>" from the MAIN-world hook', () => {
+    expect(parseHookDetail('writeText\npowershell -c "iex x"')).toEqual({ kind: 'writeText', text: 'powershell -c "iex x"' });
+    expect(parseHookDetail('setData\nline1\nline2')).toEqual({ kind: 'setData', text: 'line1\nline2' });
+  });
+  it('rejects unknown kinds, non-strings and malformed details', () => {
+    expect(parseHookDetail('evil\ncmd /c x')).toBeUndefined();
+    expect(parseHookDetail({ kind: 'writeText', text: 'x' })).toBeUndefined();
+    expect(parseHookDetail('writeText')).toBeUndefined();
+    expect(parseHookDetail(`writeText\n${'a'.repeat(MAX_HOOK_TEXT * 3)}`)).toEqual({ kind: 'writeText' });
+  });
+  it('offers no text to copy when it is empty or too long (block card only)', () => {
+    expect(parseHookDetail('writeText\n')).toEqual({ kind: 'writeText' });
+    expect(parseHookDetail(`writeText\n${'a'.repeat(MAX_HOOK_TEXT + 1)}`)).toEqual({ kind: 'writeText' });
+    expect(parseHookDetail(`writeText\n${'a'.repeat(MAX_HOOK_TEXT)}`)?.text?.length).toBe(MAX_HOOK_TEXT);
   });
 });
 

@@ -4,6 +4,9 @@
 
 export type RegexTest = (re: RegExp, s: string) => boolean;
 
+/** Longest blocked command the hook hands to the isolated world for "copy anyway" (ADR-0008). */
+export const MAX_HOOK_TEXT = 4096;
+
 // Patterns are linear (bounded quantifiers, no nesting).
 export const COMMAND_PATTERNS: readonly RegExp[] = [
   /\b(?:powershell|pwsh)(?:\.exe)?\b/i,

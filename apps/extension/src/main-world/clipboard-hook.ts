@@ -2,7 +2,7 @@
 // Every primitive used after startup is captured now, so page code that later patches
 // Reflect, RegExp, Blob, Selection, etc. cannot blind or bypass the checks. Wrappers are
 // installed non-writable and non-configurable. No chrome.* APIs exist here.
-import { isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns.js';
+import { MAX_HOOK_TEXT, isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns.js';
 
 (() => {
   try {
@@ -21,9 +21,13 @@ import { isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns
     const blobText = Blob.prototype.text;
     const arrayFrom = Array.from;
 
-    const notify = (kind: string): void => {
+    // Detail is "<kind>\n<blocked text>" (a string: objects do not cross worlds). The isolated world
+    // only uses the text for the user's own "copy anyway" in warn mode (ADR-0008); it never leaves
+    // the device. One extra character marks text that was too long to offer.
+    const notify = (kind: string, text: string): void => {
       try {
-        apply(dispatch, doc, [new CustomEventCtor('__sbg_cf', { detail: kind })]);
+        const detail = `${kind}\n${apply(strSlice, text, [0, MAX_HOOK_TEXT + 1]) as string}`;
+        apply(dispatch, doc, [new CustomEventCtor('__sbg_cf', { detail })]);
       } catch {
         /* ignore */
       }
@@ -45,7 +49,7 @@ import { isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns
       lock(Clipboard.prototype, 'writeText', function (this: Clipboard, data: unknown): Promise<void> {
         const s = toStr(data);
         if (bad(s)) {
-          notify('writeText');
+          notify('writeText', s);
           return resolved(); // pretend success: the page gets no signal
         }
         return apply(writeText, this, [s]) as Promise<void>;
@@ -66,7 +70,7 @@ import { isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns
               const blob = (await apply(getType, item, [type])) as Blob;
               const text = (await apply(blobText, blob, [])) as string;
               if (bad(text)) {
-                notify('write');
+                notify('write', text);
                 return;
               }
             }
@@ -83,7 +87,7 @@ import { isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns
       const s = toStr(data);
       const kind = apply(strSlice, apply(strToLower, f, []), [0, 4]) as string;
       if ((kind === 'text' || kind === 'html') && bad(s)) {
-        notify('setData');
+        notify('setData', s);
         return;
       }
       apply(setData, this, [f, s]);
@@ -126,8 +130,9 @@ import { isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns
 
     lock(Document.prototype, 'execCommand', function (this: Document, ...args: unknown[]): boolean {
       const cmd = apply(strToLower, toStr(args[0]), []) as string;
-      if ((cmd === 'copy' || cmd === 'cut') && bad(selectedText(this))) {
-        notify('execCommand');
+      const selected = cmd === 'copy' || cmd === 'cut' ? selectedText(this) : '';
+      if (selected !== '' && bad(selected)) {
+        notify('execCommand', selected);
         return false;
       }
       return apply(execCommand, this, args) as boolean;

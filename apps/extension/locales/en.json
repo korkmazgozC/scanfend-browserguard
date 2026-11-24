@@ -53,6 +53,8 @@
 
   "clickfix_title": { "message": "Suspicious command blocked" },
   "clickfix_body": { "message": "This page tried to copy a command to your clipboard and was blocked. Pages that ask you to paste something into the Win+R box to \"verify\" or \"fix\" something are attacks. Do not paste anything." },
+  "clickfix_warn_body": { "message": "This page tried to copy a command to your clipboard and was stopped. Attackers ask you to paste such commands into the Win+R box to \"verify\" something. If you are sure the command is trusted (e.g. internal documentation), enter a reason and copy it." },
+  "btn_copy_anyway": { "message": "Copy anyway" },
   "clickfix_text_title": { "message": "Suspicious instructions" },
   "clickfix_text_body": { "message": "This page asks you to run something with Windows+R and Ctrl+V. This is a known attack technique (ClickFix). Do not follow the instructions; close the page." },
 

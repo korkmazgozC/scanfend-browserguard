@@ -53,6 +53,8 @@
 
   "clickfix_title": { "message": "Şüpheli komut engellendi" },
   "clickfix_body": { "message": "Bu sayfa panonuza bir komut kopyalamaya çalıştı ve engellendi. \"Doğrulama\" veya \"düzeltme\" bahanesiyle Win+R penceresine bir şey yapıştırmanızı isteyen sayfalar saldırgandır. Hiçbir şey yapıştırmayın." },
+  "clickfix_warn_body": { "message": "Bu sayfa panonuza bir komut kopyalamaya çalıştı ve durduruldu. Saldırganlar \"doğrulama\" bahanesiyle bu komutu Win+R penceresine yapıştırmanızı ister. Komutun güvenilir olduğundan eminseniz (ör. kurum içi dokümantasyon) bir gerekçe yazıp kopyalayabilirsiniz." },
+  "btn_copy_anyway": { "message": "Yine de kopyala" },
   "clickfix_text_title": { "message": "Şüpheli talimatlar" },
   "clickfix_text_body": { "message": "Bu sayfa sizden Windows+R ve Ctrl+V ile bir şey çalıştırmanızı istiyor. Bu bilinen bir saldırı yöntemidir (ClickFix). Talimatları uygulamayın, sayfayı kapatın." },
 

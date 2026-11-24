@@ -223,6 +223,57 @@ test.describe('Password reuse', () => {
   });
 });
 
+test.describe('ClickFix warn action (ADR-0008)', () => {
+  async function setClickfixWarn(sw: Worker) {
+    await sw.evaluate(async (policy) => {
+      await chrome.storage.local.set({ policy: { policy, etag: 'test-cf-warn' } });
+    }, { ...DEFAULT_TEST_POLICY, clickfix: { enabled: true, action: 'warn' } });
+  }
+  const queued = (sw: Worker) =>
+    sw.evaluate(async () => {
+      const { queue } = (await chrome.storage.local.get('queue')) as { queue?: { type: string; action?: string; overrideReason?: string }[] };
+      return (queue ?? []).map((e) => `${e.type}:${e.action ?? ''}:${e.overrideReason ?? ''}`);
+    });
+
+  test('the page still cannot write; "copy anyway" with a reason copies it from the extension', async ({ page, sw }) => {
+    await setClickfixWarn(sw);
+    await page.goto('https://clickfix.sbg-test.com/');
+    await page.evaluate(() => navigator.clipboard.writeText('before'));
+    await page.click('#verify');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('before');
+    await page.keyboard.type('ic dokuman komutu'); // reason textarea is auto-focused
+    await page.keyboard.press('Tab'); // → Cancel
+    await page.keyboard.press('Tab'); // → Copy anyway
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('powershell');
+    await expect.poll(() => queued(sw)).toContain('clickfix:warn_override:ic dokuman komutu');
+  });
+
+  test('cancel leaves the clipboard untouched and records a warning', async ({ page, sw }) => {
+    await setClickfixWarn(sw);
+    await page.goto('https://clickfix.sbg-test.com/');
+    await page.evaluate(() => navigator.clipboard.writeText('before'));
+    await page.click('#verify');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.keyboard.press('Tab'); // → Cancel
+    await page.keyboard.press('Enter');
+    await expect.poll(() => cardShown(page)).toBe(0);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('before');
+    await expect.poll(() => queued(sw)).toContain('clickfix:warn:');
+  });
+
+  test('block (default) shows no copy option', async ({ page, sw }) => {
+    await page.goto('https://clickfix.sbg-test.com/');
+    await page.click('#verify');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.keyboard.press('Enter'); // the only button: OK
+    await expect.poll(() => cardShown(page)).toBe(0);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain('powershell');
+    await expect.poll(() => queued(sw)).toContain('clickfix:block:');
+  });
+});
+
 test.describe('monitor_only mode (S4-03 trial)', () => {
   async function setMonitorOnly(sw: Worker) {
     await sw.evaluate(async (policy) => {

@@ -1,6 +1,6 @@
 # ADR-0005: Engelleme sayfasına yönlendirme ve ClickFix `warn` eylemi
 
-- Durum: Önerildi
+- Durum: Önerildi. Karar 2 (ClickFix `warn`) ADR-0008 ile genişletildi; son "bilinen sınır" maddesi S4-07 ile kapandı (`match_origin_as_fallback`).
 - Tarih: 2026-11-24
 
 ## Bağlam
