@@ -3,6 +3,8 @@
 // protecting the page, so their cards must stay readable.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../src/shared/i18n.js';
+import en from '../locales/en.json';
+import tr from '../locales/tr.json';
 
 const orphaned = () =>
   vi.stubGlobal('chrome', {
@@ -38,6 +40,19 @@ describe('i18n fallback', () => {
     expect(t('dlp_warn_title')).toBe('Personal data warning');
     vi.stubGlobal('navigator', { language: 'de-DE' });
     expect(t('dlp_warn_title')).toBe('Kişisel veri uyarısı');
+  });
+
+  it('every DLP card body has a messaging variant (ADR-0011) with the same placeholders', () => {
+    for (const lang of [tr, en] as Record<string, { message: string; placeholders?: object }>[]) {
+      for (const [key, m] of Object.entries(lang)) {
+        if (!/^dlp_.*_body$/.test(key)) continue;
+        const variant = lang[`${key}_msg`];
+        expect(variant, key).toBeDefined();
+        expect(Object.keys(variant?.placeholders ?? {}), key).toEqual(Object.keys(m.placeholders ?? {}));
+      }
+    }
+    expect(t('dlp_block_body_msg', ['WhatsApp', 'kart numarası (1)'])).toContain('WhatsApp üzerinden');
+    expect(t('dlp_block_body_msg', ['WhatsApp', 'x'])).not.toContain('aracına');
   });
 
   it('also works when chrome.i18n returns an empty string, and unknown keys stay keys', () => {

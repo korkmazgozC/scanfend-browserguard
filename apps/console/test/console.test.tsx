@@ -88,6 +88,16 @@ describe('format', () => {
   });
 });
 
+describe('format: oversize DLP events (5 MB rule)', () => {
+  it('a text DLP event without data types says it was too large to check; file or typed events do not', () => {
+    const base = { id: randomUUID(), type: 'dlp' as const, ts: '2026-11-24T10:00:00.000Z', userEmail: null, action: 'warn' as const, channel: 'paste' as const };
+    expect(detailOf('tr', base)).toEqual(['5 MB üstü metin: tamamı denetlenemedi']);
+    expect(detailOf('tr', { ...base, counts: { tckn: 1 } }).join(' ')).not.toContain('5 MB');
+    expect(detailOf('tr', { ...base, fileMeta: { ext: 'csv', sizeKb: 3 } }).join(' ')).not.toContain('5 MB');
+    expect(detailOf('tr', { ...base, type: 'clickfix' })).toEqual([]);
+  });
+});
+
 describe('api client', () => {
   it('rejects responses outside the contract', async () => {
     const api = createApi(async () => json(200, { ...ME, role: 'superadmin' }));

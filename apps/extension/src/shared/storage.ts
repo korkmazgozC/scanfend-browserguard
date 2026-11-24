@@ -42,6 +42,9 @@ const SCHEMAS = {
   aiVisits: z.record(z.string().max(64), z.number()),
   welcomeShown: z.boolean(),
   drill: DrillState,
+  /** Epoch ms of the last boot heartbeat / inventory snapshot (de-duplicates bursts of wake-ups). */
+  lastBootAt: z.number(),
+  lastInventoryAt: z.number(),
   /** ADR-0009: per-device HMAC key and digests of remembered web mail sender domains. */
   becKey: B64,
   becKnown: z.array(z.object({ e: z.string().max(24), n: z.array(z.string().max(24)).max(200) }).strict()).max(1000),

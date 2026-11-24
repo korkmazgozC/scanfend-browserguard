@@ -113,5 +113,17 @@
   "drill_login_failed_body": { "message": "Bu pencereyi kurumunuz eğitim amacıyla gösterdi. Hiçbir bilgi okunmadı veya gönderilmedi.\n\nGerçek bir saldırıda bu pencereye yazdığınız şifre çalınırdı. Bir dahaki sefere:\n• Oturum yenileme, bir sitenin üstünde açılan pencerede istenmez; giriş, adres çubuğunda kurumunuzun adresi olan ayrı bir sayfada yapılır.\n• Şifre yazmadan önce adres çubuğunu kontrol edin.\n• Şüphelendiğinizde pencereyi kapatın ve BT ekibine haber verin." },
   "drill_login_closed_body": { "message": "Bu pencereyi kurumunuz eğitim amacıyla gösterdi ve siz bilgi girmeden kapattınız.\n\nUnutmayın: oturum yenileme, bir sitenin üstünde açılan pencerede istenmez. Şifre yazmadan önce her zaman adres çubuğunu kontrol edin." },
   "drill_clickfix_failed_body": { "message": "Bu doğrulama kutusunu kurumunuz eğitim amacıyla gösterdi. Panoya hiçbir şey kopyalanmadı, hiçbir şey çalışmadı.\n\nGerçek bir saldırıda sayfa panonuza gizlice bir komut koyar; Win+R, Ctrl+V ve Enter ile bu komutu kendiniz çalıştırır, bilgisayarınıza zararlı yazılım kurarsınız (ClickFix). Hiçbir gerçek doğrulama sizden Win+R, Ctrl+V veya Terminal kullanmanızı istemez. Böyle bir talimat görürseniz sayfayı kapatın ve BT ekibine haber verin." },
-  "drill_clickfix_closed_body": { "message": "Bu doğrulama kutusunu kurumunuz eğitim amacıyla gösterdi ve siz talimatları uygulamadınız.\n\nUnutmayın: hiçbir gerçek doğrulama sizden Win+R, Ctrl+V veya Terminal kullanmanızı istemez. Bu bilinen bir saldırı yöntemidir (ClickFix)." }
+  "drill_clickfix_closed_body": { "message": "Bu doğrulama kutusunu kurumunuz eğitim amacıyla gösterdi ve siz talimatları uygulamadınız.\n\nUnutmayın: hiçbir gerçek doğrulama sizden Win+R, Ctrl+V veya Terminal kullanmanızı istemez. Bu bilinen bir saldırı yöntemidir (ClickFix)." },
+
+  "dlp_block_body_msg": { "message": "Kurum politikası gereği bu içerik $TOOL$ üzerinden gönderilemez. Tespit edilen: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_warn_body_msg": { "message": "Bu içerik $TOOL$ üzerinden gönderilmek üzere ve kişisel veri içeriyor: $TYPES$. Gerçekten gerekliyse gerekçenizi yazarak devam edebilirsiniz; işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_oversize_block_body_msg": { "message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Kurum politikası gereği $TOOL$ üzerinden gönderilemez. Metni bölerek deneyebilirsiniz.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_oversize_warn_body_msg": { "message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Kişisel veri içermediğinden eminseniz gerekçenizi yazarak $TOOL$ üzerinden gönderebilirsiniz; işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_mask_body_msg": { "message": "$TOOL$ mesajınızdaki kişisel veriler (*) ile gizlendi: $TYPES$. Göndermeden önce metni kontrol edin.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_file_mask_body_msg": { "message": "Dosyadaki kişisel veriler (*) ile gizlenerek $TOOL$ mesajınıza eklendi: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+
+  "phish_tr_title_gov": { "message": "Olası sahte kamu sitesi" },
+  "phish_tr_title_bank": { "message": "Olası sahte banka sayfası" },
+  "phish_tr_title_cargo": { "message": "Olası sahte kargo sayfası" },
+  "phish_tr_title_ecommerce": { "message": "Olası sahte alışveriş sayfası" }
 }

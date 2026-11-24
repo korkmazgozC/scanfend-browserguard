@@ -22,6 +22,9 @@ export function detailOf(lang: Lang, e: ConsoleEvent): string[] {
     const counts = DATA_TYPES.filter((t) => (e.counts?.[t] ?? 0) > 0).map((t) => `${label(lang, 'data', t)}: ${e.counts?.[t] ?? 0}`);
     if (counts.length > 0) parts.push(counts.join(', '));
   }
+  // A text DLP event without any data type is the 5 MB rule: the text could not be fully checked.
+  const found = DATA_TYPES.some((t) => (e.counts?.[t] ?? 0) > 0);
+  if (e.type === 'dlp' && !found && e.fileMeta === undefined) parts.push(translate(lang, 'detail_oversize'));
   if (e.fileMeta !== undefined) parts.push(translate(lang, 'detail_file', e.fileMeta.ext, e.fileMeta.sizeKb));
   if (e.overrideReason !== undefined) parts.push(translate(lang, 'detail_reason', e.overrideReason));
   if (e.extensionCount !== undefined) parts.push(translate(lang, 'detail_extensions', e.extensionCount));
