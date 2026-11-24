@@ -4,12 +4,16 @@ import {
   ConsoleDevicesResponse,
   ConsoleEventsResponse,
   ConsoleMe,
+  ConsoleMfaConfirmed,
+  ConsoleMfaSetup,
+  ConsoleMfaStatus,
   ConsolePolicyHistory,
   ConsolePolicyResponse,
   ConsolePolicySaved,
   ConsoleProviders,
   type DeviceHealth,
   type EventType,
+  type MfaVerifyInput,
   type Policy,
 } from '@sbg/contracts';
 import type { z } from 'zod';
@@ -32,7 +36,32 @@ export function createApi(fetchImpl: FetchLike) {
     return parsed.data;
   }
 
+  /** POST with a JSON body; null schema = no response body expected. */
+  async function post<T extends z.ZodTypeAny>(path: string, body: unknown, schema: T | null): Promise<z.infer<T> | undefined> {
+    const res = await fetchImpl(path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+      redirect: 'error',
+    });
+    if (!res.ok) throw new ApiFailure(res.status);
+    if (schema === null) return undefined;
+    const parsed = schema.safeParse(await res.json());
+    if (!parsed.success) throw new ApiFailure(0);
+    return parsed.data;
+  }
+
   return {
+    mfaStatus: () => get('/api/v1/console/mfa', ConsoleMfaStatus),
+    mfaSetup: async () => (await post('/api/v1/console/mfa/setup', {}, ConsoleMfaSetup)) as ConsoleMfaSetup,
+    mfaConfirm: async (code: string) => (await post('/api/v1/console/mfa/confirm', { code }, ConsoleMfaConfirmed)) as ConsoleMfaConfirmed,
+    mfaVerify: async (input: MfaVerifyInput) => {
+      await post('/api/v1/console/mfa/verify', input, null);
+    },
+    mfaReset: async () => {
+      await post('/api/v1/console/mfa/reset', {}, null);
+    },
     providers: () => get('/api/v1/console/auth/providers', ConsoleProviders),
     me: () => get('/api/v1/console/me', ConsoleMe),
     events: (opts: { type?: EventType; cursor?: { beforeTs: string; beforeId: string }; limit?: number }) => {
