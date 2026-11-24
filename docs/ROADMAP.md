@@ -18,17 +18,17 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 - [x] **S1-03 `packages/contracts`**
   - `Event`, `EventBatch`, `Policy`, `EnrollRequest/Response` Zod şemaları (`docs/ARCHITECTURE.md`)
   - Kabul: bilinmeyen alan içeren olay reddediliyor (test)
-- [ ] **S1-04 Veritabanı ve RLS**
+- [x] **S1-04 Veritabanı ve RLS**
   - Migrasyonlar: `tenants`, `enrollment_tokens`, `devices`, `policies`, `events`, `audit_log`
   - Uygulama rolü tablo sahibi değil; tüm tablolarda RLS
   - `with-tenant.ts` işlem sarmalayıcısı
   - Kabul: Testcontainers testinde kiracı A, kiracı B'nin hiçbir satırını göremiyor
-  - Durum (2026-11-24): migrasyonlar + RLS + with-tenant hazır; Testcontainers çapraz kiracı testi Docker kapalı olduğu için ÇALIŞTIRILMADI (PGlite ile manuel doğrulandı).
-- [ ] **S1-05 API: enroll, policy, events**
+  - Durum (2026-11-24): Testcontainers (PostgreSQL 16) testleri yeşil: RLS zorunlu, `sbg_app` sahip değil, kiracısız sorgu kapalı, A↔B okuma/yazma izolasyonu.
+- [x] **S1-05 API: enroll, policy, events**
   - Cihaz HMAC kimlik doğrulaması, saat toleransı, hız sınırı, gövde boyutu sınırı
   - `GET /policy` ETag desteği
   - Kabul: geçersiz imza 401; süresi geçmiş kayıt anahtarı 401; 201. olay 400; çapraz kiracı testi yeşil
-  - Durum (2026-11-24): uçlar + birim testleri yeşil (401/400/304); çapraz kiracı entegrasyon testi Docker ile çalıştırılmalı.
+  - Durum (2026-11-24): birim + gerçek PostgreSQL entegrasyon testleri yeşil (geçersiz imza 401, süresi geçmiş/iptal anahtar 401, 201. olay 400, A kimliğiyle B verisi okunamıyor).
 - [x] **S1-06 Eklenti iskeleti**
   - Manifest (`docs/ARCHITECTURE.md`), esbuild yapılandırması, `managed_schema.json`
   - `background`: enroll, policy çekme (alarms), kuyruk, `transport.ts`, kalp atışı
@@ -41,7 +41,7 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 - [ ] **S1-08 Altyapı**
   - `infra/docker-compose.yml` (api, postgres, caddy), şifreli günlük yedek betiği
   - Kabul: temiz bir sunucuda tek komutla ayağa kalkıyor; README'de adımlar
-  - Durum (2026-11-24): compose/Caddyfile/Dockerfile yazıldı; Docker kapalı olduğu için derlenmedi/çalıştırılmadı.
+  - Durum (2026-11-24): Docker Desktop üzerinde `SBG_DOMAIN=localhost` ile tek komutla ayağa kalktı (postgres sağlıklı → migrate 4/4 → api sağlıklı → caddy). Caddy üzerinden enroll 201, policy 200/304, events 200, blocklist 200, bozuk imza 401; güvenlik başlıkları ve security.txt geliyor, loglarda Authorization/X-Ts yok. Gerçek alan adı + Let's Encrypt ve `backup.sh` (age) temiz bir sunucuda henüz denenmedi.
 
 ## Sprint 2 — Dedektörler ve GenAI DLP (2 hafta)
 
