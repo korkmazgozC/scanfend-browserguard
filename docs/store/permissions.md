@@ -1,0 +1,58 @@
+# İzin gerekçeleri ve gizlilik uygulamaları / Permission justifications and privacy practices
+
+Chrome Web Store geliştirici panosunun "Gizlilik uygulamaları" sekmesine ve Edge Partner
+Center'ın "Properties" adımına aynen girilecek metinler. Mağaza İngilizce metin istediği için
+cevaplar İngilizcedir. İzin listesi `apps/extension/manifest.json` ile aynıdır; liste değişirse
+CI durur (`scripts/check-manifest-permissions.mjs`).
+
+## Single purpose
+
+Scanfend Browser Guard protects enterprise browsers from data leaks to AI tools, phishing and
+ClickFix attacks, enforcing the organisation's security policy on the device.
+
+## Permission justifications
+
+| Permission | Justification |
+| --- | --- |
+| `storage` | Stores the organisation's policy, the phishing blocklist, the device enrolment and a short queue of pending events locally. Also reads the administrator-provided managed configuration (`storage.managed`). |
+| `alarms` | Wakes the service worker once a minute to refresh the policy, send the heartbeat and flush queued events. Manifest V3 service workers cannot keep timers otherwise. |
+| `management` | Builds the inventory of installed extensions (id, name, version, permissions, install type) so administrators can find risky extensions. It never enables, disables or removes other extensions. |
+| `declarativeNetRequest` | Redirects addresses on the organisation's phishing blocklist to the extension's block page before the page loads. |
+| `identity`, `identity.email` | Reads the signed-in profile's email address (`chrome.identity.getProfileUserInfo`) once at enrolment so administrators can tell devices apart in the console. No OAuth token is requested. |
+| Host permission `<all_urls>` | The content scripts must run on every site: AI tools change domains often and new ones appear; phishing pages and ClickFix pages can be on any domain. All detection runs locally in the page; page content is never sent anywhere. |
+
+## Remote code
+
+No. All JavaScript is packaged in the extension. CSP: `script-src 'self'; object-src 'none'`.
+No `eval`, `new Function` or remote scripts (lint-enforced).
+
+## Data usage (CWS checkboxes)
+
+| Data type | Collected? | Note |
+| --- | --- | --- |
+| Personally identifiable information | **Yes** | Work email address of the managed browser profile, at enrolment. |
+| Health information | No | |
+| Financial and payment information | No | Card numbers and IBANs are detected locally; only a count leaves the device, never the value. |
+| Authentication information | No | Passwords and password hashes are never collected. |
+| Personal communications | No | Pasted text and messages are never collected. |
+| Location | No | |
+| Web history | No | Only the registrable domain (eTLD+1) of the site where a security event happened, never full URLs or history. |
+| User activity | **Yes** | Security events (type, time, domain, action taken, counts of detected data types), daily AI-tool usage counts, the reason a user types when overriding a warning. |
+| Website content | No | |
+
+Certifications to tick:
+- [x] I do not sell or transfer user data to third parties, outside of the approved use cases.
+- [x] I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
+- [x] I do not use or transfer user data to determine creditworthiness or for lending purposes.
+
+Data goes only to the organisation's own Scanfend server (`apiBaseUrl` in the managed
+configuration) over HTTPS.
+
+## Edge Add-ons
+
+- Category: Productivity.
+- Privacy policy URL: same as Chrome.
+- "Does your extension access, collect or transmit personal information?" **Yes** (same table).
+- Testing notes for certification: "Enterprise extension. Without managed configuration it runs
+  with the built-in default policy and makes no network calls. To see DLP: open chatgpt.com and
+  paste `4969653287101221` (a generated test card number) into the prompt box; a block card appears."

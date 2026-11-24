@@ -96,8 +96,9 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
     e2e ve tarayıcı (sahte IdP) ile doğrulandı.
 - [x] **S4-04 İlk çalıştırma bilgilendirmesi** (F9)
 - [ ] **S4-05 Dağıtım kılavuzu**: GPO, Intune, Google Admin için adım adım (Türkçe)
-- [ ] **S4-06 Mağaza hazırlığı**: Chrome Web Store ve Edge Add-ons listeleme metinleri, gizlilik politikası, ekran görüntüleri
+- [x] **S4-06 Mağaza hazırlığı**: Chrome Web Store ve Edge Add-ons listeleme metinleri, gizlilik politikası, ekran görüntüleri
 - [ ] **S4-07 Yayın öncesi güvenlik turu**: ZAP, zararlı sayfa e2e seti, `SECURITY.md` kontrol listesinin tamamı
+  - Not (S4-06): 90 günlük olay silme işi henüz yok; gizlilik politikası bunu vaat ediyor. `docs/store/README.md` açık kalemleri (logo, şirket bilgileri) de yayından önce kapanmalı.
 
 ## Faz 2 (MVP sonrası)
 
