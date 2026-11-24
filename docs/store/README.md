@@ -26,7 +26,7 @@ Logo değişirse yalnızca `apps/extension/icons/icon.svg` değiştirilir ve kom
 
 ## Yayın öncesi açık kalemler
 
-- [ ] Gerçek Scanfend logosu (`icon.svg` şu an yer tutucu kalkan).
+- [x] Gerçek Scanfend logosu: `icon.svg`, Scanfend Cihaz Durumu ile aynı uygulama simgesi.
 - [ ] Gizlilik politikasındaki `[…]` yer tutucuları: şirket unvanı, adres, iletişim e-postası, MERSİS/vergi no.
 - [ ] Gizlilik politikasının yayınlanacağı URL (ör. `https://scanfend.com/browser-guard/gizlilik`).
 - [x] 90 günlük olay silme işi: compose `maintenance` servisi (günlük `events_maintenance()`).

@@ -90,6 +90,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
     <AppContext.Provider value={ctx}>
       <header className="topbar">
         <div className="brand">
+          <img className="logo" src="/favicon.svg" alt="" width={24} height={24} />
           <strong>{t('brand')}</strong>
           <span className="muted">{t('console')}</span>
         </div>

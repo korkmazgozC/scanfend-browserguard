@@ -75,7 +75,7 @@ test('00 icons (16/32/48/128) and the 440x280 promo tile from icons/icon.svg', a
   const storeDir = join(here, '../../../../docs/store');
   await page.setViewportSize({ width: 440, height: 280 });
   await page.setContent(`<html><body style="margin:0;width:440px;height:280px;display:flex;align-items:center;gap:22px;padding:0 34px;box-sizing:border-box;
-    background:linear-gradient(135deg,#0f1b3d,#1d4ed8);font-family:'Segoe UI',system-ui,sans-serif;color:#fff">
+    background:linear-gradient(135deg,#0b1a33,#1a3a6b);font-family:'Segoe UI',system-ui,sans-serif;color:#fff">
     ${svg.replace('<svg ', '<svg width="96" height="96" ')}
     <div><div style="font-size:26px;font-weight:700;line-height:1.15">Scanfend<br>Browser Guard</div>
     <div style="font-size:14px;opacity:.85;margin-top:10px;line-height:1.4">Yapay zekaya veri sızıntısı, kimlik avı<br>ve ClickFix koruması</div></div></body></html>`);
