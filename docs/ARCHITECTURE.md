@@ -58,8 +58,10 @@ docs/
   "background": { "service_worker": "background.js", "type": "module" },
   "storage": { "managed_schema": "managed_schema.json" },
   "content_scripts": [
-    { "matches": ["<all_urls>"], "js": ["clipboard-hook.js"], "run_at": "document_start", "all_frames": true, "world": "MAIN" },
-    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start", "all_frames": true }
+    { "matches": ["<all_urls>"], "js": ["clipboard-hook.js"], "run_at": "document_start", "all_frames": true,
+      "match_about_blank": true, "match_origin_as_fallback": true, "world": "MAIN" },
+    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start", "all_frames": true,
+      "match_about_blank": true, "match_origin_as_fallback": true }
   ],
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'" },
   "web_accessible_resources": []
@@ -69,6 +71,9 @@ docs/
 Notlar:
 - `externally_connectable` tanımlanmaz (web sayfaları eklentiye mesaj gönderemez).
 - `identity.email`: yönetilen profilde `chrome.identity.getProfileUserInfo` ile kullanıcı e-postası.
+- `match_about_blank` + `match_origin_as_fallback`: pano kancası `about:blank`, `srcdoc`, `blob:` çerçevelerine
+  ve `window.open('')` pencerelerine de girer. Aksi halde sayfa taze bir çerçevenin kancasız
+  `writeText`/`setData` işlevini kendi nesnesi üzerinde çağırıp ClickFix korumasını atlatabilir (S4-07).
 - DLP mantığı `content.js` içinde sadece AI kataloğundaki alan adlarında etkinleşir.
 
 ## Yönetilen politika şeması (`managed_schema.json`)
@@ -169,6 +174,7 @@ export const Policy = z.object({
     enabled: z.boolean(),
     actions: z.record(z.enum(['tckn','vkn','iban','card','email_bulk','phone_bulk']), Action),
     allowedAiTools: z.array(z.string()),      // bu araçlarda DLP yine çalışır, sadece "izinli" raporlanır
+    oversize: z.enum(['warn', 'block']).optional(), // 5 MB üstü metin (tam taranamaz); yoksa block
   }),
   password: z.object({ enabled: z.boolean(), idpDomains: z.array(z.string()), allowDomains: z.array(z.string()) }),
   phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string() }),

@@ -36,13 +36,13 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | --- | --- | --- |
 | Spoofing | Sahte cihaz kaydı | Kayıt anahtarı sadece yönetilen politikada; süreli, iptal edilebilir; IP başı kayıt hız sınırı |
 | Spoofing | Sayfanın `__sbg_cf` olayını taklit etmesi | Sadece sahte uyarı üretir; olay başı hız sınırı (dakikada 3) |
-| Tampering | Sayfanın pano kancasını kaldırması | Kanca `document_start`'ta, sarmalayıcılar `defineProperty` ile kilitli; ikinci katman metin deseni |
+| Tampering | Sayfanın pano kancasını kaldırması veya taze bir çerçeveden kancasız işlev ödünç alması | Kanca `document_start`'ta, sarmalayıcılar `defineProperty` ile kilitli; `about:blank`/`srcdoc`/`blob:` çerçeveleri ve açılır pencereler de kancalanır (e2e: `clickfix-realms.html`); ikinci katman metin deseni |
 | Tampering | Kullanıcının eklentiyi kapatması | Zorunlu kurulum; 72 saattir kalp atışı gelmeyen cihaz konsolda kırmızı + uyarı bandı (S4-02) |
 | Repudiation | Yöneticinin politikayı gevşetip inkarı | `audit_log` append-only, hash zinciri |
 | Info disclosure | İçerik/şifre sızıntısı | Kural 1 ve 2; `Event` şeması `.strict()` |
 | Info disclosure | Kiracılar arası IDOR | RLS + `with-tenant.ts`; çapraz kiracı testleri |
 | Info disclosure | Konsolda saldırgan kontrollü veri (eklenti adı, gerekçe) ile XSS | Tümü düz metin render; CSP; React'te HTML render yok |
-| DoS | Dev metin ile dedektörü kilitlemek | Tarama 200 KB ile sınırlı, üstü `monitor` olayı; regex'ler doğrusal (ReDoS testi) |
+| DoS | Dev metin ile dedektörü kilitlemek / dolgu ile DLP'yi atlatmak | DLP metnin tamamını 5 MB'a kadar tarar (~35 ms); üstünde politika `dlp.oversize` karar verir (varsayılan `block`, `mask` hiçbir zaman); regex'ler doğrusal (ReDoS testi) |
 | DoS | Olay yağmuru | Cihaz 60 istek/dk, toplu 200 olay, gövde 256 KB |
 | EoP | `viewer` rolünün politika değiştirmesi | Her konsol ucunda RBAC; rol başına yetki testi |
 | EoP | Konsol oturum çalma | HttpOnly, Secure, SameSite=Strict çerez; 8 saat; yönetici işlemleri için MFA zorunlu: OIDC `amr` içinde `mfa` veya IdP'de zorunlu MFA beyanı (ADR-0006) ya da konsolda TOTP adım yükseltme; tekrar oynatma koruması, kurtarma kodları sadece özet, yönetici başına 5 deneme/5 dk (ADR-0007) |

@@ -97,7 +97,7 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 - [x] **S4-04 İlk çalıştırma bilgilendirmesi** (F9)
 - [x] **S4-05 Dağıtım kılavuzu**: GPO, Intune, Google Admin için adım adım (Türkçe) → `docs/DEPLOYMENT.md`, şablonlar `deploy/`
 - [x] **S4-06 Mağaza hazırlığı**: Chrome Web Store ve Edge Add-ons listeleme metinleri, gizlilik politikası, ekran görüntüleri
-- [ ] **S4-07 Yayın öncesi güvenlik turu**: ZAP, zararlı sayfa e2e seti, `SECURITY.md` kontrol listesinin tamamı
+- [x] **S4-07 Yayın öncesi güvenlik turu**: ZAP, zararlı sayfa e2e seti, `SECURITY.md` kontrol listesinin tamamı → `docs/SECURITY-REVIEW-S4-07.md` (hesap ve süreç maddeleri raporun sonunda, kullanıcıda)
   - Not (S4-06): `docs/store/README.md` açık kalemleri (logo, şirket bilgileri) yayından önce kapanmalı. 90 günlük silme işi compose `maintenance` servisi olarak eklendi.
 
 ## Faz 2 (MVP sonrası)
