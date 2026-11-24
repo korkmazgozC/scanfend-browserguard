@@ -100,7 +100,7 @@
   "policy_clickfix_action": "Komut panoya yazılınca",
   "policy_clickfix_warn": "Uyar",
   "policy_clickfix_block": "Engelle",
-  "policy_clickfix_hint": "“Uyar” seçiliyken de pano yazımı durdurulur; kullanıcı uyarıyı görüp devam edebilir.",
+  "policy_clickfix_hint": "“Uyar” seçiliyken de sayfanın komutu panoya yazması durdurulur; kullanıcı gerekçe yazıp “Yine de kopyala” ile komutu kendisi kopyalayabilir (ör. kurum içi dokümantasyon siteleri). “Engelle”de bu seçenek yoktur.",
   "policy_privacy_url": "Aydınlatma metni adresi (https, isteğe bağlı)",
   "policy_save": "Kaydet",
   "policy_reset": "Değişiklikleri geri al",

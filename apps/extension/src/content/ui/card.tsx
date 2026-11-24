@@ -11,6 +11,8 @@ export interface CardOptions {
   variant: CardVariant;
   title: string;
   body: string;
+  /** Label of the proceed button on a warn card (default: "Continue"). */
+  proceedLabel?: string;
 }
 export interface CardResult {
   proceed: boolean;
@@ -84,7 +86,7 @@ function Card(props: CardOptions & { onDone: (r: CardResult) => void }) {
                 disabled={trimmed.length === 0}
                 onClick={() => props.onDone({ proceed: true, reason: trimmed })}
               >
-                {t('btn_continue')}
+                {props.proceedLabel ?? t('btn_continue')}
               </button>
             </>
           ) : (

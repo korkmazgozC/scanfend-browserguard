@@ -195,9 +195,11 @@ kullanıcı "Devam et" derse gerekçe al ve orijinal metni ekle. Her durumda ola
 `navigator.clipboard.writeText`, `navigator.clipboard.write` ve `DataTransfer.prototype.setData`
 sarılır, orijinal referanslar kapanışta saklanır, sarmalayıcılar `Object.defineProperty`
 ile yazılamaz yapılır. Komut deseni görülürse yazma reddedilir ve
-`document.dispatchEvent(new CustomEvent('__sbg_cf', {detail: {kind}}))` ile izole dünyaya
-haber verilir. Sayfa bu olayı taklit edebilir; bu sadece sahte uyarı üretir, korumayı
-atlatmaz (bkz. SECURITY.md).
+`document.dispatchEvent(new CustomEvent('__sbg_cf', {detail: "<tür>\n<metin>"}))` ile izole
+dünyaya haber verilir (metin en fazla 4096 karakter; cihazdan çıkmaz). Sayfa bu olayı taklit
+edebilir; bu sadece sahte uyarı üretir, korumayı atlatmaz (bkz. SECURITY.md).
+`clickfix.action = 'warn'` ise kartta "Yine de kopyala" vardır: kullanıcı gerekçe yazarsa komutu
+izole dünyadaki eklenti kodu kopyalar (ADR-0008); `block` ise yalnızca engel kartı.
 
 **Kuyruk:** Olaylar `chrome.storage.local` içinde en fazla 5.000 olay; 30 sn'de bir veya
 50 olayda bir toplu gönderim; üstel geri çekilme; dolarsa en eski `ai_usage` olayları atılır.

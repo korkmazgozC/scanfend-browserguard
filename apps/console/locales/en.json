@@ -100,7 +100,7 @@
   "policy_clickfix_action": "When a command is written to the clipboard",
   "policy_clickfix_warn": "Warn",
   "policy_clickfix_block": "Block",
-  "policy_clickfix_hint": "Even with “Warn” the clipboard write is stopped; the user sees the warning and may continue.",
+  "policy_clickfix_hint": "Even with “Warn” the page’s clipboard write is stopped; the user can enter a reason and copy the command themselves with “Copy anyway” (e.g. internal documentation sites). “Block” has no such option.",
   "policy_privacy_url": "Privacy notice URL (https, optional)",
   "policy_save": "Save",
   "policy_reset": "Discard changes",
