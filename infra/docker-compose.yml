@@ -102,6 +102,7 @@ services:
       SBG_DOMAIN: ${SBG_DOMAIN:?set SBG_DOMAIN in infra/.env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in infra/.env}
       SECURITY_CONTACT: ${SECURITY_CONTACT:?set SECURITY_CONTACT in infra/.env}
+      SECURITY_TXT_EXPIRES: ${SECURITY_TXT_EXPIRES:?set SECURITY_TXT_EXPIRES in infra/.env}
     ports:
       - '80:80'
       - '443:443'

@@ -3,22 +3,40 @@
 #   /*      -> console SPA static files
 {
 	email {$ACME_EMAIL}
+	# Clients that send no SNI (e.g. Java for dotless hosts) still get this site's certificate.
+	default_sni {$SBG_DOMAIN}
 	servers {
 		protocols h1 h2 h3
 	}
 }
 
-{$SBG_DOMAIN} {
-	encode zstd gzip
-
+# Security headers for every response, including the error responses below (SECURITY.md §4).
+(security_headers) {
 	header {
+		defer
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
 		X-Frame-Options "DENY"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
 		-Server
+		-Via
+	}
+}
+
+{$SBG_DOMAIN} {
+	encode zstd gzip
+
+	import security_headers
+
+	# TRACE/TRACK/CONNECT are never used; answer at the edge instead of reaching the API.
+	@unused_methods method TRACE TRACK CONNECT
+	handle @unused_methods {
+		respond 405
 	}
 
 	handle /api/* {
@@ -33,14 +51,30 @@
 		header Content-Type "text/plain; charset=utf-8"
 		respond <<TXT
 			Contact: {$SECURITY_CONTACT}
+			Expires: {$SECURITY_TXT_EXPIRES}
 			Preferred-Languages: tr, en
 			TXT 200
 	}
 
+	# Hashed build assets: cache for a year; a missing asset is a 404, not the SPA shell.
+	handle /assets/* {
+		root * /srv/console
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
 	handle {
 		root * /srv/console
+		header Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
+	}
+
+	# Errors (404 for a missing asset, 405, ...): same headers, never cached, no server details.
+	handle_errors {
+		import security_headers
+		header Cache-Control "no-store"
+		respond "{err.status_code} {err.status_text}"
 	}
 
 	log {
