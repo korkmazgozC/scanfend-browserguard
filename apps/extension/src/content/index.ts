@@ -7,7 +7,7 @@ import { installClickfixBridge } from './clickfix-bridge.js';
 import { installDlp } from './dlp.js';
 import { installPasswordGuard } from './password.js';
 import { PHISHING_THRESHOLD, collectSignals, isOfficialHost, scoreLookalike } from './phishing.js';
-import { showCard } from './ui/card.js';
+import { installCardShield, showCard } from './ui/card.js';
 
 function guard(code: string, fn: () => void): void {
   try {
@@ -42,6 +42,8 @@ function main(): void {
   if (!host) return; // about:blank, data:, file: etc.
   const isTop = window === window.top;
   void loadPolicy();
+
+  guard('card_shield_init', installCardShield); // first: must precede page listeners
 
   guard('clickfix_init', installClickfixBridge);
   guard('password_init', () => installPasswordGuard(host));
