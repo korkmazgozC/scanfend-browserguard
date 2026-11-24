@@ -168,6 +168,24 @@ test.describe('Hostile page vs. the extension (S4-07)', () => {
   });
 });
 
+test.describe('Extension update / reload with tabs open', () => {
+  test('an orphaned content script still blocks and its card shows real text, not message keys', async ({ page, sw }) => {
+    await page.goto('https://chatgpt.com/');
+    // What a store auto-update or a manual reload does: the old script stays in the open tab.
+    await sw.evaluate(() => chrome.runtime.reload()).catch(() => undefined);
+    await page.waitForTimeout(1000);
+    await pasteText(page, '#prompt-textarea', 'TC 20433218148');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await expect(page.locator('#prompt-textarea')).toHaveValue('');
+    // The card is in a closed shadow root; read what assistive technology sees.
+    const cdp = await page.context().newCDPSession(page);
+    const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as { nodes: Array<{ name?: { value?: unknown } }> };
+    const names = nodes.map((n) => String(n.name?.value ?? '')).join(' | ');
+    expect(names).not.toMatch(/dlp_warn_title|btn_continue|reason_label/);
+    expect(names).toMatch(/Kişisel veri uyarısı|Personal data warning/);
+  });
+});
+
 test.describe('Phishing', () => {
   test('look-alike Microsoft login on a foreign domain is flagged', async ({ page }) => {
     await page.goto('https://micros0ft-login.sbg-test.com/');
