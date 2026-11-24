@@ -45,10 +45,13 @@ async function guarded(code: string, fn: () => Promise<void>): Promise<void> {
   }
 }
 
+// The first run waits a full period: boot() has just done the policy sync, heartbeat and flush,
+// and onInstalled has just sent the inventory. Chrome clears alarms on update/reload, so a
+// shorter first delay sent the daily inventory twice within a minute.
 async function ensureAlarms(): Promise<void> {
   for (const [name, period] of Object.entries(ALARMS)) {
     if (!(await chrome.alarms.get(name))) {
-      await chrome.alarms.create(name, { periodInMinutes: period, delayInMinutes: Math.min(period, 1) });
+      await chrome.alarms.create(name, { periodInMinutes: period, delayInMinutes: period });
     }
   }
 }
