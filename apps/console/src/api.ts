@@ -3,8 +3,12 @@
 import {
   ConsoleEventsResponse,
   ConsoleMe,
+  ConsolePolicyHistory,
+  ConsolePolicyResponse,
+  ConsolePolicySaved,
   ConsoleProviders,
   type EventType,
+  type Policy,
 } from '@sbg/contracts';
 import type { z } from 'zod';
 
@@ -37,6 +41,21 @@ export function createApi(fetchImpl: FetchLike) {
         q.set('beforeId', opts.cursor.beforeId);
       }
       return get(`/api/v1/console/events?${q.toString()}`, ConsoleEventsResponse);
+    },
+    policy: () => get('/api/v1/console/policy', ConsolePolicyResponse),
+    policyHistory: () => get('/api/v1/console/policy/history', ConsolePolicyHistory),
+    savePolicy: async (expectedVersion: number, policy: Policy) => {
+      const res = await fetchImpl('/api/v1/console/policy', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify({ expectedVersion, policy }),
+        redirect: 'error',
+      });
+      if (!res.ok) throw new ApiFailure(res.status);
+      const parsed = ConsolePolicySaved.safeParse(await res.json());
+      if (!parsed.success) throw new ApiFailure(0);
+      return parsed.data;
     },
     logout: async () => {
       const res = await fetchImpl('/api/v1/console/auth/logout', { method: 'POST', credentials: 'same-origin', redirect: 'error' });

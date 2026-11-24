@@ -4,6 +4,7 @@ import { ApiFailure, type Api } from './api.js';
 import { translate, type Lang, type MessageKey } from './i18n.js';
 import { EventsPage } from './pages/Events.js';
 import { LoginPage } from './pages/Login.js';
+import { PolicyPage } from './pages/Policy.js';
 
 interface Ctx {
   api: Api;
@@ -19,11 +20,16 @@ export function useApp(): Ctx {
   return ctx;
 }
 
+type Route = 'events' | 'policy';
+const ROUTES: Record<Route, string> = { events: '/', policy: '/policy' };
+const routeOf = (path: string): Route => (path === '/policy' ? 'policy' : 'events');
+
 type State = { kind: 'loading' } | { kind: 'login' } | { kind: 'ready'; me: ConsoleMe } | { kind: 'error' };
 
 export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; path: string }) {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [state, setState] = useState<State>(path === '/login' ? { kind: 'login' } : { kind: 'loading' });
+  const [route, setRoute] = useState<Route>(routeOf(path));
   const t = useCallback((key: MessageKey, ...subs: (string | number)[]) => translate(lang, key, ...subs), [lang]);
   const ctx = useMemo(() => ({ api, lang, t }), [api, lang, t]);
 
@@ -38,6 +44,17 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
       .then((me) => setState({ kind: 'ready', me }))
       .catch((err: unknown) => setState(err instanceof ApiFailure && err.status === 401 ? { kind: 'login' } : { kind: 'error' }));
   }, [api, state.kind]);
+
+  useEffect(() => {
+    const onPop = () => setRoute(routeOf(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const go = useCallback((r: Route) => {
+    if (window.location.pathname !== ROUTES[r]) window.history.pushState(null, '', ROUTES[r]);
+    setRoute(r);
+  }, []);
 
   const logout = useCallback(() => {
     api
@@ -72,7 +89,26 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
         {state.kind === 'loading' && <p className="muted">{t('loading')}</p>}
         {state.kind === 'error' && <p role="alert" className="error">{t('error_generic')}</p>}
         {state.kind === 'login' && <LoginPage />}
-        {state.kind === 'ready' && <EventsPage />}
+        {state.kind === 'ready' && (
+          <>
+            <nav className="tabs" aria-label={t('nav_label')}>
+              {(['events', 'policy'] as const).map((r) => (
+                <a
+                  key={r}
+                  href={ROUTES[r]}
+                  aria-current={route === r ? 'page' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    go(r);
+                  }}
+                >
+                  {t(r === 'events' ? 'nav_events' : 'nav_policy')}
+                </a>
+              ))}
+            </nav>
+            {route === 'events' ? <EventsPage /> : <PolicyPage me={state.me} />}
+          </>
+        )}
       </main>
     </AppContext.Provider>
   );

@@ -70,7 +70,8 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 
 ## Sprint 4 — Konsol, rapor, yayın (2 hafta)
 
-- [ ] **S4-01 Politika ekranı** (sürümlü, denetim kaydına yazılır)
+- [x] **S4-01 Politika ekranı** (sürümlü, denetim kaydına yazılır)
+  - Durum (2026-11-24): Konsolda "Politika" sekmesi: mod, veri türü başına DLP eylemi, onaylı AI araçları (katalogdan), şifre koruması (IdP / izinli alan adları), kimlik avı, ClickFix, aydınlatma metni adresi. Her kayıt yeni sürüm + `policy.update` denetim kaydı (`v<n>:<değişen bölümler>`); değişiklik yoksa sürüm oluşmaz. Eşzamanlı düzenlemede 409 + güncel sürüm yeniden yüklenir. Değişiklik geçmişi (sürüm, kim, hangi bölüm) `GET /console/policy/history`. Alan adları ve https zorunluluğu hem konsolda hem API'de aynı Zod şemasıyla (`PolicyInput`) doğrulanır; `blocklistVersion` sunucu yönetir. Yazma: `policy:write` + MFA. Birim, PostgreSQL entegrasyon ve tarayıcı (sahte IdP) ile doğrulandı.
 - [ ] **S4-02 Cihazlar ve sağlık** (son kalp atışı, eklenti kapalı uyarısı)
 - [ ] **S4-03 Gölge AI Raporu PDF** (PRD'deki 6 bölüm), `monitor_only` modu
 - [x] **S4-04 İlk çalıştırma bilgilendirmesi** (F9)
