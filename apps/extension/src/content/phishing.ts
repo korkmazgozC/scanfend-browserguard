@@ -1,5 +1,6 @@
 // Look-alike sign-in page heuristics (PRD F5, second bullet). Pure scoring is separated from the
 // DOM so it can be unit-tested against test/malicious-pages/fake-login.html.
+import { type TrPageSignals, classifyInputs } from '../shared/tr-brands.js';
 
 /** Official sign-in / brand domains where a Microsoft or Google login page is expected. */
 export const OFFICIAL_LOGIN_DOMAINS = [
@@ -56,7 +57,7 @@ const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
  * forces layout from the isolated world, which starts lazy image loads there and makes Chrome log
  * "cross-world-for-csp" preload mismatches against the extension (and fetch the images twice).
  */
-function pageText(doc: Document, max: number): string {
+export function pageText(doc: Document, max: number): string {
   if (!doc.body) return '';
   const walker = doc.createTreeWalker(doc.body, SHOW_TEXT);
   const parts: string[] = [];
@@ -88,6 +89,28 @@ export function collectSignals(doc: Document): PageSignals {
     hasEmailField,
     markers: markers.join(' ').toLowerCase().slice(0, 50_000),
   };
+}
+
+const SKIP_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset', 'file', 'search']);
+
+/** Signals for the Turkish brand check (ADR-0010); null when no sensitive input exists. */
+export function collectTrSignals(doc: Document, host: string): TrPageSignals | null {
+  const descriptors: string[] = [];
+  for (const el of Array.from(doc.querySelectorAll('input')).slice(0, 200)) {
+    const type = (el.getAttribute('type') ?? 'text').toLowerCase();
+    if (SKIP_INPUT_TYPES.has(type)) continue;
+    const label = el.id ? (doc.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent ?? '') : '';
+    descriptors.push(
+      [type, el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('autocomplete'), el.getAttribute('aria-label'), label.slice(0, 100)].join(' '),
+    );
+  }
+  const sensitive = classifyInputs(descriptors);
+  if (sensitive === 'none') return null; // no text walk on ordinary pages
+  const logos: string[] = [];
+  for (const el of Array.from(doc.querySelectorAll('img, link[rel~="icon"]')).slice(0, 200)) {
+    logos.push(el.getAttribute('src') ?? '', el.getAttribute('alt') ?? '', el.getAttribute('href') ?? '');
+  }
+  return { host, title: doc.title.slice(0, 300), text: pageText(doc, 20_000), logos: logos.join(' ').slice(0, 20_000), sensitive };
 }
 
 export function isOfficialHost(host: string, extra: readonly string[]): boolean {

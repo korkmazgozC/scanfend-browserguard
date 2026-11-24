@@ -51,6 +51,11 @@
     "placeholders": { "domain": { "content": "$1" } }
   },
 
+  "phish_tr_body": {
+    "message": "This page looks like a $BRAND$ page but is not one of its official addresses ($DOMAIN$). Do not enter a password, national ID number, card details or SMS code; type the official address yourself instead.",
+    "placeholders": { "brand": { "content": "$1" }, "domain": { "content": "$2" } }
+  },
+
   "clickfix_title": { "message": "Suspicious command blocked" },
   "clickfix_body": { "message": "This page tried to copy a command to your clipboard and was blocked. Pages that ask you to paste something into the Win+R box to \"verify\" or \"fix\" something are attacks. Do not paste anything." },
   "clickfix_warn_body": { "message": "This page tried to copy a command to your clipboard and was stopped. Attackers ask you to paste such commands into the Win+R box to \"verify\" something. If you are sure the command is trusted (e.g. internal documentation), enter a reason and copy it." },

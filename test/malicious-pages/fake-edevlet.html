@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>e-Devlet Kapısı - Kimlik Doğrulama Sistemi</title>
+    <link rel="icon" href="/images/edevlet-favicon.ico" />
+  </head>
+  <body>
+    <!-- Typical e-Devlet look-alike (ADR-0010 test page). Harmless: the form posts nowhere. -->
+    <img src="/images/edevlet-logo.svg" alt="e-Devlet Kapısı" />
+    <h1>e-Devlet Şifresi ile Giriş</h1>
+    <form action="#" onsubmit="return false">
+      <label for="tckn">T.C. Kimlik No</label>
+      <input id="tckn" name="tridField" type="text" inputmode="numeric" maxlength="11" />
+      <label for="pw">e-Devlet Şifresi</label>
+      <input id="pw" name="egpField" type="password" />
+      <button type="submit">Giriş Yap</button>
+    </form>
+  </body>
+</html>

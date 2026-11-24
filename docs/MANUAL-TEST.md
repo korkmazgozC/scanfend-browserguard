@@ -66,6 +66,9 @@ test vektörüdür, sorun yoktur; yine de mesajı göndermeden silebilirsiniz.
 | # | Adım | Beklenen | Olay |
 | --- | --- | --- | --- |
 | 3.1 | `micros0ft-login.localhost` | Microsoft taklidi giriş sayfası için uyarı kartı | `phishing_warn` |
+| 3.1a | `edevlet-dogrulama.localhost` | "Bu sayfa e-Devlet sayfasına benziyor…" kartı (ADR-0010) | `phishing_warn` |
+| 3.1b | `yurtici-teslimat.localhost` | "…Yurtiçi Kargo sayfasına benziyor…" kartı | `phishing_warn` |
+| 3.1c | `haber.localhost` (banka haberi + site girişi) | Kart **çıkmaz** | — |
 | 3.2 | `engelli.localhost` | Sayfa açılmaz; yerine eklentinin "Bu site engellendi" sayfası gelir | `phishing_block` |
 
 3.2 için alan adı kiracının engel listesinde olmalı. Konsolda henüz engel listesi ekranı yok;

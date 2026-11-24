@@ -223,6 +223,24 @@ test.describe('Phishing', () => {
     expect(await cardShown(page)).toBe(0);
   });
 
+  test('Turkish brands (ADR-0010): e-Devlet and cargo look-alikes warn', async ({ page, sw }) => {
+    await page.goto('https://edevlet-dogrulama.sbg-test.com/');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.goto('https://yurtici-teslimat.sbg-test.com/');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    const queue = await sw.evaluate(async () => ((await chrome.storage.local.get('queue')).queue ?? []) as { type: string }[]);
+    expect(queue.filter((e) => e.type === 'phishing_warn').length).toBe(2);
+  });
+
+  test('Turkish brands: the official host and a news page with a login box do not warn', async ({ page }) => {
+    await page.goto('https://giris.turkiye.gov.tr/');
+    await page.waitForTimeout(3000);
+    expect(await cardShown(page)).toBe(0);
+    await page.goto('https://haber.sbg-test.com/');
+    await page.waitForTimeout(3000);
+    expect(await cardShown(page)).toBe(0);
+  });
+
   test('blocklisted domain is replaced by the extension blocked page', async ({ page }) => {
     await page.goto('https://phish.sbg-blocked.com/').catch(() => undefined);
     await expect.poll(() => page.url()).toMatch(/^chrome-extension:\/\/[a-p]{32}\/pages\/blocked\.html\?d=sbg-blocked\.com$/);

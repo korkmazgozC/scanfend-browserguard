@@ -116,10 +116,14 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     `bec.enabled` konsoldan kapatılabilir; `monitor_only` modda kart yok, `monitor` olayı.
   - Durum (2026-11-25): birim (sinyaller, puan, benzerlik), servis çalışanı (özet hafızası) ve e2e
     (Gmail benzeri sayfa) testleri geçiyor. Gerçek Outlook/Yahoo/Yandex DOM'u elle doğrulanacak.
-- [ ] **F2-02 Türkiye kimlik avı paketi**: e-Devlet, GİB, SGK, bankalar, kargo firmaları,
-  Trendyol/Hepsiburada taklitleri
-  - Kabul: resmi alan adları listesi; bu markaları taklit eden sayfada (logo/başlık/form + resmi
-    olmayan alan adı) uyarı; resmi alan adlarında yanlış alarm yok; liste politika ile güncellenebilir.
+- [x] **F2-02 Türkiye kimlik avı paketi** (ADR-0010, PRD F11): e-Devlet, GİB, SGK, bankalar, kargo
+  firmaları, Trendyol/Hepsiburada taklitleri
+  - Kabul: resmi alan adları listesi; bu markaları taklit eden sayfada (başlık/alan adı + hassas
+    alan + resmi olmayan alan adı) markanın adıyla uyarı; resmi alan adlarında, haber sayfalarında
+    ve markayı yalnızca metinde anan mağaza ödeme sayfalarında yanlış alarm yok. Liste eklentiyle
+    güncellenir (kullanıcı kararı; politika ile güncelleme yok).
+  - Durum (2026-11-25): 32 marka; birim (katalog, puan, yanlış alarm örnekleri, alan türü) ve e2e
+    (e-Devlet ve kargo taklidi uyarır; resmi alan ve haber sayfası uyarmaz) testleri geçiyor.
 - [ ] **F2-03 WhatsApp Web ve Telegram Web DLP**
   - Kabul: yapıştırma, gönderme ve dosya kanallarında TCKN/VKN/IBAN/kart DLP politikası uygulanır;
     olayda sohbet/kişi bilgisi yok.

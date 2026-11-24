@@ -8,7 +8,8 @@ import { installBecGuard } from './bec.js';
 import { installClickfixBridge } from './clickfix-bridge.js';
 import { installDlp } from './dlp.js';
 import { installPasswordGuard } from './password.js';
-import { PHISHING_THRESHOLD, collectSignals, isOfficialHost, scoreLookalike } from './phishing.js';
+import { matchTrBrand } from '../shared/tr-brands.js';
+import { PHISHING_THRESHOLD, collectSignals, collectTrSignals, isOfficialHost, scoreLookalike } from './phishing.js';
 import { installCardShield, showCard } from './ui/card.js';
 
 function guard(code: string, fn: () => void): void {
@@ -26,10 +27,17 @@ function schedulePhishingCheck(host: string): void {
       const p = policyRef.current;
       if (done || !p.phishing.enabled) return;
       if (isOfficialHost(host, [...p.password.idpDomains, ...p.password.allowDomains])) return;
-      if (scoreLookalike(collectSignals(document)) < PHISHING_THRESHOLD) return;
+      let body: string | undefined;
+      if (scoreLookalike(collectSignals(document)) >= PHISHING_THRESHOLD) body = t('phish_body', [host]);
+      else {
+        const tr = collectTrSignals(document, host); // ADR-0010: Turkish brands
+        const match = tr ? matchTrBrand(tr) : undefined;
+        if (match) body = t('phish_tr_body', [match.brand.name, host]);
+      }
+      if (body === undefined) return;
       done = true;
       sendEvent({ type: 'phishing_warn', action: 'warn', channel: 'page' });
-      void showCard({ variant: 'block', title: t('phish_title'), body: t('phish_body', [host]) });
+      void showCard({ variant: 'block', title: t('phish_title'), body });
     });
   const start = () => {
     run();
