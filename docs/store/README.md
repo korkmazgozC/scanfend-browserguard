@@ -29,7 +29,7 @@ Logo değişirse yalnızca `apps/extension/icons/icon.svg` değiştirilir ve kom
 - [ ] Gerçek Scanfend logosu (`icon.svg` şu an yer tutucu kalkan).
 - [ ] Gizlilik politikasındaki `[…]` yer tutucuları: şirket unvanı, adres, iletişim e-postası, MERSİS/vergi no.
 - [ ] Gizlilik politikasının yayınlanacağı URL (ör. `https://scanfend.com/browser-guard/gizlilik`).
-- [ ] 90 günlük olay silme işi (SECURITY.md'de yazılı, API'de henüz zamanlanmış iş yok; S4-07'de kapatılmalı).
+- [x] 90 günlük olay silme işi: compose `maintenance` servisi (günlük `events_maintenance()`).
 - [ ] Mağaza dağıtım modu: kurumsal ürün olduğu için **Unlisted (liste dışı)** önerilir; kurulum
       yönetici politikasıyla (`ExtensionInstallForcelist`) yapılır.
 - [ ] Yayından sonra mağaza kimliği ile yönetilen politika anahtarı yolu güncellenir

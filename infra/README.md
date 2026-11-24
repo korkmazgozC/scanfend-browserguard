@@ -117,11 +117,22 @@ SQL
 
 ## Günlük bakım (bölümler + 90 gün saklama)
 
-`events` tablosu aylık bölümlenmiştir. Gelecek ayların bölümlerini açmak ve 90 günden eski
-olayları silmek için her gün sahip rolüyle çalıştır (KVKK, SECURITY.md §5):
+`events` tablosu aylık bölümlenmiştir. `maintenance` servisi (compose yığınının parçası, ayrıca
+kurulum gerekmez) açılışta ve sonra her 24 saatte bir sahip rolüyle `events_maintenance()`
+çalıştırır: gelecek ayların bölümlerini açar ve 90 günden eski olayları siler (KVKK, SECURITY.md).
+Hata olursa bir saat sonra yeniden dener.
 
-```cron
-10 3 * * * cd /opt/sbg && docker compose -f infra/docker-compose.yml exec -T postgres psql -U sbg_owner -d sbg -c "SELECT events_maintenance();"
+Son çalışmayı görmek için:
+
+```bash
+docker compose -f infra/docker-compose.yml logs --tail 5 maintenance
+# 2026-11-24T17:30:00.000Z maintenance ok deleted=0
+```
+
+`maintenance failed code=…` satırı görürsen kod bir PostgreSQL hata kodudur. Elle çalıştırmak için:
+
+```bash
+docker compose -f infra/docker-compose.yml exec -T postgres psql -U sbg_owner -d sbg -c "SELECT events_maintenance();"
 ```
 
 ## Yedekleme

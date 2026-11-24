@@ -1,5 +1,6 @@
 // Integration tests against a real PostgreSQL 16 (Testcontainers). They are SKIPPED when no
 // container runtime is reachable (e.g. Docker Desktop not running) or SBG_SKIP_DOCKER_TESTS=1.
+import { runEventsMaintenance } from '../../src/cli/maintenance.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { DEFAULT_POLICY, MAX_BATCH } from '@sbg/contracts';
@@ -276,6 +277,19 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       await owner.query('SELECT events_purge()');
       const left = await owner.query('SELECT 1 FROM events WHERE id = $1', [oldId]);
       expect(left.rowCount).toBe(0);
+    });
+
+    it('the maintenance runner (dist/maintenance.js) purges old events and keeps recent ones', async () => {
+      const oldId = randomUUID();
+      const newId = randomUUID();
+      await owner.query(
+        "INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $3, $4, 'heartbeat', now() - interval '95 days', '{}'), ($2, $3, $4, 'heartbeat', now() - interval '1 day', '{}')",
+        [oldId, newId, A.id, A.deviceId],
+      );
+      expect(await runEventsMaintenance(owner)).toBeGreaterThanOrEqual(1);
+      const left = await owner.query<{ id: string }>('SELECT id FROM events WHERE id = ANY($1::uuid[])', [[oldId, newId]]);
+      expect(left.rows.map((r) => r.id)).toEqual([newId]);
+      await expect(runEventsMaintenance(appPool)).rejects.toThrow(/permission denied/);
     });
   });
 
