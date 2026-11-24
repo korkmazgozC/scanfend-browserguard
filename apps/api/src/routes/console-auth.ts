@@ -107,7 +107,12 @@ export function registerConsoleAuth(app: FastifyInstance, deps: ConsoleAuthDeps)
       mfa: identity.mfa,
       expiresAt: new Date(deps.now() + SESSION_TTL_MS),
     });
-    await deps.store.audit(admin.tenantId, `admin:${admin.adminId}`, identity.mfa ? 'console.login_mfa' : 'console.login', '');
+    await deps.store.audit(
+      admin.tenantId,
+      `admin:${admin.adminId}`,
+      identity.mfa ? 'console.login_mfa' : 'console.login',
+      identity.mfaSource === null ? '' : `mfa:${identity.mfaSource}`,
+    );
 
     reply.header('set-cookie', [
       clearCookie(STATE_COOKIE, 'Lax'),

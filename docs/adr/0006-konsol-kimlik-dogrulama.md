@@ -1,6 +1,6 @@
 # ADR-0006: Konsol kimlik doğrulaması (OIDC, oturum, davet, MFA)
 
-- Durum: Önerildi
+- Durum: Kabul edildi (MFA seçeneği 2026-11-24'te belirlendi; seçim kullanıcı tarafından Claude'a bırakıldı)
 - Tarih: 2026-11-24
 
 ## Bağlam
@@ -36,14 +36,21 @@ işlemleri için OIDC `amr` içinde `mfa` zorunlu.
    Durum değiştiren istekler iki koşulu birlikte sağlamalıdır:
    - `Origin` tam olarak konsol kökeni olmalı ve `Sec-Fetch-Site` (varsa) `same-origin` olmalıdır;
    - SameSite=Strict çerez taşınmalıdır.
-6. **MFA:** `policy:write` ve `admins:manage` izinleri, `amr` içinde `mfa` bulunan bir
-   oturum gerektirir.
+6. **MFA:** `policy:write` ve `admins:manage` izinleri MFA ile açılmış bir oturum gerektirir.
+   Bir oturum iki durumda MFA'lı sayılır:
+   - ID token `amr` içinde `mfa` taşıyorsa;
+   - operatör o sağlayıcı için `SBG_OIDC_<ENTRA|GOOGLE>_MFA_ENFORCED=true` ayarlamışsa. Bu ayar
+     "MFA'yı kimlik sağlayıcı zorunlu kılıyor" beyanıdır (Entra Koşullu Erişim, Google
+     2 Adımlı Doğrulama zorunluluğu).
+
+   Ayar varsayılan olarak kapalıdır; kapalıyken `amr`'siz girişler salt okumadır.
+   MFA'nın kaynağı denetim kaydına yazılır (`mfa:amr` / `mfa:idp_policy`).
 
 ## Sonuçlar
 
 - (+) Tarayıcıda token yok, oturum iptal edilebilir, kiracı yalıtımı RLS ile korunuyor.
 - (+) Yönetici eklemek için `sub` bilmek gerekmez; e-posta davetiyle başlanır.
-- (−) **Açık soru (ürün kararı):**
+- (−) **MFA seçimi (karar verildi):**
   - Google ID token'larında `amr` talebi yoktur.
   - Entra v2 ID token'larında da `amr` varsayılan olarak gelmeyebilir.
   - Kural 6 olduğu gibi uygulanırsa, gerçek sağlayıcılarla politika değiştirilemeyebilir.
@@ -52,6 +59,11 @@ işlemleri için OIDC `amr` içinde `mfa` zorunlu.
       Google Workspace 2SV politikasına güvenmek).
     - (b) Entra için `acrs`/`amr` talebini zorunlu kılmak, Google'ı salt okuma ile sınırlamak.
     - (c) Konsolda ek bir TOTP/WebAuthn adımı.
-  - Karar verilene kadar kod kuralı olduğu gibi uygular; MFA'sız oturum salt okumadır.
+  - **Seçilen: (a).** Gerekçe: Kurumlar MFA'yı zaten kimlik sağlayıcıda zorunlu kılıyor.
+    Konsolda ikinci bir faktör kurmak (c) bu aşamada büyük iş ve kullanıcıya ek sürtünme
+    demek. (b) ise Google müşterilerini yazma yetkisinden mahrum bırakırdı.
+  - Varsayılan güvenlidir (bayrak kapalı = `amr` zorunlu). Bayrak bir operatör beyanıdır ve
+    yanlış beyanda MFA garantisi kaybolur. Bu nedenle kaynak denetim kaydına yazılır.
+  - (c) yüksek güvence isteyen müşteriler için Faz 2'de yeniden değerlendirilebilir.
 - (−) Bilinen sınır: aynı e-posta, aynı issuer altında yalnızca bir kiracıya davet edilebilir
   (MSSP çoklu kiracı Faz 2).

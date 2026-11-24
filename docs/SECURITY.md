@@ -45,7 +45,7 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | DoS | Dev metin ile dedektörü kilitlemek | Tarama 200 KB ile sınırlı, üstü `monitor` olayı; regex'ler doğrusal (ReDoS testi) |
 | DoS | Olay yağmuru | Cihaz 60 istek/dk, toplu 200 olay, gövde 256 KB |
 | EoP | `viewer` rolünün politika değiştirmesi | Her konsol ucunda RBAC; rol başına yetki testi |
-| EoP | Konsol oturum çalma | HttpOnly, Secure, SameSite=Strict çerez; 8 saat; yönetici işlemleri için OIDC `amr` içinde `mfa` zorunlu |
+| EoP | Konsol oturum çalma | HttpOnly, Secure, SameSite=Strict çerez; 8 saat; yönetici işlemleri için MFA zorunlu: OIDC `amr` içinde `mfa` veya IdP'de zorunlu MFA beyanı (ADR-0006) |
 
 ## 4. API ve konsol kuralları
 

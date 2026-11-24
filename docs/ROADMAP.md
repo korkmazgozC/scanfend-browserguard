@@ -38,7 +38,7 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 - [x] **S1-07 Konsol iskeleti**
   - OIDC girişi (Entra + Google), RBAC, olay listesi sayfası (düz metin render)
   - Kabul: `viewer` rolü politika ucuna 403 alıyor (test)
-  - Durum (2026-11-24): OIDC kod + PKCE (sunucu tarafı), davetle yönetici bağlama, DB oturumu (8 sa, `__Host-` + Strict), RBAC + MFA + Origin kontrolü, olay listesi (TR/EN). `viewer` → `PUT /console/policy` 403: birim + PostgreSQL entegrasyon testi + tarayıcıda doğrulandı. Gerçek Entra/Google ile uçtan uca giriş denenmedi (sahte IdP ile); Google keşfi ve yönlendirmesi compose içinde doğrulandı. MFA kuralı gerçek IdP'lerde `amr` gelmeyebileceği için ADR-0006'da açık soru.
+  - Durum (2026-11-24): OIDC kod + PKCE (sunucu tarafı), davetle yönetici bağlama, DB oturumu (8 sa, `__Host-` + Strict), RBAC + MFA + Origin kontrolü, olay listesi (TR/EN). `viewer` → `PUT /console/policy` 403: birim + PostgreSQL entegrasyon testi + tarayıcıda doğrulandı. Gerçek Entra/Google ile uçtan uca giriş denenmedi (sahte IdP ile); Google keşfi ve yönlendirmesi compose içinde doğrulandı. MFA: `amr` veya sağlayıcı başına "IdP'de MFA zorunlu" ayarı (ADR-0006, varsayılan kapalı).
 - [ ] **S1-08 Altyapı**
   - `infra/docker-compose.yml` (api, postgres, caddy), şifreli günlük yedek betiği
   - Kabul: temiz bir sunucuda tek komutla ayağa kalkıyor; README'de adımlar

@@ -68,6 +68,16 @@ describe('console config', () => {
     expect(ok.console?.publicOrigin).toBe(ORIGIN);
     expect(ok.console?.providers.map((p) => p.id)).toEqual(['entra']);
   });
+
+  it('MFA-enforced-by-IdP flag is opt-in per provider and must be exactly "true"', () => {
+    const issuer = `https://login.microsoftonline.com/${randomUUID()}/v2.0`;
+    const env = { ...base, SBG_PUBLIC_URL: ORIGIN, SBG_OIDC_ENTRA_ISSUER: issuer, SBG_OIDC_ENTRA_CLIENT_ID: 'id', SBG_OIDC_ENTRA_CLIENT_SECRET: 's', SBG_OIDC_GOOGLE_CLIENT_ID: 'g', SBG_OIDC_GOOGLE_CLIENT_SECRET: 's' };
+    const flags = (extra: Record<string, string>) => loadConfig({ ...env, ...extra }).console?.providers.map((p) => [p.id, p.mfaEnforcedByIdp]);
+    expect(flags({})).toEqual([['entra', false], ['google', false]]);
+    expect(flags({ SBG_OIDC_ENTRA_MFA_ENFORCED: 'true' })).toEqual([['entra', true], ['google', false]]);
+    expect(flags({ SBG_OIDC_GOOGLE_MFA_ENFORCED: 'true' })).toEqual([['entra', false], ['google', true]]);
+    expect(() => loadConfig({ ...env, SBG_OIDC_GOOGLE_MFA_ENFORCED: 'yes' })).toThrow(/SBG_OIDC_GOOGLE_MFA_ENFORCED/);
+  });
 });
 
 describe('console API', () => {
@@ -170,7 +180,7 @@ describe('console API', () => {
       expect(line).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/);
       expect(setCookies(res).some((c) => c.startsWith(`${STATE_COOKIE}=;`))).toBe(true);
       expect(admin.sub).toBe('sub-1');
-      expect(store.auditLog).toContainEqual({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: '' });
+      expect(store.auditLog).toContainEqual({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: 'mfa:amr' });
       const stored = [...store.sessions.values()][0];
       expect(stored?.mfa).toBe(true);
       // Only the hash is stored.
@@ -254,6 +264,46 @@ describe('console API', () => {
       for (let i = 0; i < 3; i++) codes.push((await limited.inject({ method: 'GET', url: '/api/v1/console/auth/login?provider=generic' })).headers.location);
       expect(codes[2]).toBe('/login?error=rate_limited');
       await limited.close();
+    });
+  });
+
+  describe('MFA enforced by the IdP (ADR-0006)', () => {
+    it('a provider flagged as MFA-enforcing grants write without amr, and the audit records the source', async () => {
+      const enforced = buildServer({
+        store: new FakeStore(),
+        secretKey: randomBytes(32),
+        console: {
+          store,
+          oidc: new OpenIdService([
+            { id: 'generic', kind: 'generic', issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, allowInsecureIssuer: true, mfaEnforcedByIdp: true },
+          ]),
+          publicOrigin: ORIGIN,
+        },
+      });
+      const admin = store.invite(A, idp.issuer, 'idp-mfa@corp.example.test', 'admin');
+      const start = await enforced.inject({ method: 'GET', url: '/api/v1/console/auth/login?provider=generic' });
+      const cb = await enforced.inject({
+        method: 'GET',
+        url: idp.authorize(String(start.headers.location), { sub: 'idp-mfa', email: 'idp-mfa@corp.example.test', emailVerified: true }),
+        headers: { cookie: `${STATE_COOKIE}=${cookieValue(start, STATE_COOKIE) ?? ''}` },
+      });
+      const session = cookieValue(cb, SESSION_COOKIE) ?? '';
+      expect(store.auditLog).toContainEqual({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: 'mfa:idp_policy' });
+      const put = await enforced.inject({
+        method: 'PUT',
+        url: '/api/v1/console/policy',
+        headers: asAdmin(session, { origin: ORIGIN }),
+        payload: { expectedVersion: 0, policy: DEFAULT_POLICY },
+      });
+      expect(put.statusCode).toBe(200);
+      await enforced.close();
+    });
+
+    it('without the flag the same login stays read-only; amr logins record mfa:amr', async () => {
+      await sessionFor('admin');
+      expect(store.auditLog.at(-1)).toMatchObject({ action: 'console.login', target: '' });
+      await sessionFor('admin', { mfa: true });
+      expect(store.auditLog.at(-1)).toMatchObject({ action: 'console.login_mfa', target: 'mfa:amr' });
     });
   });
 

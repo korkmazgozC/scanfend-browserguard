@@ -83,8 +83,19 @@ VALUES ('<tenant_id>', 'https://login.microsoftonline.com/<dizin-kimliği>/v2.0'
 SQL
 ```
 
-Roller: `owner` (her şey), `admin` (politika yazma), `viewer` (salt okuma). Politika değiştirmek
-için oturumun MFA ile açılmış olması gerekir (ID token `amr` içinde `mfa`). Oturum 8 saat sürer.
+Roller: `owner` (her şey), `admin` (politika yazma), `viewer` (salt okuma). Oturum 8 saat sürer.
+
+**MFA.** Politika değiştirmek için oturumun MFA ile açılmış sayılması gerekir. İki yol vardır:
+
+1. ID token `amr` içinde `mfa` taşır (sağlayıcı gönderiyorsa).
+2. Sağlayıcı için `SBG_OIDC_ENTRA_MFA_ENFORCED=true` / `SBG_OIDC_GOOGLE_MFA_ENFORCED=true`.
+   Bunu **yalnızca** kimlik sağlayıcı konsol kullanıcılarının hepsine MFA'yı zorunlu kılıyorsa
+   açın: Entra'da konsol uygulamasına "MFA gerektir" Koşullu Erişim kuralı; Google Workspace'te
+   2 Adımlı Doğrulama zorunluluğu. Google `amr` göndermediği için Google ile yazma yetkisi
+   ancak bu ayarla mümkündür.
+
+İkisi de yoksa giriş salt okumadır (konsolda "MFA yok" rozeti görünür). Denetim kaydında
+`console.login_mfa` satırının hedefi MFA'nın kaynağını gösterir: `mfa:amr` veya `mfa:idp_policy`.
 
 ## Günlük bakım (bölümler + 90 gün saklama)
 
