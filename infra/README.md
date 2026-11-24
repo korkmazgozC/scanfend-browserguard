@@ -35,25 +35,24 @@ docker compose -f infra/docker-compose.yml logs migrate     # "migrations: N app
 curl -sI https://$SBG_DOMAIN/ | grep -i strict-transport    # HSTS başlığı gelmeli
 ```
 
-## İlk kiracı ve kayıt anahtarı
+## İlk kiracı, yönetici ve kayıt anahtarı (yönetim komutu)
 
-Kiracı ve kayıt anahtarı (konsolda yönetim ekranı gelene kadar) sahip rolüyle elle oluşturulur.
-Kayıt anahtarının **sadece SHA-256 özeti** saklanır; anahtarın kendisi yönetilen politikaya
-(`enrollmentToken`) yazılır ve başka yerde tutulmaz.
+Kurulumdan sonra şirket (kiracı), ilk konsol yöneticisi ve eklentinin cihaz kaydı için anahtar
+`admin.js` komutuyla oluşturulur. Komut `migrate` servisinin sahip bağlantısıyla çalışır:
 
 ```bash
-TOKEN=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
-docker compose -f infra/docker-compose.yml exec -T postgres \
-  psql -U "${POSTGRES_USER:-sbg_owner}" -d "${POSTGRES_DB:-sbg}" -v token="$TOKEN" <<'SQL'
-WITH t AS (INSERT INTO tenants (name) VALUES ('Ornek A.S.') RETURNING id)
-INSERT INTO enrollment_tokens (tenant_id, token_hash, expires_at)
-SELECT id, sha256(convert_to(:'token', 'UTF8')), now() + interval '90 days' FROM t
-RETURNING tenant_id;
-SQL
-echo "enrollmentToken: $TOKEN"   # yönetilen politikaya yaz, sonra terminal geçmişini temizle
+SBG="docker compose -f infra/docker-compose.yml run --rm migrate node dist/admin.js"
+$SBG tenant:create "Örnek A.Ş."                              # tenantId: ...
+$SBG admin:invite <tenantId> google sahip@gmail.com owner     # Gmail veya Google Workspace
+$SBG admin:invite <tenantId> https://login.microsoftonline.com/<dizin-kimliği>/v2.0 it@ornek.com.tr admin
+$SBG token:create <tenantId> 90                               # enrollmentToken bir kez yazdırılır
+$SBG admin:list <tenantId>                                    # davet / aktif / 2FA durumu
+$SBG token:revoke <tokenId>
 ```
 
-Anahtarı iptal etmek: `UPDATE enrollment_tokens SET revoked_at = now() WHERE id = '...';`
+Kayıt anahtarının **sadece SHA-256 özeti** saklanır. Anahtar yalnızca yönetilen politikaya
+(`enrollmentToken`) yazılır; ekrandan kopyaladıktan sonra terminal geçmişini temizleyin.
+Her komut denetim kaydına `operator` olarak yazılır.
 
 ## Yönetim konsolu (OIDC girişi)
 

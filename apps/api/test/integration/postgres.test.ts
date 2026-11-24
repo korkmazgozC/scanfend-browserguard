@@ -10,6 +10,7 @@ import { getContainerRuntimeClient } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE, STATE_COOKIE, hashSessionToken, readCookie } from '../../src/auth/console-session.js';
 import { OpenIdService } from '../../src/auth/oidc.js';
+import { CliError, parseCommand, runCommand, type Command } from '../../src/cli/admin.js';
 import { PgConsoleStore } from '../../src/db/console-store.js';
 import { createPool } from '../../src/db/pool.js';
 import { PgStore } from '../../src/db/store.js';
@@ -628,6 +629,54 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(await store.getTotp(A.id, a)).toBeNull();
       const left = await owner.query('SELECT 1 FROM admin_recovery_codes WHERE admin_id = $1', [a]);
       expect(left.rowCount).toBe(0);
+    });
+
+    it('operator CLI: tenant, invite, token create/revoke work end to end with enrollment', async () => {
+      const lines: string[] = [];
+      const run = async (...argv: string[]) => {
+        const parsed = parseCommand(argv);
+        if (!parsed.ok) throw new Error(parsed.error);
+        const cmd: Command = parsed.cmd;
+        const out: string[] = [];
+        await runCommand(owner, cmd, (l) => out.push(l));
+        lines.push(...out);
+        return out;
+      };
+      const tenantId = (await run('tenant:create', 'Gamma Ltd.'))[0]?.replace('tenantId: ', '') ?? '';
+      expect(tenantId).toMatch(/^[0-9a-f-]{36}$/);
+      await run('admin:invite', tenantId, 'google', 'Boss@Gmail.example', 'owner');
+      await expect(run('admin:invite', tenantId, 'google', 'boss@gmail.example', 'viewer')).rejects.toBeInstanceOf(CliError);
+      expect(await run('admin:list', tenantId)).toEqual([expect.stringMatching(/^boss@gmail\.example {2}owner {2}invited {2}2fa:no {2}last:-$/)]);
+      // The invite is claimed by a Google login with the verified e-mail.
+      const store = new PgConsoleStore(appPool);
+      expect(await store.adminLogin('https://accounts.google.com', 'g-sub-1', 'boss@gmail.example')).toMatchObject({ tenantId, role: 'owner' });
+
+      const created = await run('token:create', tenantId, '7');
+      const tokenId = created[0]?.replace('tokenId: ', '') ?? '';
+      const token = created[1]?.replace('enrollmentToken: ', '') ?? '';
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const stored = await owner.query<{ token_hash: Buffer; days: number }>(
+        "SELECT token_hash, round(extract(epoch FROM expires_at - now()) / 86400)::int AS days FROM enrollment_tokens WHERE id = $1",
+        [tokenId],
+      );
+      expect(stored.rows[0]?.days).toBe(7);
+      expect(stored.rows[0]?.token_hash.equals(hashEnrollmentToken(token))).toBe(true);
+      expect(JSON.stringify(stored.rows)).not.toContain(token);
+
+      const enroll = (t: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/enroll',
+          remoteAddress: '10.7.7.7',
+          payload: { tenantId, enrollmentToken: t, deviceInfo: { browser: 'chrome', browserVersion: '142', extensionVersion: '0.1.0', os: 'win' } },
+        });
+      expect((await enroll(token)).statusCode).toBe(201);
+      expect(await run('token:revoke', tokenId)).toEqual(['revoked']);
+      expect((await enroll(token)).statusCode).toBe(401);
+      await expect(run('token:revoke', tokenId)).rejects.toBeInstanceOf(CliError);
+      const audit = await owner.query<{ action: string }>('SELECT action FROM audit_log WHERE tenant_id = $1 ORDER BY id', [tenantId]);
+      expect(audit.rows.map((r) => r.action)).toEqual(['tenant.create', 'admin.invite', 'enrollment_token.create', 'enrollment_token.revoke']);
+      expect((await run('tenant:list')).some((l) => l.startsWith(`${tenantId}  Gamma Ltd.  (1 devices)`))).toBe(true);
     });
 
     it('session lookups are exact-match only and invisible across tenants', async () => {
