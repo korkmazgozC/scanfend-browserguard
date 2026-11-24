@@ -15,7 +15,10 @@ const MAX_LEARN = 50;
 const IBAN_HINT = /TR\s?\d{2}/i;
 const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
 const SENDER_ATTRS = '[email],[data-hovercard-id*="@"],[title*="@"],[aria-label*="@"]';
-const ANGLE_EMAIL = /<[^<>\s@]{1,64}@[^<>\s@]{3,253}>/;
+// Message lists (Gmail grid rows, Outlook listbox options): previews there are not an opened
+// message, and warning on them would repeat on every visit to the inbox.
+const MESSAGE_LIST = '[role="grid"],[role="row"],[role="listbox"],[role="option"]';
+const ANGLE_EMAIL =/<[^<>\s@]{1,64}@[^<>\s@]{3,253}>/;
 
 interface Sender {
   domain: string;
@@ -96,7 +99,7 @@ export function installBecGuard(): void {
       const walker = document.createTreeWalker(root, SHOW_TEXT);
       for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
         const v = n.nodeValue ?? '';
-        if (!IBAN_HINT.test(v)) continue;
+        if (!IBAN_HINT.test(v) || n.parentElement?.closest(MESSAGE_LIST)) continue;
         for (const m of scan(v).matches) {
           if (m.type !== 'iban') continue;
           const iban = normalizeIban(v.slice(m.start, m.end));

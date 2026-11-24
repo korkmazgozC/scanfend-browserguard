@@ -392,6 +392,12 @@ test.describe('IBAN-change fraud in web mail (ADR-0009)', () => {
     await expect.poll(async () => (await queued(sw)).filter((e) => e.type === 'bec_warn' && e.channel === 'copy').length).toBe(1);
   });
 
+  test('message list previews never warn, only an opened message does', async ({ page }) => {
+    await page.goto('https://mail.google.com/mail/u/0/#inbox');
+    await page.waitForTimeout(2500);
+    expect(await cardShown(page)).toBe(0);
+  });
+
   test('the same page outside web mail is ignored', async ({ page }) => {
     await page.goto('https://notmail.sbg-test.com/#change');
     await page.waitForTimeout(2500);
