@@ -1,0 +1,412 @@
+// S1-07: console OIDC login, sessions, RBAC (viewer -> 403 on policy write), CSRF, events list.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { DEFAULT_POLICY, type Event } from '@sbg/contracts';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { SESSION_COOKIE, STATE_COOKIE, readCookie } from '../../src/auth/console-session.js';
+import { OpenIdService, emailFromClaims } from '../../src/auth/oidc.js';
+import { PERMISSIONS, can, permissionsOf, type Role } from '../../src/auth/rbac.js';
+import { loadConfig } from '../../src/config.js';
+import { buildServer } from '../../src/server.js';
+import { FakeConsoleStore } from '../helpers/fake-console-store.js';
+import { startFakeIdp, type FakeIdp, type FakeUser } from '../helpers/fake-oidc.js';
+import { FakeStore } from '../helpers/fake-store.js';
+
+const ORIGIN = 'https://guard.example.test';
+const A = randomUUID();
+const B = randomUUID();
+
+function setCookies(res: LightMyRequestResponse): string[] {
+  const h = res.headers['set-cookie'];
+  return h === undefined ? [] : Array.isArray(h) ? h : [h];
+}
+
+function cookieValue(res: LightMyRequestResponse, name: string): string | null {
+  const line = setCookies(res).find((c) => c.startsWith(`${name}=`));
+  return line === undefined ? null : readCookie(line.split(';')[0], name);
+}
+
+describe('RBAC matrix', () => {
+  const matrix: Record<Role, Record<keyof typeof PERMISSIONS, boolean>> = {
+    owner: { 'events:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
+    admin: { 'events:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
+    viewer: { 'events:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
+  };
+  it.each(Object.entries(matrix))('%s', (role, perms) => {
+    for (const [perm, allowed] of Object.entries(perms)) expect(can(role as Role, perm as keyof typeof PERMISSIONS), perm).toBe(allowed);
+    expect(permissionsOf(role as Role)).toEqual(Object.entries(perms).filter(([, v]) => v).map(([k]) => k));
+  });
+});
+
+describe('emailFromClaims', () => {
+  const base = { iss: 'https://idp', sub: 's' };
+  it('google/generic: only verified e-mail', () => {
+    expect(emailFromClaims('google', { ...base, email: 'a@x.test', email_verified: true })).toBe('a@x.test');
+    expect(emailFromClaims('google', { ...base, email: 'a@x.test', email_verified: false })).toBeNull();
+    expect(emailFromClaims('generic', { ...base, email: 'a@x.test' })).toBeNull();
+  });
+  it('entra: email or UPN from the single-tenant directory', () => {
+    expect(emailFromClaims('entra', { ...base, email: 'a@x.test' })).toBe('a@x.test');
+    expect(emailFromClaims('entra', { ...base, preferred_username: 'u@x.test' })).toBe('u@x.test');
+    expect(emailFromClaims('entra', { ...base, preferred_username: 'not-an-email' })).toBeNull();
+  });
+});
+
+describe('console config', () => {
+  const base = { DATABASE_URL: 'postgres://x', SBG_SECRET_KEY: randomBytes(32).toString('base64') };
+  it('is disabled without providers (empty compose variables count as unset)', () => {
+    expect(loadConfig(base).console).toBeNull();
+    expect(loadConfig({ ...base, SBG_PUBLIC_URL: ORIGIN, SBG_OIDC_ENTRA_ISSUER: '', SBG_OIDC_GOOGLE_CLIENT_ID: '' }).console).toBeNull();
+  });
+  it('requires a single-tenant Entra issuer and an https public URL', () => {
+    const entra = { SBG_OIDC_ENTRA_CLIENT_ID: 'id', SBG_OIDC_ENTRA_CLIENT_SECRET: 's' };
+    expect(() => loadConfig({ ...base, ...entra, SBG_PUBLIC_URL: ORIGIN, SBG_OIDC_ENTRA_ISSUER: 'https://login.microsoftonline.com/common/v2.0' })).toThrow(/single-tenant/);
+    const issuer = `https://login.microsoftonline.com/${randomUUID()}/v2.0`;
+    expect(() => loadConfig({ ...base, ...entra, SBG_OIDC_ENTRA_ISSUER: issuer })).toThrow(/SBG_PUBLIC_URL/);
+    expect(() => loadConfig({ ...base, ...entra, SBG_OIDC_ENTRA_ISSUER: issuer, SBG_PUBLIC_URL: 'http://guard.example.test' })).toThrow(/https/);
+    const ok = loadConfig({ ...base, ...entra, SBG_OIDC_ENTRA_ISSUER: issuer, SBG_PUBLIC_URL: `${ORIGIN}/ignored/path` });
+    expect(ok.console?.publicOrigin).toBe(ORIGIN);
+    expect(ok.console?.providers.map((p) => p.id)).toEqual(['entra']);
+  });
+});
+
+describe('console API', () => {
+  let idp: FakeIdp;
+  let store: FakeConsoleStore;
+  let app: FastifyInstance;
+  let now: number;
+
+  beforeAll(async () => {
+    idp = await startFakeIdp();
+  });
+  afterAll(async () => {
+    await idp.close();
+  });
+
+  beforeEach(async () => {
+    now = Date.now();
+    store = new FakeConsoleStore();
+    store.now = () => now;
+    const oidc = new OpenIdService([
+      { id: 'generic', kind: 'generic', issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, allowInsecureIssuer: true },
+    ]);
+    app = buildServer({
+      store: new FakeStore(),
+      secretKey: randomBytes(32),
+      now: () => now,
+      limits: { consoleLoginPerMinute: 50 },
+      console: { store, oidc, publicOrigin: ORIGIN },
+    });
+    await app.ready();
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function startLogin(): Promise<{ location: string; state: string }> {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/console/auth/login?provider=generic' });
+    expect(res.statusCode).toBe(302);
+    const state = cookieValue(res, STATE_COOKIE);
+    expect(state).not.toBeNull();
+    return { location: String(res.headers.location), state: state ?? '' };
+  }
+
+  async function callback(path: string, state: string | null): Promise<LightMyRequestResponse> {
+    return app.inject({ method: 'GET', url: path, headers: state === null ? {} : { cookie: `${STATE_COOKIE}=${state}` } });
+  }
+
+  async function login(user: FakeUser): Promise<string> {
+    const { location, state } = await startLogin();
+    const res = await callback(idp.authorize(location, user), state);
+    expect(res.statusCode, String(res.headers.location)).toBe(302);
+    expect(res.headers.location).toBe('/');
+    const session = cookieValue(res, SESSION_COOKIE);
+    if (session === null) throw new Error('no session cookie');
+    return session;
+  }
+
+  const asAdmin = (session: string, extra: Record<string, string> = {}) => ({ cookie: `${SESSION_COOKIE}=${session}`, ...extra });
+
+  async function sessionFor(role: Role, opts: { mfa?: boolean; tenant?: string } = {}): Promise<string> {
+    const email = `${role}-${randomUUID().slice(0, 8)}@corp.example.test`;
+    store.invite(opts.tenant ?? A, idp.issuer, email, role);
+    return login({ sub: randomUUID(), email, emailVerified: true, ...(opts.mfa === true ? { amr: ['pwd', 'mfa'] } : {}) });
+  }
+
+  describe('login', () => {
+    it('lists configured providers', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/auth/providers' });
+      expect(res.json()).toEqual({ providers: ['generic'] });
+    });
+
+    it('redirects to the IdP with PKCE S256, state, nonce and the public redirect_uri', async () => {
+      const { location } = await startLogin();
+      const u = new URL(location);
+      expect(u.origin).toBe(idp.issuer);
+      expect(u.searchParams.get('code_challenge_method')).toBe('S256');
+      expect(u.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/v1/console/auth/callback`);
+      expect(u.searchParams.get('state')?.length).toBeGreaterThanOrEqual(16);
+      expect(u.searchParams.get('nonce')?.length).toBeGreaterThanOrEqual(16);
+      expect(u.searchParams.get('scope')).toBe('openid email profile');
+    });
+
+    it('state cookie is __Host-, HttpOnly, Secure, SameSite=Lax and short-lived', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/auth/login?provider=generic' });
+      const line = setCookies(res).find((c) => c.startsWith(STATE_COOKIE));
+      expect(line).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=600$/);
+    });
+
+    it('rejects an unknown provider', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/auth/login?provider=google' });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('claims an invite on first login, sets a Strict session cookie and audits the login', async () => {
+      const admin = store.invite(A, idp.issuer, 'Owner@Corp.example.test', 'owner');
+      const { location, state } = await startLogin();
+      const res = await callback(idp.authorize(location, { sub: 'sub-1', email: 'owner@corp.example.test', emailVerified: true, amr: ['mfa'] }), state);
+      expect(res.headers.location).toBe('/');
+      const line = setCookies(res).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+      expect(line).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/);
+      expect(setCookies(res).some((c) => c.startsWith(`${STATE_COOKIE}=;`))).toBe(true);
+      expect(admin.sub).toBe('sub-1');
+      expect(store.auditLog).toContainEqual({ tenantId: A, actor: `admin:${admin.adminId}`, action: 'console.login_mfa', target: '' });
+      const stored = [...store.sessions.values()][0];
+      expect(stored?.mfa).toBe(true);
+      // Only the hash is stored.
+      expect([...store.sessions.keys()][0]).not.toContain(Buffer.from(cookieValue(res, SESSION_COOKIE) ?? '', 'base64url').toString('hex'));
+    });
+
+    it('a bound identity logs in by sub even if the e-mail changed', async () => {
+      store.invite(A, idp.issuer, 'old@corp.example.test', 'viewer', 'sub-2');
+      const session = await login({ sub: 'sub-2', email: 'new@corp.example.test', emailVerified: true });
+      const me = await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(session) });
+      expect(me.json()).toMatchObject({ email: 'old@corp.example.test', role: 'viewer' });
+    });
+
+    it('unknown identities and unverified e-mails are not authorized', async () => {
+      store.invite(A, idp.issuer, 'pending@corp.example.test', 'owner');
+      for (const user of [
+        { sub: 'x1', email: 'stranger@corp.example.test', emailVerified: true },
+        { sub: 'x2', email: 'pending@corp.example.test', emailVerified: false },
+        { sub: 'x3', email: 'pending@corp.example.test' },
+      ]) {
+        const { location, state } = await startLogin();
+        const res = await callback(idp.authorize(location, user), state);
+        expect(res.headers.location).toBe('/login?error=not_authorized');
+        expect(cookieValue(res, SESSION_COOKIE)).toBeNull();
+      }
+      expect(store.admins[0]?.sub).toBeNull();
+      expect(store.sessions.size).toBe(0);
+    });
+
+    it('fails closed on missing/forged state cookie, state mismatch, nonce mismatch, IdP error and expiry', async () => {
+      store.invite(A, idp.issuer, 'o@corp.example.test', 'owner');
+      const user = { sub: 's', email: 'o@corp.example.test', emailVerified: true };
+      const cases: (() => Promise<LightMyRequestResponse>)[] = [
+        async () => {
+          const { location } = await startLogin();
+          return callback(idp.authorize(location, user), null);
+        },
+        async () => {
+          const { location } = await startLogin();
+          return callback(idp.authorize(location, user), randomBytes(80).toString('base64url'));
+        },
+        async () => {
+          const first = await startLogin();
+          const second = await startLogin();
+          return callback(idp.authorize(first.location, user), second.state);
+        },
+        async () => {
+          const { location, state } = await startLogin();
+          return callback(idp.authorize(location, user, { state: 'x'.repeat(43) }), state);
+        },
+        async () => {
+          const { location, state } = await startLogin();
+          return callback(idp.authorize(location, user, { nonce: 'n'.repeat(43) }), state);
+        },
+        async () => {
+          const { state } = await startLogin();
+          return callback('/api/v1/console/auth/callback?error=access_denied&state=x', state);
+        },
+        async () => {
+          const { location, state } = await startLogin();
+          now += 11 * 60 * 1000;
+          return callback(idp.authorize(location, user), state);
+        },
+      ];
+      for (const [i, run] of cases.entries()) {
+        const res = await run();
+        expect(res.headers.location, `case ${i}`).toBe('/login?error=login_failed');
+        expect(cookieValue(res, SESSION_COOKIE), `case ${i}`).toBeNull();
+      }
+      expect(store.sessions.size).toBe(0);
+    });
+
+    it('rate-limits login attempts per IP', async () => {
+      const limited = buildServer({
+        store: new FakeStore(),
+        secretKey: randomBytes(32),
+        limits: { consoleLoginPerMinute: 2 },
+        console: { store, oidc: new OpenIdService([]), publicOrigin: ORIGIN },
+      });
+      const codes = [];
+      for (let i = 0; i < 3; i++) codes.push((await limited.inject({ method: 'GET', url: '/api/v1/console/auth/login?provider=generic' })).headers.location);
+      expect(codes[2]).toBe('/login?error=rate_limited');
+      await limited.close();
+    });
+  });
+
+  describe('sessions', () => {
+    it('/me requires a valid session', async () => {
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/me' })).statusCode).toBe(401);
+      const bogus = await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(randomBytes(32).toString('base64url')) });
+      expect(bogus.statusCode).toBe(401);
+      expect(setCookies(bogus).some((c) => c.startsWith(`${SESSION_COOKIE}=;`))).toBe(true);
+      const session = await sessionFor('viewer');
+      const me = await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(session) });
+      expect(me.statusCode).toBe(200);
+      expect(me.json()).toMatchObject({ role: 'viewer', mfa: false, permissions: ['events:read', 'policy:read'] });
+    });
+
+    it('expires after 8 hours', async () => {
+      const session = await sessionFor('viewer');
+      now += 8 * 60 * 60 * 1000 + 1;
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(session) })).statusCode).toBe(401);
+    });
+
+    it('logout revokes the session (same-origin only)', async () => {
+      const session = await sessionFor('admin');
+      const cross = await app.inject({ method: 'POST', url: '/api/v1/console/auth/logout', headers: asAdmin(session, { origin: 'https://evil.example' }) });
+      expect(cross.statusCode).toBe(403);
+      const res = await app.inject({ method: 'POST', url: '/api/v1/console/auth/logout', headers: asAdmin(session, { origin: ORIGIN }) });
+      expect(res.statusCode).toBe(204);
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/me', headers: asAdmin(session) })).statusCode).toBe(401);
+    });
+
+    it('a role change applies to existing sessions', async () => {
+      const session = await sessionFor('admin', { mfa: true });
+      const admin = store.admins[0];
+      if (admin === undefined) throw new Error('no admin');
+      admin.role = 'viewer';
+      const res = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/console/policy',
+        headers: asAdmin(session, { origin: ORIGIN }),
+        payload: { expectedVersion: 0, policy: DEFAULT_POLICY },
+      });
+      expect(res.statusCode).toBe(403);
+    });
+  });
+
+  describe('policy (acceptance: viewer gets 403)', () => {
+    const put = (session: string, body: unknown, origin: string | null = ORIGIN) =>
+      app.inject({ method: 'PUT', url: '/api/v1/console/policy', headers: asAdmin(session, origin === null ? {} : { origin }), payload: body as object });
+
+    it('every role can read; an absent policy reads as the default at version 0', async () => {
+      for (const role of ['viewer', 'admin', 'owner'] as const) {
+        const res = await app.inject({ method: 'GET', url: '/api/v1/console/policy', headers: asAdmin(await sessionFor(role)) });
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual({ version: 0, policy: DEFAULT_POLICY, updatedAt: null });
+      }
+    });
+
+    it('viewer gets 403 on policy write, even with MFA', async () => {
+      const res = await put(await sessionFor('viewer', { mfa: true }), { expectedVersion: 0, policy: DEFAULT_POLICY });
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toMatchObject({ error: 'forbidden' });
+      expect(store.policies.size).toBe(0);
+    });
+
+    it('admin without MFA gets 403 mfa_required', async () => {
+      const res = await put(await sessionFor('admin'), { expectedVersion: 0, policy: DEFAULT_POLICY });
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toMatchObject({ error: 'mfa_required' });
+    });
+
+    it('admin with MFA writes a new version, audited; stale version -> 409', async () => {
+      const session = await sessionFor('admin', { mfa: true });
+      const policy = { ...DEFAULT_POLICY, mode: 'monitor_only' as const };
+      const ok = await put(session, { expectedVersion: 0, policy });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.json()).toEqual({ version: 1 });
+      expect(store.auditLog.at(-1)).toMatchObject({ tenantId: A, action: 'policy.update', target: 'v1' });
+      const read = await app.inject({ method: 'GET', url: '/api/v1/console/policy', headers: asAdmin(session) });
+      expect(read.json()).toMatchObject({ version: 1, policy: { ...policy, version: 1 } });
+      expect((await put(session, { expectedVersion: 0, policy })).statusCode).toBe(409);
+    });
+
+    it('rejects invalid bodies and cross-site writes', async () => {
+      const session = await sessionFor('owner', { mfa: true });
+      expect((await put(session, { expectedVersion: 0, policy: { ...DEFAULT_POLICY, extra: 1 } })).statusCode).toBe(400);
+      expect((await put(session, { expectedVersion: 0, policy: DEFAULT_POLICY, tenantId: B })).statusCode).toBe(400);
+      expect((await put(session, { expectedVersion: 0, policy: DEFAULT_POLICY }, null)).statusCode).toBe(403);
+      expect((await put(session, { expectedVersion: 0, policy: DEFAULT_POLICY }, 'https://evil.example')).statusCode).toBe(403);
+      const sfs = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/console/policy',
+        headers: asAdmin(session, { origin: ORIGIN, 'sec-fetch-site': 'same-site' }),
+        payload: { expectedVersion: 0, policy: DEFAULT_POLICY },
+      });
+      expect(sfs.statusCode).toBe(403);
+      expect(store.policies.size).toBe(0);
+    });
+  });
+
+  describe('events', () => {
+    function addEvent(tenantId: string, e: Partial<Event> & { ts: string }): Event {
+      const event: Event = { id: randomUUID(), type: 'dlp', ...e };
+      store.events.push({ tenantId, userEmail: 'user@corp.example.test', event });
+      return event;
+    }
+
+    it('lists only the session tenant events, newest first, without extension details', async () => {
+      addEvent(A, { ts: '2026-11-20T10:00:00.000Z', domain: 'chatgpt.com', counts: { tckn: 2 }, action: 'warn' });
+      addEvent(A, {
+        ts: '2026-11-21T10:00:00.000Z',
+        type: 'extension_inventory',
+        extensions: [{ id: 'abc', name: '<img src=x onerror=alert(1)>', version: '1', permissions: [], installType: 'normal' }],
+      });
+      addEvent(B, { ts: '2026-11-22T10:00:00.000Z', domain: 'b-only.example' });
+      const session = await sessionFor('viewer');
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/events', headers: asAdmin(session) });
+      expect(res.statusCode).toBe(200);
+      const body = res.json<{ events: Record<string, unknown>[] }>();
+      expect(body.events.map((e) => e['type'])).toEqual(['extension_inventory', 'dlp']);
+      expect(body.events[0]).toMatchObject({ extensionCount: 1 });
+      expect(body.events[0]).not.toHaveProperty('extensions');
+      expect(JSON.stringify(body)).not.toContain('b-only.example');
+    });
+
+    it('ignores any tenant id in the query string', async () => {
+      addEvent(B, { ts: '2026-11-22T10:00:00.000Z' });
+      const res = await app.inject({ method: 'GET', url: `/api/v1/console/events?tenantId=${B}`, headers: asAdmin(await sessionFor('owner')) });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('paginates with a (ts, id) cursor and filters by type', async () => {
+      for (let i = 0; i < 5; i++) addEvent(A, { ts: `2026-11-2${i}T10:00:00.000Z`, type: i % 2 === 0 ? 'dlp' : 'clickfix' });
+      const session = await sessionFor('viewer');
+      const first = await app.inject({ method: 'GET', url: '/api/v1/console/events?limit=2', headers: asAdmin(session) });
+      const p1 = first.json<{ events: { ts: string }[]; next: { beforeTs: string; beforeId: string } | null }>();
+      expect(p1.events.map((e) => e.ts.slice(8, 10))).toEqual(['24', '23']);
+      expect(p1.next).not.toBeNull();
+      const second = await app.inject({
+        method: 'GET',
+        url: `/api/v1/console/events?limit=2&beforeTs=${p1.next?.beforeTs ?? ''}&beforeId=${p1.next?.beforeId ?? ''}`,
+        headers: asAdmin(session),
+      });
+      expect(second.json<{ events: { ts: string }[] }>().events.map((e) => e.ts.slice(8, 10))).toEqual(['22', '21']);
+      const dlp = await app.inject({ method: 'GET', url: '/api/v1/console/events?type=dlp', headers: asAdmin(session) });
+      expect(dlp.json<{ events: unknown[]; next: unknown }>()).toMatchObject({ next: null });
+      expect(dlp.json<{ events: unknown[] }>().events).toHaveLength(3);
+      for (const bad of ['limit=0', 'limit=201', 'type=nope', `beforeTs=2026-11-20T10:00:00.000Z`]) {
+        expect((await app.inject({ method: 'GET', url: `/api/v1/console/events?${bad}`, headers: asAdmin(session) })).statusCode, bad).toBe(400);
+      }
+    });
+
+    it('requires a session', async () => {
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/events' })).statusCode).toBe(401);
+    });
+  });
+});

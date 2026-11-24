@@ -1,8 +1,9 @@
-import type { FastifyRequest } from 'fastify';
-import { requestPath } from './auth/device.js';
+import { OpenIdService } from './auth/oidc.js';
 import { loadConfig } from './config.js';
 import { createPool } from './db/pool.js';
+import { PgConsoleStore } from './db/console-store.js';
 import { PgStore } from './db/store.js';
+import { loggerOptions } from './lib/logger.js';
 import { buildServer } from './server.js';
 
 async function main(): Promise<void> {
@@ -12,15 +13,16 @@ async function main(): Promise<void> {
     store: new PgStore(pool),
     secretKey: config.secretKey,
     trustProxyHops: config.trustProxyHops,
-    logger: {
-      level: config.logLevel,
-      // Log method, path (no query string) and correlation id only: no headers, bodies,
-      // tokens, secrets or e-mail addresses (docs/SECURITY.md §4).
-      serializers: {
-        req: (req: FastifyRequest) => ({ id: req.id, method: req.method, url: requestPath(req.url) }),
-      },
-      redact: { paths: ['req.headers', 'headers.authorization'], remove: true },
-    },
+    ...(config.console !== null
+      ? {
+          console: {
+            store: new PgConsoleStore(pool),
+            oidc: new OpenIdService(config.console.providers),
+            publicOrigin: config.console.publicOrigin,
+          },
+        }
+      : {}),
+    logger: loggerOptions(config.logLevel),
   });
 
   const shutdown = (): void => {

@@ -37,7 +37,7 @@ curl -sI https://$SBG_DOMAIN/ | grep -i strict-transport    # HSTS başlığı g
 
 ## İlk kiracı ve kayıt anahtarı
 
-Konsol (S1-07) gelene kadar kiracı ve kayıt anahtarı sahip rolüyle elle oluşturulur.
+Kiracı ve kayıt anahtarı (konsolda yönetim ekranı gelene kadar) sahip rolüyle elle oluşturulur.
 Kayıt anahtarının **sadece SHA-256 özeti** saklanır; anahtarın kendisi yönetilen politikaya
 (`enrollmentToken`) yazılır ve başka yerde tutulmaz.
 
@@ -54,6 +54,37 @@ echo "enrollmentToken: $TOKEN"   # yönetilen politikaya yaz, sonra terminal ge�
 ```
 
 Anahtarı iptal etmek: `UPDATE enrollment_tokens SET revoked_at = now() WHERE id = '...';`
+
+## Yönetim konsolu (OIDC girişi)
+
+Konsol statik dosyalarını derleyip Caddy'ye verin ve en az bir kimlik sağlayıcı tanımlayın:
+
+```bash
+pnpm --filter @sbg/console build          # apps/console/dist
+# infra/.env:
+#   CONSOLE_DIST=../apps/console/dist
+#   SBG_OIDC_ENTRA_ISSUER=https://login.microsoftonline.com/<dizin-kimliği>/v2.0
+#   SBG_OIDC_ENTRA_CLIENT_ID=...  SBG_OIDC_ENTRA_CLIENT_SECRET=...
+#   (veya SBG_OIDC_GOOGLE_CLIENT_ID / SBG_OIDC_GOOGLE_CLIENT_SECRET)
+docker compose -f infra/docker-compose.yml up -d --build
+```
+
+Sağlayıcıda kaydedilecek yönlendirme adresi: `https://$SBG_DOMAIN/api/v1/console/auth/callback`.
+Entra için **tek kiracılı** (dizin kimliğiyle) issuer zorunludur; `common`/`organizations` reddedilir.
+
+**İlk yönetici daveti.** Yönetici satırı e-posta ve issuer ile davet olarak eklenir; ilk girişte
+kimlik sağlayıcının `sub` değeri bu satıra bağlanır (sonraki girişler `sub` ile eşleşir).
+Google'da e-posta yalnızca `email_verified=true` ise kabul edilir.
+
+```bash
+docker compose -f infra/docker-compose.yml exec -T postgres   psql -U "${POSTGRES_USER:-sbg_owner}" -d "${POSTGRES_DB:-sbg}" <<'SQL'
+INSERT INTO admins (tenant_id, oidc_issuer, email, role)
+VALUES ('<tenant_id>', 'https://login.microsoftonline.com/<dizin-kimliği>/v2.0', 'it@ornek.com.tr', 'owner');
+SQL
+```
+
+Roller: `owner` (her şey), `admin` (politika yazma), `viewer` (salt okuma). Politika değiştirmek
+için oturumun MFA ile açılmış olması gerekir (ID token `amr` içinde `mfa`). Oturum 8 saat sürer.
 
 ## Günlük bakım (bölümler + 90 gün saklama)
 

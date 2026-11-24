@@ -6,12 +6,14 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node dist/bundle/index.js",
-    "migrate": "node ../../packages/db/src/migrate.ts"
+    "migrate": "node ../../packages/db/src/migrate.ts",
+    "dev:console": "node test/dev/run.mjs"
   },
   "dependencies": {
     "@sbg/contracts": "workspace:*",
     "@sbg/db": "workspace:*",
     "fastify": "5.12.8",
+    "openid-client": "6.9.1",
     "pg": "8.23.1",
     "zod": "3.25.76"
   },
@@ -19,6 +21,7 @@
     "@testcontainers/postgresql": "12.2.1",
     "@types/pg": "8.23.1",
     "esbuild": "0.28.2",
+    "jose": "6.2.18",
     "testcontainers": "12.2.1"
   }
 }

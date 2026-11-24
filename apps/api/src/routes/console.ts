@@ -1,0 +1,92 @@
+// Console data routes. Every route: session preHandler -> RBAC preHandler; tenant from session.
+import {
+  ConsoleEventsResponse,
+  ConsoleMe,
+  ConsolePolicyResponse,
+  ConsolePolicyUpdate,
+  DEFAULT_POLICY,
+  EventType,
+  Policy,
+  type ConsoleEvent,
+  type Event,
+} from '@sbg/contracts';
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
+import { z } from 'zod';
+import { requireAdmin, requirePermission } from '../auth/console-session.js';
+import { permissionsOf } from '../auth/rbac.js';
+import type { ConsoleStore, EventRow } from '../db/console-store.js';
+import { sendError } from '../lib/errors.js';
+
+export interface ConsoleDeps {
+  store: ConsoleStore;
+  sessionAuth: preHandlerAsyncHookHandler;
+  sameOrigin: preHandlerAsyncHookHandler;
+}
+
+const EventsQuery = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+    type: EventType.optional(),
+    beforeTs: z.string().datetime().optional(),
+    beforeId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine((q) => (q.beforeTs === undefined) === (q.beforeId === undefined), 'cursor needs beforeTs and beforeId');
+
+export function toConsoleEvent(row: EventRow): ConsoleEvent {
+  const { extensions, ...rest }: Event = row.event;
+  const out: ConsoleEvent = { ...rest, userEmail: row.userEmail };
+  if (extensions !== undefined) out.extensionCount = extensions.length;
+  return out;
+}
+
+export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
+  const auth = deps.sessionAuth;
+
+  app.get('/api/v1/console/me', { preHandler: auth }, async (request) => {
+    const admin = requireAdmin(request);
+    return ConsoleMe.parse({ email: admin.email, role: admin.role, mfa: admin.mfa, permissions: permissionsOf(admin.role) });
+  });
+
+  app.get('/api/v1/console/events', { preHandler: [auth, requirePermission('events:read')] }, async (request, reply) => {
+    const admin = requireAdmin(request);
+    const q = EventsQuery.safeParse(request.query);
+    if (!q.success) return sendError(request, reply, 400, 'invalid_request');
+    const { limit, type, beforeTs, beforeId } = q.data;
+    const rows = await deps.store.listEvents(admin.tenantId, {
+      limit: limit + 1,
+      ...(type !== undefined ? { type } : {}),
+      ...(beforeTs !== undefined && beforeId !== undefined ? { before: { ts: beforeTs, id: beforeId } } : {}),
+    });
+    const page = rows.slice(0, limit).map(toConsoleEvent);
+    const last = page[page.length - 1];
+    const next = rows.length > limit && last !== undefined ? { beforeTs: last.ts, beforeId: last.id } : null;
+    // Parsing the response guarantees nothing outside the console contract is sent.
+    return ConsoleEventsResponse.parse({ events: page, next });
+  });
+
+  app.get('/api/v1/console/policy', { preHandler: [auth, requirePermission('policy:read')] }, async (request, reply) => {
+    const admin = requireAdmin(request);
+    const stored = await deps.store.getPolicy(admin.tenantId);
+    if (stored === null) return ConsolePolicyResponse.parse({ version: 0, policy: DEFAULT_POLICY, updatedAt: null });
+    const policy = Policy.safeParse(stored.body);
+    if (!policy.success) {
+      request.log.error({ policyInvalid: true }, 'stored policy failed validation');
+      return sendError(request, reply, 500, 'internal_error');
+    }
+    return ConsolePolicyResponse.parse({ version: stored.version, policy: policy.data, updatedAt: stored.updatedAt.toISOString() });
+  });
+
+  app.put(
+    '/api/v1/console/policy',
+    { preHandler: [deps.sameOrigin, auth, requirePermission('policy:write')] },
+    async (request, reply) => {
+      const admin = requireAdmin(request);
+      const body = ConsolePolicyUpdate.safeParse(request.body);
+      if (!body.success) return sendError(request, reply, 400, 'invalid_request');
+      const result = await deps.store.updatePolicy(admin.tenantId, body.data.expectedVersion, body.data.policy, `admin:${admin.adminId}`);
+      if (!result.ok) return sendError(request, reply, 409, 'conflict');
+      return { version: result.version };
+    },
+  );
+}
