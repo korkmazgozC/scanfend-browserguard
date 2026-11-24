@@ -123,11 +123,57 @@ jobs:
           name: sbom
           path: sbom-*.cdx.json
 
+  # SECURITY.md §6 "Her sürüm": OWASP ZAP full scan of the whole stack (Caddy + API + console) on a
+  # throwaway localhost deployment with random secrets. Rules: infra/zap/rules.tsv (FAIL entries
+  # fail the release). ZAP runs in Caddy's network namespace, so https://localhost is the stack.
+  zap:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sbg/console run build
+      - name: Throwaway infra/.env (random secrets, localhost)
+        run: |
+          {
+            echo "SBG_DOMAIN=localhost"
+            echo "ACME_EMAIL=ci@example.invalid"
+            echo "SECURITY_CONTACT=mailto:security@example.invalid"
+            echo "SECURITY_TXT_EXPIRES=$(date -u -d '+300 days' +%Y-%m-%dT00:00:00Z)"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
+            echo "SBG_APP_PASSWORD=$(openssl rand -hex 32)"
+            echo "SBG_SECRET_KEY=$(openssl rand -base64 32)"
+            echo "CONSOLE_DIST=../apps/console/dist"
+          } > infra/.env
+      - name: Start the stack
+        run: |
+          docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+          for _ in $(seq 90); do curl -skf https://localhost/.well-known/security.txt >/dev/null && exit 0; sleep 2; done
+          docker compose -f infra/docker-compose.yml --env-file infra/.env logs --tail 50; exit 1
+      - name: ZAP full scan
+        run: |
+          mkdir -p zap && cp infra/zap/rules.tsv zap/ && chmod -R 777 zap
+          docker run --rm --network container:sbg-caddy-1 -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable             zap-full-scan.py -t https://localhost/ -m 2 -T 20 -I -c rules.tsv -J zap.json -r zap.html
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap/zap.*
+
   # Store package (Chrome Web Store / Edge Add-ons) on version tags; the tag must match manifest.json.
   package:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    needs: [checks, e2e, image]
+    needs: [checks, e2e, image, zap]
+    # SECURITY.md §1 two-person rule: add required reviewers to the "release" environment in
+    # GitHub (Settings → Environments); the job then waits for a second person's approval.
+    environment: release
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -137,6 +183,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @sbg/extension run build
+      - name: Reproducible build (SECURITY.md §1)
+        run: |
+          sum() { (cd apps/extension/dist && find . -type f ! -name '*.map' | sort | xargs sha256sum | sha256sum); }
+          first=$(sum); rm -rf apps/extension/dist; pnpm --filter @sbg/extension run build; test "$first" = "$(sum)"
+          echo "extension build digest: $first"
       - name: Check tag matches manifest version
         run: test "v$(node -p "require('./apps/extension/dist/manifest.json').version")" = "${GITHUB_REF_NAME}"
       - name: Zip extension
