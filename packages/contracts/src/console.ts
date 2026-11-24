@@ -9,7 +9,7 @@ import { Policy } from './policy.js';
 export const ConsoleRole = z.enum(['owner', 'admin', 'viewer']);
 export type ConsoleRole = z.infer<typeof ConsoleRole>;
 
-export const ConsolePermission = z.enum(['events:read', 'devices:read', 'policy:read', 'policy:write', 'admins:manage']);
+export const ConsolePermission = z.enum(['events:read', 'devices:read', 'reports:read', 'policy:read', 'policy:write', 'admins:manage']);
 export type ConsolePermission = z.infer<typeof ConsolePermission>;
 
 export const ConsoleProviders = z.object({ providers: z.array(z.enum(['entra', 'google', 'generic'])).max(3) }).strict();

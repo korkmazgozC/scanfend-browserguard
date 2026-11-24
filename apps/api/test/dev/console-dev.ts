@@ -88,6 +88,33 @@ for (const e of demo) {
   ]);
 }
 
+// Report rollups (S4-03): daily AI usage and scored extensions, as ingest would write them.
+for (let d = 0; d < 14; d++) {
+  for (const [user, tool, visits] of [
+    ['user1@demo.example.test', 'chatgpt', 6],
+    ['user2@demo.example.test', 'chatgpt', 3],
+    ['user1@demo.example.test', 'gemini', 2],
+    ['user3@demo.example.test', 'claude', 1],
+  ] as const) {
+    await owner.query(
+      `INSERT INTO ai_usage_daily (tenant_id, user_email, ai_tool, day, visits)
+       VALUES ($1, $2, $3, (now() AT TIME ZONE 'Europe/Istanbul')::date - $4::int, $5)`,
+      [tenantId, user, tool, d, visits + (d % 3)],
+    );
+  }
+}
+for (const [extId, name, perms, risk] of [
+  ['b'.repeat(32), 'Free VPN Proxy', ['proxy', '<all_urls>', 'webRequest'], 80],
+  ['c'.repeat(32), 'Coupon Finder', ['tabs', 'cookies', '<all_urls>'], 75],
+  ['d'.repeat(32), 'Dark Reader', ['storage', '<all_urls>'], 40],
+] as const) {
+  await owner.query(
+    `INSERT INTO extensions (tenant_id, device_id, ext_id, name, version, install_type, permissions, risk_score)
+     VALUES ($1, $2, $3, $4, '1.0.0', 'normal', $5, $6)`,
+    [tenantId, deviceId, extId, name, JSON.stringify(perms), risk],
+  );
+}
+
 const appUrl = new URL(ownerUrl);
 appUrl.username = 'sbg_app';
 appUrl.password = appPassword;

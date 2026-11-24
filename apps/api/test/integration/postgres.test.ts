@@ -335,7 +335,7 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
           makeEvent({ type: 'ai_usage', aiTool: 'claude', domain: 'claude.ai' }),
           makeEvent({
             type: 'extension_inventory',
-            extensions: [{ id: 'abc', name: 'Some Ext', version: '1.0', permissions: ['tabs'], installType: 'normal' }],
+            extensions: [{ id: 'abc', name: 'Some Ext', version: '1.0', permissions: ['tabs', '<all_urls>'], installType: 'normal' }],
           }),
         ],
       };
@@ -348,8 +348,9 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
         [B.id],
       );
       expect(usage.rows).toEqual([{ visits: 2, user_email: 'user@beta.example' }]);
-      const ext = await owner.query('SELECT ext_id FROM extensions WHERE device_id = $1', [B.deviceId]);
-      expect(ext.rows).toEqual([{ ext_id: 'abc' }]);
+      const ext = await owner.query('SELECT ext_id, risk_score FROM extensions WHERE device_id = $1', [B.deviceId]);
+      expect(ext.rows[0]).toMatchObject({ risk_score: 50 }); // S3-05: <all_urls> 40 + tabs 10
+      expect(ext.rows).toEqual([{ ext_id: 'abc', risk_score: 50 }]);
       const seen = await owner.query<{ last_seen_at: Date | null }>('SELECT last_seen_at FROM devices WHERE id = $1', [B.deviceId]);
       expect(seen.rows[0]?.last_seen_at).not.toBeNull();
       // Stored under B only.
@@ -518,6 +519,65 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(body.devices.at(-1)?.health).toBe('revoked');
       const onlyStale = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/devices?health=stale', headers: headers(session) });
       expect(onlyStale.json<{ devices: { id: string }[] }>().devices.map((d) => d.id).sort()).toEqual([ids['never'], ids['stale']].sort());
+    });
+
+    it('S4-03: report aggregates count only the tenant and the Istanbul-day range', async () => {
+      const ev = async (tenant: { id: string; deviceId: string }, type: string, ts: string, extra: Record<string, unknown>) => {
+        const id = randomUUID();
+        await owner.query('INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, $4, $5, $6)', [
+          id,
+          tenant.id,
+          tenant.deviceId,
+          type,
+          ts,
+          JSON.stringify({ id, type, ts, ...extra }),
+        ]);
+      };
+      // Range 2026-10-10..2026-10-11 (Istanbul, UTC+3): [2026-10-09T21:00Z, 2026-10-11T21:00Z)
+      await ev(A, 'dlp', '2026-10-09T21:00:00.000Z', { aiTool: 'chatgpt', action: 'monitor', counts: { tckn: 2, card: 1 } });
+      await ev(A, 'dlp', '2026-10-11T20:59:59.000Z', { aiTool: 'chatgpt', action: 'block', counts: { tckn: 3 } });
+      await ev(A, 'dlp', '2026-10-11T21:00:00.000Z', { aiTool: 'chatgpt', action: 'monitor', counts: { tckn: 100 } }); // 12 Oct
+      await ev(A, 'dlp', '2026-10-09T20:59:59.000Z', { aiTool: 'chatgpt', action: 'monitor', counts: { tckn: 100 } }); // 9 Oct
+      await ev(A, 'clickfix', '2026-10-10T08:00:00.000Z', { domain: 'verify-human.example', action: 'block' });
+      await ev(A, 'clickfix', '2026-10-10T09:00:00.000Z', { domain: 'verify-human.example', action: 'block' });
+      await ev(A, 'password_reuse', '2026-10-10T10:00:00.000Z', { domain: 'forum.example', action: 'monitor' });
+      await ev(B, 'dlp', '2026-10-10T10:00:00.000Z', { aiTool: 'gemini', action: 'monitor', counts: { iban: 50 } });
+      await ev(B, 'clickfix', '2026-10-10T10:00:00.000Z', { domain: 'b-only.example' });
+      await owner.query(
+        `INSERT INTO ai_usage_daily (tenant_id, user_email, ai_tool, day, visits) VALUES
+           ($1, 'u1@alpha.example', 'chatgpt', '2026-10-10', 3), ($1, 'u2@alpha.example', 'chatgpt', '2026-10-11', 4),
+           ($1, 'u1@alpha.example', 'chatgpt', '2026-10-12', 99), ($2, 'b@beta.example', 'gemini', '2026-10-10', 7)`,
+        [A.id, B.id],
+      );
+      await owner.query(
+        `INSERT INTO extensions (tenant_id, device_id, ext_id, name, version, install_type, permissions, risk_score)
+         VALUES ($1, $2, 'risky', 'Risky <b>Ext</b>', '1', 'normal', '["<all_urls>","cookies"]', 65),
+                ($3, $4, 'b-ext', 'B only', '1', 'normal', '["debugger"]', 45)`,
+        [A.id, A.deviceId, B.id, B.deviceId],
+      );
+
+      const raw = await new PgConsoleStore(appPool).reportData(A.id, { from: '2026-10-10', to: '2026-10-11' });
+      expect(raw.tenantName).toBe('alpha');
+      expect(raw.devices).toBe(1);
+      expect(raw.aiUsage).toEqual([{ tool: 'chatgpt', users: 2, visits: 7 }]);
+      expect(raw.dlp.sort((x, y) => x.type.localeCompare(y.type))).toEqual([
+        { tool: 'chatgpt', type: 'card', count: 1 },
+        { tool: 'chatgpt', type: 'tckn', count: 5 },
+      ]);
+      expect(raw.dlpActions).toEqual([
+        { key: 'block', count: 1 },
+        { key: 'monitor', count: 1 },
+      ]);
+      expect(raw.clickfix).toEqual({ total: 2, domains: [{ key: 'verify-human.example', count: 2 }] });
+      expect(raw.passwordReuse).toEqual({ total: 1, domains: [{ key: 'forum.example', count: 1 }] });
+      expect(raw.extensions.find((e) => e.extId === 'risky')).toEqual({
+        extId: 'risky',
+        name: 'Risky <b>Ext</b>',
+        risk: 65,
+        devices: 1,
+        permissions: ['<all_urls>', 'cookies'],
+      });
+      expect(JSON.stringify(raw)).not.toMatch(/b-only|B only|gemini|beta/);
     });
 
     it('session lookups are exact-match only and invisible across tenants', async () => {

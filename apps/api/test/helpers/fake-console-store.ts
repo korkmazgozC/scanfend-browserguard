@@ -17,6 +17,7 @@ import type {
   StoredPolicy,
 } from '../../src/db/console-store.js';
 import { HEALTH_RANK, nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
+import type { ReportRange, ReportRaw } from '../../src/report/model.js';
 
 export interface FakeAdmin {
   adminId: string;
@@ -36,6 +37,9 @@ export class FakeConsoleStore implements ConsoleStore {
   private readonly policyActors = new Map<string, string>();
   readonly auditLog: { tenantId: string; actor: string; action: string; target: string }[] = [];
   now: () => number = Date.now;
+  /** Canned report aggregates per tenant (the SQL is covered by the PostgreSQL integration test). */
+  readonly reports = new Map<string, ReportRaw>();
+  readonly reportCalls: { tenantId: string; range: ReportRange }[] = [];
 
   invite(tenantId: string, issuer: string, email: string, role: Role, sub: string | null = null): FakeAdmin {
     const a: FakeAdmin = { adminId: randomUUID(), tenantId, issuer, sub, email, role };
@@ -126,6 +130,24 @@ export class FakeConsoleStore implements ConsoleStore {
 
   private emailOf(actor: string | undefined): string | null {
     return this.admins.find((a) => `admin:${a.adminId}` === actor)?.email ?? null;
+  }
+
+  async reportData(tenantId: string, range: ReportRange): Promise<ReportRaw> {
+    this.reportCalls.push({ tenantId, range });
+    return (
+      this.reports.get(tenantId) ?? {
+        tenantName: '',
+        policy: this.policies.get(tenantId)?.body ?? null,
+        devices: 0,
+        users: 0,
+        aiUsage: [],
+        dlp: [],
+        dlpActions: [],
+        extensions: [],
+        clickfix: { total: 0, domains: [] },
+        passwordReuse: { total: 0, domains: [] },
+      }
+    );
   }
 
   async audit(tenantId: string, actor: string, action: string, target: string): Promise<void> {
