@@ -1,0 +1,193 @@
+# Mimari — Scanfend Browser Guard
+
+**İlke:** Karar cihazda verilir; sunucuya sadece olay özeti gider.
+
+```
+Tarayıcı (Chrome / Edge)                          Sunucu (Türkiye, tek VM)
+┌──────────────────────────────────────┐          ┌──────────────────────────┐
+│ main-world/clipboard-hook.ts         │          │ Caddy (TLS)              │
+│   └─ CustomEvent ──┐                 │          │   ├─ /api  → Fastify     │
+│ content/ (izole)   ▼                 │          │   └─ /     → console SPA │
+│   dlp.ts  password.ts  phishing.ts   │  HTTPS   │ Fastify API              │
+│   ui/ (closed Shadow DOM)            │◄────────►│   enroll/policy/events/  │
+│        │ chrome.runtime.sendMessage  │  olay +  │   intel/console          │
+│ background/ (service worker)         │  politika│ PostgreSQL 16 (RLS)      │
+│   enroll  policy  queue  transport   │          │ report worker (PDF)      │
+│   inventory  dnr-rules  heartbeat    │          └──────────────────────────┘
+└──────────────────────────────────────┘
+```
+
+## Repo yapısı
+
+```text
+apps/
+  extension/
+    manifest.json
+    managed_schema.json
+    src/background/   index.ts enroll.ts policy.ts queue.ts transport.ts inventory.ts dnr.ts heartbeat.ts
+    src/content/      index.ts dlp.ts password.ts phishing.ts clickfix-bridge.ts ui/
+    src/main-world/   clipboard-hook.ts
+    src/pages/        blocked.html blocked.ts welcome.html welcome.ts
+    src/shared/       messages.ts (Zod şemaları) storage.ts logger.ts
+    locales/          tr.json en.json
+  api/
+    src/routes/       enroll.ts policy.ts events.ts intel.ts console/*.ts
+    src/auth/         device.ts oidc.ts rbac.ts
+    src/db/           pool.ts with-tenant.ts
+  console/            React + Vite
+packages/
+  detectors-tr/       tckn.ts vkn.ts iban.ts card.ts bulk.ts scan.ts index.ts
+  ai-catalog/         catalog.ts (alan adı → araç adı, giriş seçicileri)
+  contracts/          event.ts policy.ts enroll.ts (Zod, eklenti ve API ortak)
+  db/                 migrations/*.sql
+infra/                docker-compose.yml Caddyfile backup.sh
+test/malicious-pages/ fake-login.html clickfix.html xss-event.html
+docs/
+```
+
+## Manifest (MVP, değişmesi ADR ister)
+
+```json
+{
+  "manifest_version": 3,
+  "name": "__MSG_appName__",
+  "default_locale": "tr",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "alarms", "management", "declarativeNetRequest", "identity", "identity.email"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "storage": { "managed_schema": "managed_schema.json" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["clipboard-hook.js"], "run_at": "document_start", "all_frames": true, "world": "MAIN" },
+    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start", "all_frames": true }
+  ],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'" },
+  "web_accessible_resources": []
+}
+```
+
+Notlar:
+- `externally_connectable` tanımlanmaz (web sayfaları eklentiye mesaj gönderemez).
+- `identity.email`: yönetilen profilde `chrome.identity.getProfileUserInfo` ile kullanıcı e-postası.
+- DLP mantığı `content.js` içinde sadece AI kataloğundaki alan adlarında etkinleşir.
+
+## Yönetilen politika şeması (`managed_schema.json`)
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "tenantId": { "type": "string" },
+    "enrollmentToken": { "type": "string" },
+    "apiBaseUrl": { "type": "string" },
+    "privacyNoticeUrl": { "type": "string" }
+  }
+}
+```
+
+## Mesaj ve veri sözleşmeleri (`packages/contracts`)
+
+```ts
+// event.ts — sunucuya giden TEK olay biçimi. Alan eklemek ADR ister.
+export const EventType = z.enum([
+  'dlp', 'ai_usage', 'password_reuse', 'phishing_block', 'phishing_warn',
+  'clickfix', 'extension_inventory', 'heartbeat', 'error',
+]);
+
+export const Event = z.object({
+  id: z.string().uuid(),                 // cihazda üretilir, tekrar gönderimde idempotent
+  type: EventType,
+  ts: z.string().datetime(),
+  domain: z.string().max(253).optional(), // sadece eTLD+1, yol ve sorgu YOK
+  aiTool: z.string().max(64).optional(),  // katalog anahtarı
+  action: z.enum(['monitor', 'warn', 'warn_override', 'mask', 'block']).optional(),
+  channel: z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation']).optional(),
+  counts: z.record(z.enum(['tckn', 'vkn', 'iban', 'card', 'email_bulk', 'phone_bulk']), z.number().int().min(0).max(10000)).optional(),
+  overrideReason: z.string().max(200).optional(), // kullanıcının yazdığı gerekçe
+  fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int() }).optional(),
+  extensions: z.array(z.object({
+    id: z.string().max(64), name: z.string().max(128), version: z.string().max(32),
+    permissions: z.array(z.string().max(128)).max(100), installType: z.string().max(32),
+  })).max(500).optional(),
+  errorCode: z.string().max(64).optional(),
+}).strict();
+
+export const EventBatch = z.object({ events: z.array(Event).min(1).max(200) }).strict();
+```
+
+Olayda **asla** bulunmaz: metin içeriği, eşleşen değerler, şifre veya özeti, tam URL,
+sayfa başlığı, DOM parçası.
+
+## API
+
+| Uç | Kimlik | Açıklama |
+| --- | --- | --- |
+| `POST /api/v1/enroll` | enrollmentToken | `{tenantId, enrollmentToken, deviceInfo}` → `{deviceId, deviceSecret}` |
+| `GET /api/v1/policy` | cihaz | Güncel politika + `etag`; `If-None-Match` destekler |
+| `POST /api/v1/events` | cihaz | `EventBatch`; 200 olaya kadar; cihaz başı 60 istek/dk |
+| `GET /api/v1/intel/blocklist` | cihaz | Kiracıya özel + genel engel listesi, sürümlü |
+| `/api/v1/console/*` | OIDC oturumu + RBAC | Konsol uçları |
+
+Cihaz kimlik doğrulaması: `Authorization: Device <deviceId>.<HMAC-SHA256(deviceSecret, method|path|ts|sha256(body))>`
+ve `X-Ts` başlığı; ±5 dakika saat toleransı; `deviceSecret` sunucuda Argon2id özeti olarak saklanır.
+
+## Veritabanı (özet)
+
+```sql
+-- Her tabloda tenant_id ve RLS:
+-- ALTER TABLE x ENABLE ROW LEVEL SECURITY;
+-- CREATE POLICY tenant_isolation ON x USING (tenant_id = current_setting('app.tenant_id')::uuid);
+tenants(id, name, created_at)
+enrollment_tokens(id, tenant_id, token_hash, expires_at, revoked_at)
+devices(id, tenant_id, secret_hash, user_email, browser, last_seen_at, revoked_at)
+policies(tenant_id, version, body jsonb, updated_by, updated_at)
+events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümleme, 90 gün saklama
+ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)
+extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)
+admins(id, tenant_id, oidc_sub, email, role)
+audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
+```
+
+Uygulama kullanıcısı tablo sahibi değildir (RLS atlanamaz). `with-tenant.ts` her istekte
+`SET LOCAL app.tenant_id` yapan bir işlem sarmalayıcısıdır; başka yoldan sorgu yasak.
+
+## Politika biçimi (`packages/contracts/policy.ts`)
+
+```ts
+export const Action = z.enum(['monitor', 'warn', 'mask', 'block']);
+export const Policy = z.object({
+  version: z.number().int(),
+  mode: z.enum(['monitor_only', 'enforce']),   // Gölge AI Raporu = monitor_only
+  dlp: z.object({
+    enabled: z.boolean(),
+    actions: z.record(z.enum(['tckn','vkn','iban','card','email_bulk','phone_bulk']), Action),
+    allowedAiTools: z.array(z.string()),      // bu araçlarda DLP yine çalışır, sadece "izinli" raporlanır
+  }),
+  password: z.object({ enabled: z.boolean(), idpDomains: z.array(z.string()), allowDomains: z.array(z.string()) }),
+  phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string() }),
+  clickfix: z.object({ enabled: z.boolean(), action: z.enum(['warn', 'block']) }),
+  privacyNoticeUrl: z.string().url().optional(),
+}).strict();
+```
+
+## Eklenti iç akışları
+
+**DLP (yapıştırma):** `content/dlp.ts` → `paste` olayını capture fazında dinler →
+`clipboardData.getData('text/plain')` → `detectors-tr.scan()` → politika eylemi:
+`block` ise `preventDefault()` + uyarı; `mask` ise `preventDefault()` + maskelenmiş metni
+`document.execCommand('insertText')` ile ekle; `warn` ise `preventDefault()` + uyarı kartı,
+kullanıcı "Devam et" derse gerekçe al ve orijinal metni ekle. Her durumda olay kuyruğa.
+
+**ClickFix:** `main-world/clipboard-hook.ts` sayfa kodundan önce çalışır;
+`navigator.clipboard.writeText`, `navigator.clipboard.write` ve `DataTransfer.prototype.setData`
+sarılır, orijinal referanslar kapanışta saklanır, sarmalayıcılar `Object.defineProperty`
+ile yazılamaz yapılır. Komut deseni görülürse yazma reddedilir ve
+`document.dispatchEvent(new CustomEvent('__sbg_cf', {detail: {kind}}))` ile izole dünyaya
+haber verilir. Sayfa bu olayı taklit edebilir; bu sadece sahte uyarı üretir, korumayı
+atlatmaz (bkz. SECURITY.md).
+
+**Kuyruk:** Olaylar `chrome.storage.local` içinde en fazla 5.000 olay; 30 sn'de bir veya
+50 olayda bir toplu gönderim; üstel geri çekilme; dolarsa en eski `ai_usage` olayları atılır.
+
+**Service worker uykusu:** Durum bellekte tutulmaz; `chrome.alarms` ile 1 dk kalp atışı,
+5 dk politika çekme, 24 saat envanter.

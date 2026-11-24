@@ -1,0 +1,4 @@
+{
+  "permissions": ["storage", "alarms", "management", "declarativeNetRequest", "identity", "identity.email"],
+  "host_permissions": ["<all_urls>"]
+}

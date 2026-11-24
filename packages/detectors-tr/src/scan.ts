@@ -1,0 +1,120 @@
+import { isValidCard, isValidIban, isValidTckn, isValidVkn } from './validators.js';
+
+export type DataType = 'tckn' | 'vkn' | 'iban' | 'card' | 'email_bulk' | 'phone_bulk';
+/** Position only — the matched value is never returned. */
+export interface Match {
+  type: DataType;
+  start: number;
+  end: number;
+}
+export type Counts = Partial<Record<DataType, number>>;
+export interface ScanResult {
+  counts: Counts;
+  matches: Match[];
+  truncated: boolean;
+}
+
+export const DEFAULT_MAX_CHARS = 200_000;
+export const BULK_THRESHOLD = 5;
+const VKN_CONTEXT_CHARS = 40;
+
+// All patterns are linear: no nested quantifiers, and each starts with a lookbehind so that a
+// long run of candidate characters is attempted from a single start position only.
+const RE_TCKN = /(?<!\d)[1-9]\d{10}(?!\d)/g;
+const RE_VKN = /(?<!\d)\d{10}(?!\d)/g;
+const RE_IBAN = /(?<![A-Za-z0-9])TR\d{2}(?: ?\d{4}){5} ?\d{2}(?!\d)/gi;
+// Plain run, or a 4-digit first group followed by separated groups (every valid grouping starts so).
+const RE_CARD = /(?<![\d-])(?:\d{15,19}|\d{4}(?:[ -]\d{1,6}){2,4})(?!\d)/g;
+const RE_EMAIL = /(?<![\w.%+-])[\w.%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}/g;
+const RE_PHONE = /(?<![\d+])(?:\+?90|0)? ?5\d{2} ?\d{3} ?\d{2} ?\d{2}(?!\d)/g;
+
+const VKN_CONTEXT = ['vkn', 'vergi no', 'vergi kimlik', 'v.d.', 'vergi dairesi', 'tax id'];
+
+/** Case- and Turkish-dotted/dotless-i–insensitive normalisation for keyword matching. */
+function normalize(s: string): string {
+  return s.replace(/[İIı]/g, 'i').toLowerCase();
+}
+
+function hasVknContext(text: string, start: number, end: number): boolean {
+  const before = normalize(text.slice(Math.max(0, start - VKN_CONTEXT_CHARS), start));
+  const after = normalize(text.slice(end, end + VKN_CONTEXT_CHARS));
+  return VKN_CONTEXT.some((k) => before.includes(k) || after.includes(k));
+}
+
+/** Longest prefix of a card candidate (ending on a group boundary) that is a valid card, or 0. */
+function validCardPrefix(candidate: string): number {
+  for (let end = candidate.length; end >= 15; end--) {
+    if (/\d/.test(candidate.charAt(end))) continue;
+    if (isValidCard(candidate.slice(0, end))) return end;
+  }
+  return 0;
+}
+
+export function scan(input: string, opts?: { maxChars?: number }): ScanResult {
+  const maxChars = opts?.maxChars ?? DEFAULT_MAX_CHARS;
+  const truncated = input.length > maxChars;
+  const text = truncated ? input.slice(0, maxChars) : input;
+  const matches: Match[] = [];
+  const counts: Counts = {};
+  const add = (type: DataType, start: number, end: number) => {
+    matches.push({ type, start, end });
+    counts[type] = (counts[type] ?? 0) + 1;
+  };
+
+  for (const m of text.matchAll(RE_TCKN)) {
+    if (isValidTckn(m[0])) add('tckn', m.index, m.index + m[0].length);
+  }
+  for (const m of text.matchAll(RE_VKN)) {
+    const end = m.index + m[0].length;
+    if (isValidVkn(m[0]) && hasVknContext(text, m.index, end)) add('vkn', m.index, end);
+  }
+  for (const m of text.matchAll(RE_IBAN)) {
+    if (isValidIban(m[0].replace(/ /g, '').toUpperCase())) add('iban', m.index, m.index + m[0].length);
+  }
+  // Card candidates may swallow neighbouring numbers; try shorter prefixes, then later starts.
+  const cardRe = new RegExp(RE_CARD);
+  for (let m = cardRe.exec(text); m !== null; m = cardRe.exec(text)) {
+    const len = validCardPrefix(m[0]);
+    if (len > 0) add('card', m.index, m.index + len);
+    cardRe.lastIndex = m.index + Math.max(len, 1);
+  }
+
+  bulk(text, RE_EMAIL, 'email_bulk', (v) => (/\.[A-Za-z]{2,}$/.test(v) ? v.toLowerCase() : null), matches, counts);
+  bulk(text, RE_PHONE, 'phone_bulk', (v) => v.replace(/\D/g, '').slice(-10), matches, counts);
+
+  matches.sort((a, b) => a.start - b.start);
+  return { counts, matches, truncated };
+}
+
+/** Bulk types are reported as a single count (1) once ≥ threshold distinct values are seen. */
+function bulk(
+  text: string,
+  re: RegExp,
+  type: DataType,
+  key: (value: string) => string | null,
+  matches: Match[],
+  counts: Counts,
+): void {
+  const found: Match[] = [];
+  const distinct = new Set<string>();
+  for (const m of text.matchAll(re)) {
+    const k = key(m[0]);
+    if (k === null) continue;
+    distinct.add(k);
+    found.push({ type, start: m.index, end: m.index + m[0].length });
+  }
+  if (distinct.size >= BULK_THRESHOLD) {
+    counts[type] = 1;
+    matches.push(...found);
+  }
+}
+
+/** Replaces every matched character with '*', preserving length. */
+export function mask(text: string, matches: readonly Match[]): string {
+  if (matches.length === 0) return text;
+  const chars = text.split('');
+  for (const m of matches) {
+    for (let i = m.start; i < m.end; i++) chars[i] = '*';
+  }
+  return chars.join('');
+}
