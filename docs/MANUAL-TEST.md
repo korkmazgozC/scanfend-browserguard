@@ -148,6 +148,22 @@ WhatsApp Web'de kendinize mesaj ("Siz" sohbeti) veya Telegram'da "Kayıtlı Mesa
 | 9.2 | Aynı metni arama kutusuna yapıştırın | Kart çıkmaz |
 | 9.3 | Konsol → Politika → "Mesajlaşma uygulamalarında da uygula" kapalı → kaydet, eklentiyi yenileyin, 9.1 | Kart çıkmaz; ChatGPT'de hâlâ engellenir. Bitince açın |
 
+## 10. Kimlik avı ve ClickFix tatbikatı (ADR-0013)
+
+Gerçek kampanyada tatbikat, süre içinde rastgele bir anda çıkar. Elle denemek için eklentiyi
+`node apps/extension/build.mjs --drill-now` ile derleyip yeniden yükleyin: tatbikat kampanya
+başlar başlamaz çıkar. Bitince normal derlemeye (`node apps/extension/build.mjs`) dönün.
+
+| # | Adım | Beklenen |
+| --- | --- | --- |
+| 10.1 | Konsol → Politika → Tatbikat: yalnızca "Sahte oturum açma penceresi", 1 gün → **Kampanya başlat** → Kaydet | "Etkin kampanya" yazar; Denetim'de `policy.update` (Kimlik avı tatbikatı) |
+| 10.2 | Eklentinin politikayı alması için en fazla 5 dk bekleyin (veya eklentiyi yenileyin), `http://haber.localhost:8787/` açın | Yaklaşık 4 sn sonra "Oturumunuzun süresi doldu" penceresi |
+| 10.3 | E-posta alanına tıklayın | Pencere kapanır, "Bu bir güvenlik tatbikatıydı" açıklaması çıkar; alana hiçbir şey yazılamaz |
+| 10.4 | Sayfayı yenileyin | Tatbikat tekrar çıkmaz (kampanya başına bir kez) |
+| 10.5 | Konsol → Tatbikat | Sahte oturum açma: Gösterildi 1, Tuzağa düştü 1 (%100); Olaylar sekmesinde tatbikat olayı yok |
+| 10.6 | Politika → **Kampanyayı durdur**, yalnızca "ClickFix sahte CAPTCHA" ile yeni kampanya → Kaydet; politikayı alınca 10.2 | "Robot olmadığınızı doğrulayın"; kutuyu işaretleyin → Win+R talimatı; × ile kapatın → "Doğru davrandınız" açıklaması; panoda değişiklik yok |
+| 10.7 | ChatGPT, WhatsApp Web, Gmail, `turkiye.gov.tr` | Tatbikat hiç çıkmaz |
+
 ## Bittiğinde
 
 - Test sunucusunu durdurun (Ctrl+C).

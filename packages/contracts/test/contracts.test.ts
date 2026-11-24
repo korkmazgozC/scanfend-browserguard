@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_POLICY, Event, EventBatch, Policy, strictestAction } from '../src/index.js';
+import { DEFAULT_POLICY, Event, EventBatch, Policy, PolicyInput, changedSections, strictestAction } from '../src/index.js';
 
 const base = { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', type: 'heartbeat', ts: '2026-11-24T10:00:00.000Z' };
 
@@ -45,5 +45,28 @@ describe('Policy', () => {
     expect(strictestAction(DEFAULT_POLICY, ['tckn', 'card'])).toBe('block');
     expect(strictestAction(DEFAULT_POLICY, [])).toBe('monitor');
     expect(strictestAction({ ...DEFAULT_POLICY, mode: 'monitor_only' }, ['card'])).toBe('monitor');
+  });
+});
+
+describe('Drill (ADR-0013)', () => {
+  const campaign = '0b6d1d5e-3c1f-4b8e-9a51-6f3a7e2d9c10';
+  const drill = { campaign, scenarios: ['login', 'clickfix'] as ('login' | 'clickfix')[], startsAt: '2026-11-25T08:00:00.000Z', endsAt: '2026-12-02T08:00:00.000Z' };
+
+  it('drill events carry only campaign, scenario and outcome', () => {
+    const ev = { ...base, type: 'drill', drill: { campaign, scenario: 'login', outcome: 'failed' } };
+    expect(Event.safeParse(ev).success).toBe(true);
+    expect(Event.safeParse({ ...ev, drill: { ...ev.drill, outcome: 'typed' } }).success).toBe(false);
+    expect(Event.safeParse({ ...ev, drill: { ...ev.drill, value: 'x' } }).success).toBe(false);
+    expect(Event.safeParse({ ...ev, drill: { ...ev.drill, campaign: 'abc' } }).success).toBe(false);
+  });
+
+  it('the policy section is optional; PolicyInput limits campaigns to 14 days with distinct scenarios', () => {
+    expect(Policy.safeParse(DEFAULT_POLICY).success).toBe(true);
+    expect(PolicyInput.safeParse({ ...DEFAULT_POLICY, drill }).success).toBe(true);
+    expect(PolicyInput.safeParse({ ...DEFAULT_POLICY, drill: { ...drill, scenarios: [] } }).success).toBe(false);
+    expect(PolicyInput.safeParse({ ...DEFAULT_POLICY, drill: { ...drill, scenarios: ['login', 'login'] } }).success).toBe(false);
+    expect(PolicyInput.safeParse({ ...DEFAULT_POLICY, drill: { ...drill, endsAt: drill.startsAt } }).success).toBe(false);
+    expect(PolicyInput.safeParse({ ...DEFAULT_POLICY, drill: { ...drill, endsAt: '2026-12-09T08:00:01.000Z' } }).success).toBe(false);
+    expect(changedSections(DEFAULT_POLICY, { ...DEFAULT_POLICY, drill })).toEqual(['drill']);
   });
 });

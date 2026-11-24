@@ -466,3 +466,75 @@ test.describe('Messaging app DLP (ADR-0011)', () => {
     await expect.poll(() => cardShown(page)).toBe(1);
   });
 });
+
+test.describe('Phishing / ClickFix drill (ADR-0013)', () => {
+  const CAMPAIGN = '0b6d1d5e-3c1f-4b8e-9a51-6f3a7e2d9c10';
+  const queued = (sw: Worker) =>
+    sw.evaluate(async () => ((await chrome.storage.local.get('queue')).queue ?? []) as { type: string; drill?: { scenario: string; outcome: string } }[]);
+  const drills = async (sw: Worker) => (await queued(sw)).filter((e) => e.type === 'drill').map((e) => e.drill);
+  const drillShown = (page: Page) => page.locator('sbg-drill-ui').count();
+  /** An active campaign whose drill is already due on this device. */
+  const startDrill = (sw: Worker, scenarios: string[]) =>
+    sw.evaluate(
+      async ([policy, campaign, list]) => {
+        const drill = {
+          campaign,
+          scenarios: list,
+          startsAt: new Date(Date.now() - 60_000).toISOString(),
+          endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+        };
+        await chrome.storage.local.set({ policy: { policy: { ...(policy as object), drill }, etag: 'test-drill' }, drill: { campaign, dueAt: 0 }, queue: [] });
+      },
+      [DEFAULT_TEST_POLICY, CAMPAIGN, scenarios] as const,
+    );
+
+  test('login: clicking into a field ends the drill with an explanation; nothing typed exists', async ({ page, sw }) => {
+    await startDrill(sw, ['login']);
+    await page.goto('https://safe.sbg-test.com/');
+    await expect.poll(() => drillShown(page), { timeout: 10_000 }).toBe(1);
+    await page.keyboard.press('Tab'); // close button
+    await page.keyboard.press('Tab'); // e-mail field: focusing it is the "fall"
+    await expect.poll(() => drillShown(page)).toBe(0);
+    expect(await cardShown(page)).toBe(1);
+    await expect.poll(() => drills(sw)).toEqual([
+      { campaign: CAMPAIGN, scenario: 'login', outcome: 'shown' },
+      { campaign: CAMPAIGN, scenario: 'login', outcome: 'failed' },
+    ]);
+    expect(JSON.stringify(await queued(sw))).not.toContain('sbg-test');
+  });
+
+  test('clickfix: Esc counts as noticed; the drill never comes back on the next page', async ({ page, sw }) => {
+    await startDrill(sw, ['clickfix']);
+    await page.goto('https://safe.sbg-test.com/');
+    await expect.poll(() => drillShown(page), { timeout: 10_000 }).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => drillShown(page)).toBe(0);
+    await expect.poll(async () => (await drills(sw)).map((d) => d?.outcome)).toEqual(['shown', 'closed']);
+    await page.reload();
+    await page.waitForTimeout(6000);
+    expect(await drillShown(page)).toBe(0);
+  });
+
+  test('clickfix: the Windows key after the instructions is a fall; a page-forged key is not', async ({ page, sw }) => {
+    await startDrill(sw, ['clickfix']);
+    await page.goto('https://safe.sbg-test.com/');
+    await expect.poll(() => drillShown(page), { timeout: 10_000 }).toBe(1);
+    await page.keyboard.press('Tab'); // close button
+    await page.keyboard.press('Tab'); // "I'm not a robot"
+    await page.keyboard.press('Space');
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', bubbles: true })));
+    await page.waitForTimeout(500);
+    expect(await drillShown(page)).toBe(1);
+    await page.keyboard.press('Meta');
+    await expect.poll(() => drillShown(page)).toBe(0);
+    await expect.poll(async () => (await drills(sw)).map((d) => d?.outcome)).toEqual(['shown', 'failed']);
+  });
+
+  test('AI tools never get the drill', async ({ page, sw }) => {
+    await startDrill(sw, ['login']);
+    await page.goto('https://chatgpt.com/');
+    await page.waitForTimeout(6000);
+    expect(await drillShown(page)).toBe(0);
+    expect(await drills(sw)).toEqual([]);
+  });
+});

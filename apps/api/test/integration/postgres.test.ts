@@ -638,6 +638,33 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(Object.values(raw.devices).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
     });
 
+    it('ADR-0013: drill results count devices per campaign and scenario, tenant-isolated; drills stay out of the event list', async () => {
+      const campaign = randomUUID();
+      const drill = async (tenant: { id: string; deviceId: string }, scenario: string, outcome: string, c = campaign) => {
+        const id = randomUUID();
+        const ts = new Date().toISOString();
+        await owner.query('INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, $4, $5, $6)', [
+          id,
+          tenant.id,
+          tenant.deviceId,
+          'drill',
+          ts,
+          JSON.stringify({ id, type: 'drill', ts, drill: { campaign: c, scenario, outcome } }),
+        ]);
+      };
+      await drill(A, 'login', 'shown');
+      await drill(A, 'login', 'shown'); // same device twice counts once
+      await drill(A, 'login', 'failed');
+      await drill(B, 'login', 'shown');
+      await drill(B, 'login', 'closed');
+      const store = new PgConsoleStore(appPool);
+      const rows = (await store.drillResults(A.id)).filter((r) => r.campaign === campaign);
+      expect(rows).toEqual([{ campaign, scenario: 'login', firstSeen: expect.any(Date), shown: 1, failed: 1, closed: 0 }]);
+      const listed = await store.listEvents(A.id, { limit: 500 });
+      expect(listed.some((r) => r.event.type === 'drill')).toBe(false);
+      expect(await store.listEvents(A.id, { limit: 10, type: 'drill' })).toEqual([]);
+    });
+
     it('F8: audit log and extension inventory are tenant-isolated; actors resolve; the chain verifies', async () => {
       const store = new PgConsoleStore(appPool);
       const adminA = (await owner.query<{ id: string; email: string }>('SELECT id, email FROM admins WHERE tenant_id = $1 ORDER BY email LIMIT 1', [A.id])).rows[0];

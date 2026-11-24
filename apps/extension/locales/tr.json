@@ -93,5 +93,25 @@
   "welcome_not_2": { "message": "Tarama geçmişiniz toplanmaz; yalnızca yapay zeka araçlarına yapılan ziyaretlerin günlük sayısı raporlanır." },
   "welcome_not_3": { "message": "Kuruma yalnızca olay özeti gider: olay türü, alan adı ve tespit edilen veri türlerinin sayısı." },
   "welcome_notice_link": { "message": "Şirketinizin aydınlatma metni" },
-  "welcome_ok": { "message": "Anladım" }
+  "welcome_ok": { "message": "Anladım" },
+
+  "drill_close": { "message": "Kapat" },
+  "drill_login_title": { "message": "Oturumunuzun süresi doldu" },
+  "drill_login_body": { "message": "Güvenliğiniz için oturumunuz kapatıldı. Çalışmaya devam etmek için kurumsal hesabınızla yeniden oturum açın." },
+  "drill_login_email": { "message": "E-posta adresi" },
+  "drill_login_password": { "message": "Parola" },
+  "drill_login_submit": { "message": "Oturum aç" },
+  "drill_captcha_title": { "message": "Robot olmadığınızı doğrulayın" },
+  "drill_captcha_check": { "message": "Ben robot değilim" },
+  "drill_captcha_steps_intro": { "message": "Doğrulamayı tamamlamak için şu adımları uygulayın:" },
+  "drill_captcha_step1": { "message": "Windows tuşu + R'ye basın" },
+  "drill_captcha_step2": { "message": "Ctrl + V'ye basın" },
+  "drill_captcha_step3": { "message": "Enter'a basın" },
+  "drill_captcha_verify": { "message": "Doğrula" },
+  "drill_failed_title": { "message": "Bu bir güvenlik tatbikatıydı" },
+  "drill_closed_title": { "message": "Doğru davrandınız, bu bir tatbikattı" },
+  "drill_login_failed_body": { "message": "Bu pencereyi kurumunuz eğitim amacıyla gösterdi. Hiçbir bilgi okunmadı veya gönderilmedi.\n\nGerçek bir saldırıda bu pencereye yazdığınız şifre çalınırdı. Bir dahaki sefere:\n• Oturum yenileme, bir sitenin üstünde açılan pencerede istenmez; giriş, adres çubuğunda kurumunuzun adresi olan ayrı bir sayfada yapılır.\n• Şifre yazmadan önce adres çubuğunu kontrol edin.\n• Şüphelendiğinizde pencereyi kapatın ve BT ekibine haber verin." },
+  "drill_login_closed_body": { "message": "Bu pencereyi kurumunuz eğitim amacıyla gösterdi ve siz bilgi girmeden kapattınız.\n\nUnutmayın: oturum yenileme, bir sitenin üstünde açılan pencerede istenmez. Şifre yazmadan önce her zaman adres çubuğunu kontrol edin." },
+  "drill_clickfix_failed_body": { "message": "Bu doğrulama kutusunu kurumunuz eğitim amacıyla gösterdi. Panoya hiçbir şey kopyalanmadı, hiçbir şey çalışmadı.\n\nGerçek bir saldırıda sayfa panonuza gizlice bir komut koyar; Win+R, Ctrl+V ve Enter ile bu komutu kendiniz çalıştırır, bilgisayarınıza zararlı yazılım kurarsınız (ClickFix). Hiçbir gerçek doğrulama sizden Win+R, Ctrl+V veya Terminal kullanmanızı istemez. Böyle bir talimat görürseniz sayfayı kapatın ve BT ekibine haber verin." },
+  "drill_clickfix_closed_body": { "message": "Bu doğrulama kutusunu kurumunuz eğitim amacıyla gösterdi ve siz talimatları uygulamadınız.\n\nUnutmayın: hiçbir gerçek doğrulama sizden Win+R, Ctrl+V veya Terminal kullanmanızı istemez. Bu bilinen bir saldırı yöntemidir (ClickFix)." }
 }

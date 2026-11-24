@@ -1,8 +1,22 @@
 import { z } from 'zod';
-import { DataType } from './common.js';
+import { DataType, DrillScenario } from './common.js';
 
 export const Action = z.enum(['monitor', 'warn', 'mask', 'block']);
 export type Action = z.infer<typeof Action>;
+
+/** Longest drill campaign (ADR-0013). */
+export const MAX_DRILL_DAYS = 14;
+
+/** A drill campaign: each device sees at most one drill at a random moment in [startsAt, endsAt). */
+export const Drill = z
+  .object({
+    campaign: z.string().uuid(),
+    scenarios: z.array(DrillScenario).min(1).max(2),
+    startsAt: z.string().datetime(),
+    endsAt: z.string().datetime(),
+  })
+  .strict();
+export type Drill = z.infer<typeof Drill>;
 
 const DomainList = z.array(z.string().max(253)).max(1000);
 
@@ -26,6 +40,8 @@ export const Policy = z
     clickfix: z.object({ enabled: z.boolean(), action: z.enum(['warn', 'block']) }).strict(),
     /** IBAN-change fraud warning in web mail (ADR-0009). Absent = enabled. */
     bec: z.object({ enabled: z.boolean() }).strict().optional(),
+    /** Phishing / ClickFix drill campaign (ADR-0013). Absent = no campaign. */
+    drill: Drill.optional(),
     privacyNoticeUrl: z.string().url().max(2048).optional(),
   })
   .strict();

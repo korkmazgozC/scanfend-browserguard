@@ -1,6 +1,6 @@
 // Runtime message contracts between content scripts / pages and the service worker.
 // Every message is parsed with Zod on receipt (CLAUDE.md rules 5 and 8).
-import { DataType, EventAction, EventChannel, Policy } from '@sbg/contracts';
+import { DataType, DrillScenario, EventAction, EventChannel, Policy } from '@sbg/contracts';
 import { z } from 'zod';
 
 const Counts = z.partialRecord(DataType, z.number().int().min(0).max(10000));
@@ -36,6 +36,9 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   // ADR-0009: sender domains from web mail; accepted only from web mail hosts, hashed at once.
   z.object({ kind: z.literal('becCheck'), domain: SenderDomain }).strict(),
   z.object({ kind: z.literal('becLearn'), domains: z.array(SenderDomain).max(50) }).strict(),
+  // ADR-0013: top frame only; the service worker decides whether and which drill to show.
+  z.object({ kind: z.literal('drillClaim') }).strict(),
+  z.object({ kind: z.literal('drillOutcome'), outcome: z.enum(['failed', 'closed']) }).strict(),
 ]);
 export type ContentMessage = z.infer<typeof ContentMessage>;
 
@@ -45,5 +48,7 @@ export const PwCheckReply = z.object({ reuse: z.boolean() }).strict();
 export type PwCheckReply = z.infer<typeof PwCheckReply>;
 export const BecCheckReply = z.object({ known: z.boolean(), lookalike: z.boolean() }).strict();
 export type BecCheckReply = z.infer<typeof BecCheckReply>;
+export const DrillClaimReply = z.object({ scenario: DrillScenario.nullable() }).strict();
+export type DrillClaimReply = z.infer<typeof DrillClaimReply>;
 export const WelcomeInfoReply = z.object({ privacyNoticeUrl: z.string().url().optional() }).strict();
 export type WelcomeInfoReply = z.infer<typeof WelcomeInfoReply>;

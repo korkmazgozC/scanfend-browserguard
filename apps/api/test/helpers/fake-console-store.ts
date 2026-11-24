@@ -7,6 +7,7 @@ import type { Role } from '../../src/auth/rbac.js';
 import type {
   AdminIdentity,
   AuditRow,
+  DrillResultRow,
   ExtensionRow,
   ConsoleSession,
   ConsoleStore,
@@ -50,6 +51,7 @@ export class FakeConsoleStore implements ConsoleStore {
   readonly reports = new Map<string, ReportRaw>();
   readonly reportCalls: { tenantId: string; range: ReportRange }[] = [];
   readonly compliance = new Map<string, ComplianceRaw>();
+  readonly drills = new Map<string, DrillResultRow[]>();
   readonly complianceCalls: { tenantId: string; range: ReportRange }[] = [];
 
   invite(tenantId: string, issuer: string, email: string, role: Role, sub: string | null = null): FakeAdmin {
@@ -86,7 +88,7 @@ export class FakeConsoleStore implements ConsoleStore {
 
   async listEvents(tenantId: string, q: EventQuery): Promise<EventRow[]> {
     return this.events
-      .filter((e) => e.tenantId === tenantId && (q.type === undefined || e.event.type === q.type))
+      .filter((e) => e.tenantId === tenantId && e.event.type !== 'drill' && (q.type === undefined || e.event.type === q.type))
       .sort((x, y) => (x.event.ts === y.event.ts ? y.event.id.localeCompare(x.event.id) : y.event.ts.localeCompare(x.event.ts)))
       .filter((e) => q.before === undefined || e.event.ts < q.before.ts || (e.event.ts === q.before.ts && e.event.id < q.before.id))
       .slice(0, q.limit)
@@ -175,6 +177,10 @@ export class FakeConsoleStore implements ConsoleStore {
         dlp: [],
       }
     );
+  }
+
+  async drillResults(tenantId: string): Promise<DrillResultRow[]> {
+    return this.drills.get(tenantId) ?? [];
   }
 
   async getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null> {

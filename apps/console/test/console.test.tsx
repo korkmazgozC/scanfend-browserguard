@@ -280,6 +280,54 @@ describe('policy page (S4-01)', () => {
   });
 });
 
+describe('drills (ADR-0013)', () => {
+  const CAMPAIGN = '0b6d1d5e-3c1f-4b8e-9a51-6f3a7e2d9c10';
+
+  it('admin starts a campaign from the policy page; it is sent on save with both scenarios and 7 days', async () => {
+    const { host, bodies } = await render(policyRoutes(ADMIN, { 'PUT /api/v1/console/policy': () => json(200, { version: 4, changes: ['drill'] }) }), '/policy');
+    const section = host.querySelector('[data-section="drill"]') as HTMLElement;
+    await act(async () => button(section, 'Kampanya başlat')?.click());
+    expect(section.textContent).toContain('Politikayı kaydedince geçerli olur.');
+    expect(button(section, 'Kampanyayı durdur')).toBeDefined();
+    await act(async () => button(host, 'Kaydet')?.click());
+    await settle();
+    const drill = (bodies[0] as { policy: { drill: { scenarios: string[]; startsAt: string; endsAt: string } } }).policy.drill;
+    expect(drill.scenarios).toEqual(['login', 'clickfix']);
+    expect(Date.parse(drill.endsAt) - Date.parse(drill.startsAt)).toBe(7 * 86_400_000);
+  });
+
+  it('stopping an active campaign removes it from the policy', async () => {
+    const active = {
+      ...POLICY_V3,
+      policy: { ...POLICY_V3.policy, drill: { campaign: CAMPAIGN, scenarios: ['login' as const], startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString() } },
+    };
+    const { host, bodies } = await render(
+      policyRoutes(ADMIN, { 'GET /api/v1/console/policy': () => json(200, active), 'PUT /api/v1/console/policy': () => json(200, { version: 4, changes: ['drill'] }) }),
+      '/policy',
+    );
+    const section = host.querySelector('[data-section="drill"]') as HTMLElement;
+    expect(section.textContent).toContain('Etkin kampanya');
+    await act(async () => button(section, 'Kampanyayı durdur')?.click());
+    await act(async () => button(host, 'Kaydet')?.click());
+    await settle();
+    expect(bodies[0]).toMatchObject({ expectedVersion: 3 });
+    expect((bodies[0] as { policy: object }).policy).not.toHaveProperty('drill');
+  });
+
+  it('results page shows device counts and shares only; drill events are not a filter on the events page', async () => {
+    const rows = [{ campaign: CAMPAIGN, scenario: 'login', firstSeen: '2026-11-20T10:00:00.000Z', shown: 20, failed: 5, closed: 12 }];
+    const { host } = await render(
+      { 'GET /api/v1/console/me': () => json(200, ME), 'GET /api/v1/console/drills': () => json(200, { rows }) },
+      '/drills',
+    );
+    const cells = [...host.querySelectorAll('tbody td')].map((td) => td.textContent);
+    expect(cells.slice(1)).toEqual(['Sahte oturum açma penceresi', '20', '5 (%25)', '12 (%60)', '3 (%15)']);
+    document.body.replaceChildren();
+    const events = await render({ 'GET /api/v1/console/me': () => json(200, ME), 'GET /api/v1/console/events': () => json(200, { events: [], next: null }) });
+    expect([...events.host.querySelectorAll('option')].map((o) => o.getAttribute('value'))).not.toContain('drill');
+  });
+});
+
 describe('policy draft helpers', () => {
   const t = (k: string, ...s: (string | number)[]) => [k, ...s].join('|');
   const draft = (over: Partial<{ idpDomains: string; allowDomains: string; privacyNoticeUrl: string }>) => ({

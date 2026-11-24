@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../App.js';
 import { actionLabel, channelLabel, detailOf, formatTime, siteOf, typeLabel } from '../format.js';
 
-const TYPES = EventType.options;
+// ADR-0013: drill events are never listed (the API drops them too).
+const TYPES = EventType.options.filter((x) => x !== 'drill');
 
 export function EventsPage() {
   const { api, lang, t } = useApp();

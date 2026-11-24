@@ -1,6 +1,6 @@
 // Typed, Zod-validated access to chrome.storage.local. Anything that fails to parse is
 // treated as absent (CLAUDE.md rule 8). Only the service worker writes these keys.
-import { Blocklist, Event, Policy } from '@sbg/contracts';
+import { Blocklist, DrillScenario, Event, Policy } from '@sbg/contracts';
 import { z } from 'zod';
 
 export const DeviceCreds = z
@@ -19,6 +19,18 @@ export const FlushState = z.object({ failures: z.number().int().min(0), backoffU
 
 const B64 = z.string().max(128);
 
+/** ADR-0013: this device's drill for the current campaign (one drill and one outcome at most). */
+export const DrillState = z
+  .object({
+    campaign: z.string().uuid(),
+    /** Epoch ms; Number.MAX_SAFE_INTEGER = never (the window was already over). */
+    dueAt: z.number().int(),
+    scenario: DrillScenario.optional(),
+    outcome: z.enum(['failed', 'closed']).optional(),
+  })
+  .strict();
+export type DrillState = z.infer<typeof DrillState>;
+
 const SCHEMAS = {
   device: DeviceCreds,
   policy: StoredPolicy,
@@ -29,6 +41,7 @@ const SCHEMAS = {
   pwHashes: z.array(B64).max(5),
   aiVisits: z.record(z.string().max(64), z.number()),
   welcomeShown: z.boolean(),
+  drill: DrillState,
   /** ADR-0009: per-device HMAC key and digests of remembered web mail sender domains. */
   becKey: B64,
   becKnown: z.array(z.object({ e: z.string().max(24), n: z.array(z.string().max(24)).max(200) }).strict()).max(1000),

@@ -98,6 +98,7 @@ export const EventType = z.enum([
   'dlp', 'ai_usage', 'password_reuse', 'phishing_block', 'phishing_warn',
   'clickfix', 'extension_inventory', 'heartbeat', 'error',
   'bec_warn', // ADR-0009: IBAN değişikliği dolandırıcılığı; domain = web posta servisi
+  'drill',    // ADR-0013: kimlik avı/ClickFix tatbikatı; domain YOK
 ]);
 
 export const Event = z.object({
@@ -116,6 +117,9 @@ export const Event = z.object({
     permissions: z.array(z.string().max(128)).max(100), installType: z.string().max(32),
   })).max(500).optional(),
   errorCode: z.string().max(64).optional(),
+  // ADR-0013: yalnızca hizmet çalışanı doldurur; alan adı, URL veya içerik yok
+  drill: z.object({ campaign: z.string().uuid(), scenario: z.enum(['login', 'clickfix']),
+    outcome: z.enum(['shown', 'failed', 'closed']) }).strict().optional(),
 }).strict();
 
 export const EventBatch = z.object({ events: z.array(Event).min(1).max(200) }).strict();
@@ -137,6 +141,7 @@ sayfa başlığı, DOM parçası.
 | `GET /api/v1/console/reports/kvkk.pdf?from=&to=&lang=` | `compliance:read` (owner, admin) | KVKK uyum kanıt paketi (ADR-0012): teknik tedbirler, dönemdeki politika değişiklikleri ve değiştiren yönetici e-postası, `audit_log_verify()` sonucu, olay sayıları, cihaz kapsaması; varsayılan 30 gün, en fazla 90; `report.download` denetim kaydı |
 | `GET /api/v1/console/reports/shadow-ai.pdf?from=&to=&lang=` | `reports:read` | Gölge AI Raporu PDF (sunucuda pdfkit + DejaVu Sans), İstanbul günleri, en fazla 90 gün, yönetici başına hız sınırı, `report.download` denetim kaydı; yalnızca sayılar |
 | `GET /api/v1/console/mfa`, `POST …/mfa/setup\|confirm\|verify\|reset` | oturum (tüm roller) | TOTP iki adımlı doğrulama: kurulum (girişten sonra 15 dk), onay + 10 kurtarma kodu, oturumu MFA'ya yükseltme, sıfırlama (MFA gerekli) — ADR-0007 |
+| `GET /api/v1/console/drills` | `reports:read` | Tatbikat sonuçları (ADR-0013): kampanya ve senaryo başına cihaz sayısı (gösterildi, düştü, fark etti), son 90 gün; kimin düştüğü yok. `drill` olayları `GET /console/events` listesinde hiç dönmez |
 | `GET /api/v1/console/extensions` | `devices:read` | Eklenti envanteri, eklenti kimliği başına bir satır: en yüksek risk puanı, cihaz sayısı, son görülen ad/sürüm/izinler; en riskli önce, en fazla 500 |
 | `GET /api/v1/console/audit?limit=&beforeSeq=` | `audit:read` (tüm roller) | Denetim kaydı, en yeni önce (`chain_seq` ile sayfalama, en fazla 200); yapan e-postası aynı kiracının `admins` tablosundan; `chainBrokenAt` = `audit_log_verify()` |
 | `GET/PUT /api/v1/console/policy`, `GET /api/v1/console/policy/history` | `policy:read` / `policy:write` + MFA | Sürümlü politika (iyimser eşzamanlılık, 409), denetim kaydından değişiklik geçmişi |

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DataType } from './common.js';
+import { DataType, DrillOutcome, DrillScenario } from './common.js';
 
 // The ONLY event shape that may leave the device. Adding a field requires an ADR.
 export const EventType = z.enum([
@@ -11,6 +11,8 @@ export const EventType = z.enum([
   'clickfix',
   /** IBAN-change fraud warning in web mail (ADR-0009). */
   'bec_warn',
+  /** Embedded phishing / ClickFix drill (ADR-0013). */
+  'drill',
   'extension_inventory',
   'heartbeat',
   'error',
@@ -59,6 +61,8 @@ export const Event = z
     fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int().min(0) }).strict().optional(),
     extensions: z.array(ExtensionInfo).max(500).optional(),
     errorCode: z.string().max(64).optional(),
+    /** ADR-0013: no domain, URL or content; the service worker fills it from its own state. */
+    drill: z.object({ campaign: z.string().uuid(), scenario: DrillScenario, outcome: DrillOutcome }).strict().optional(),
   })
   .strict();
 export type Event = z.infer<typeof Event>;

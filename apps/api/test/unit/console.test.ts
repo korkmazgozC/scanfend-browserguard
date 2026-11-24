@@ -513,6 +513,35 @@ describe('console API', () => {
     });
   });
 
+  describe('drill results (ADR-0013)', () => {
+    const campaign = '0b6d1d5e-3c1f-4b8e-9a51-6f3a7e2d9c10';
+    const row = { campaign, scenario: 'login' as const, firstSeen: new Date('2026-11-20T10:00:00.000Z'), shown: 12, failed: 3, closed: 5 };
+
+    it('every role reads its own tenant counts; drill events never appear in the event list', async () => {
+      store.drills.set(A, [row]);
+      store.drills.set(B, [{ ...row, shown: 99 }]);
+      store.events.push({
+        tenantId: A,
+        userEmail: 'user@corp.example.test',
+        event: { id: randomUUID(), type: 'drill', ts: '2026-11-20T10:00:00.000Z', drill: { campaign, scenario: 'login', outcome: 'failed' } },
+      });
+      const session = await sessionFor('viewer');
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/drills', headers: asAdmin(session) });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ rows: [{ ...row, firstSeen: '2026-11-20T10:00:00.000Z' }] });
+      const events = await app.inject({ method: 'GET', url: '/api/v1/console/events', headers: asAdmin(session) });
+      expect(events.json<{ events: unknown[] }>().events).toEqual([]);
+      const filtered = await app.inject({ method: 'GET', url: '/api/v1/console/events?type=drill', headers: asAdmin(session) });
+      expect(filtered.json<{ events: unknown[] }>().events).toEqual([]);
+    });
+
+    it('rejects query parameters (incl. a tenant id) and requires a session', async () => {
+      const session = await sessionFor('owner');
+      expect((await app.inject({ method: 'GET', url: `/api/v1/console/drills?tenantId=${B}`, headers: asAdmin(session) })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/drills' })).statusCode).toBe(401);
+    });
+  });
+
   describe('TOTP second factor (ADR-0007)', () => {
     const MFA = '/api/v1/console/mfa';
     const post = (session: string, path: string, payload?: Record<string, unknown>) =>
