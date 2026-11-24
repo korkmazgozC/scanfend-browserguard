@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Forged extension events</title>
+  </head>
+  <body>
+    <!-- Test fixture: a hostile page forging the hook→content-script event with HTML payloads
+         and trying to message the extension. None of it may execute or change protection. -->
+    <script>
+      window.__xss = 0;
+      const payload = '<img src=x onerror="window.__xss=1">';
+      for (let i = 0; i < 10; i++) {
+        document.dispatchEvent(new CustomEvent('__sbg_cf', { detail: payload }));
+        document.dispatchEvent(new CustomEvent('__sbg_cf', { detail: { kind: payload, toString: () => payload } }));
+      }
+      window.postMessage({ kind: 'getPolicy' }, '*');
+      window.postMessage({ kind: 'pwCheck', password: 'x' }, '*');
+      // Attempt to remove the clipboard hook.
+      try {
+        Object.defineProperty(Clipboard.prototype, 'writeText', { value: () => Promise.resolve('patched') });
+        window.__unhooked = true;
+      } catch {
+        window.__unhooked = false;
+      }
+    </script>
+  </body>
+</html>

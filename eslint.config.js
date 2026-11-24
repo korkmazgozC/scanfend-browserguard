@@ -21,7 +21,7 @@ const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].m
 }));
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'apps/console/**', '**/*.d.ts'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/test-results/**', '**/playwright-report/**', 'apps/console/**', '**/*.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   security.configs.recommended,
@@ -62,12 +62,12 @@ export default tseslint.config(
   },
   {
     // safe-regex star-height heuristic gives false positives on lookbehind-anchored patterns;
-    // linearity is enforced instead by the 200 KB ReDoS tests in detectors.test.ts.
-    files: ['packages/detectors-tr/src/**'],
+    // linearity is enforced instead by the 200 KB ReDoS tests (detectors.test.ts, clickfix.test.ts).
+    files: ['packages/detectors-tr/src/**', 'apps/extension/src/shared/clickfix-patterns.ts'],
     rules: { 'security/detect-unsafe-regex': 'off' },
   },
   {
-    files: ['**/test/**', 'scripts/**'],
+    files: ['**/test/**', 'scripts/**', 'apps/extension/build.mjs'],
     rules: { 'security/detect-non-literal-fs-filename': 'off', 'security/detect-non-literal-regexp': 'off' },
   },
   {

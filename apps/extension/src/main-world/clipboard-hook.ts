@@ -1,0 +1,138 @@
+// ClickFix guard (PRD F6). Runs in the page's MAIN world at document_start, before any page code.
+// Every primitive used after startup is captured now, so page code that later patches
+// Reflect, RegExp, Blob, Selection, etc. cannot blind or bypass the checks. Wrappers are
+// installed non-writable and non-configurable. No chrome.* APIs exist here.
+import { isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns.js';
+
+(() => {
+  try {
+    const apply = Reflect.apply;
+    const defineProperty = Object.defineProperty;
+    const getDesc = Object.getOwnPropertyDescriptor;
+    const reTest = RegExp.prototype.test;
+    const test: RegexTest = (re, s) => apply(reTest, re, [s]) as boolean;
+    const strToLower = String.prototype.toLowerCase;
+    const strSlice = String.prototype.slice;
+    const PromiseCtor = Promise;
+    const resolved = (): Promise<void> => new PromiseCtor<void>((r) => r());
+    const dispatch = EventTarget.prototype.dispatchEvent;
+    const CustomEventCtor = CustomEvent;
+    const doc = document;
+    const blobText = Blob.prototype.text;
+    const arrayFrom = Array.from;
+
+    const notify = (kind: string): void => {
+      try {
+        apply(dispatch, doc, [new CustomEventCtor('__sbg_cf', { detail: kind })]);
+      } catch {
+        /* ignore */
+      }
+    };
+    const toStr = (v: unknown): string => `${v as string}`; // coerce ONCE; reuse the primitive
+    const bad = (s: string): boolean => isSuspiciousCommand(s, test);
+    const lock = (target: object, name: string, value: unknown): void => {
+      const d = getDesc(target, name);
+      defineProperty(target, name, { value, writable: false, configurable: false, enumerable: d?.enumerable ?? false });
+    };
+
+    // navigator.clipboard.writeText
+    if (typeof Clipboard !== 'undefined') {
+      const writeText = Clipboard.prototype.writeText;
+      const write = Clipboard.prototype.write;
+      const typesGet = typeof ClipboardItem !== 'undefined' ? getDesc(ClipboardItem.prototype, 'types')?.get : undefined;
+      const getType = typeof ClipboardItem !== 'undefined' ? ClipboardItem.prototype.getType : undefined;
+
+      lock(Clipboard.prototype, 'writeText', function (this: Clipboard, data: unknown): Promise<void> {
+        const s = toStr(data);
+        if (bad(s)) {
+          notify('writeText');
+          return resolved(); // pretend success: the page gets no signal
+        }
+        return apply(writeText, this, [s]) as Promise<void>;
+      });
+
+      lock(Clipboard.prototype, 'write', async function (this: Clipboard, items: ClipboardItems): Promise<void> {
+        const list = apply(arrayFrom, Array, [items]) as ClipboardItem[];
+        if (typesGet && getType) {
+          for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            if (item === undefined) continue;
+            const types = apply(typesGet, item, []) as readonly string[];
+            for (let j = 0; j < types.length; j++) {
+              const type = types[j];
+              if (type === undefined) continue;
+              const lower = apply(strToLower, type, []) as string;
+              if (lower !== 'text/plain' && lower !== 'text/html') continue;
+              const blob = (await apply(getType, item, [type])) as Blob;
+              const text = (await apply(blobText, blob, [])) as string;
+              if (bad(text)) {
+                notify('write');
+                return;
+              }
+            }
+          }
+        }
+        return apply(write, this, [list]) as Promise<void>;
+      });
+    }
+
+    // DataTransfer.setData — used from 'copy' event handlers.
+    const setData = DataTransfer.prototype.setData;
+    lock(DataTransfer.prototype, 'setData', function (this: DataTransfer, format: unknown, data: unknown): void {
+      const f = toStr(format);
+      const s = toStr(data);
+      const kind = apply(strSlice, apply(strToLower, f, []), [0, 4]) as string;
+      if ((kind === 'text' || kind === 'html') && bad(s)) {
+        notify('setData');
+        return;
+      }
+      apply(setData, this, [f, s]);
+    });
+
+    // document.execCommand('copy') of a (usually hidden) selected textarea.
+    const execCommand = Document.prototype.execCommand;
+    const activeGet = getDesc(Document.prototype, 'activeElement')?.get;
+    const getSelection = Document.prototype.getSelection;
+    const selToString = Selection.prototype.toString;
+    const taValue = getDesc(HTMLTextAreaElement.prototype, 'value')?.get;
+    const taStart = getDesc(HTMLTextAreaElement.prototype, 'selectionStart')?.get;
+    const taEnd = getDesc(HTMLTextAreaElement.prototype, 'selectionEnd')?.get;
+    const inValue = getDesc(HTMLInputElement.prototype, 'value')?.get;
+    const inStart = getDesc(HTMLInputElement.prototype, 'selectionStart')?.get;
+    const inEnd = getDesc(HTMLInputElement.prototype, 'selectionEnd')?.get;
+    const TA = HTMLTextAreaElement;
+    const IN = HTMLInputElement;
+
+    const fieldSelection = (el: Element, v?: () => unknown, a?: () => unknown, b?: () => unknown): string => {
+      if (!v || !a || !b) return '';
+      const value = apply(v, el, []) as string;
+      const start = (apply(a, el, []) as number | null) ?? 0;
+      const end = (apply(b, el, []) as number | null) ?? value.length;
+      return apply(strSlice, value, [start, end]) as string;
+    };
+    const selectedText = (d: Document): string => {
+      const active = activeGet ? (apply(activeGet, d, []) as Element | null) : null;
+      if (active instanceof TA) return fieldSelection(active, taValue, taStart, taEnd);
+      if (active instanceof IN) {
+        try {
+          return fieldSelection(active, inValue, inStart, inEnd);
+        } catch {
+          return ''; // input types without selection support throw
+        }
+      }
+      const sel = apply(getSelection, d, []) as Selection | null;
+      return sel ? (apply(selToString, sel, []) as string) : '';
+    };
+
+    lock(Document.prototype, 'execCommand', function (this: Document, ...args: unknown[]): boolean {
+      const cmd = apply(strToLower, toStr(args[0]), []) as string;
+      if ((cmd === 'copy' || cmd === 'cut') && bad(selectedText(this))) {
+        notify('execCommand');
+        return false;
+      }
+      return apply(execCommand, this, args) as boolean;
+    });
+  } catch {
+    // Fail open: never break the page.
+  }
+})();

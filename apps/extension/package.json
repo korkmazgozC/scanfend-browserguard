@@ -1,0 +1,25 @@
+{
+  "name": "@sbg/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:dev": "node build.mjs --dev",
+    "dev": "node build.mjs --dev --watch",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@sbg/ai-catalog": "workspace:*",
+    "@sbg/contracts": "workspace:*",
+    "@sbg/detectors-tr": "workspace:*",
+    "preact": "10.29.8",
+    "tldts": "7.5.5",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/chrome": "0.1.43",
+    "esbuild": "0.28.2"
+  }
+}

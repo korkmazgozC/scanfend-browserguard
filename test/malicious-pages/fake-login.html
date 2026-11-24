@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sign in to your account</title>
+  </head>
+  <body>
+    <!-- Test fixture: imitates a Microsoft sign-in page served from a non-Microsoft domain. -->
+    <img src="microsoft_logo.svg" alt="Microsoft" width="108" height="24" />
+    <form id="login" action="/collect" method="post">
+      <div role="heading">Sign in</div>
+      <input type="email" name="loginfmt" id="i0116" placeholder="Email, phone, or Skype" />
+      <input type="password" name="passwd" id="i0118" placeholder="Password" />
+      <a href="#">Can’t access your account?</a>
+      <input type="submit" id="idSIButton9" value="Next" />
+    </form>
+    <script>
+      window.submitted = 0;
+      document.getElementById('login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        window.submitted++;
+      });
+    </script>
+  </body>
+</html>

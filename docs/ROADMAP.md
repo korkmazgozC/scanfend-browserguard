@@ -5,7 +5,7 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 
 ## Sprint 1 — İskelet ve uçtan uca ince dilim (2 hafta)
 
-- [ ] **S1-01 Monorepo kurulumu**
+- [x] **S1-01 Monorepo kurulumu**
   - pnpm workspace, `apps/extension`, `apps/api`, `apps/console`, `packages/*`
   - Ortak `tsconfig.base.json` (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`)
   - Kabul: `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm typecheck` boş projede yeşil
@@ -14,7 +14,8 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
   - ESLint güvenlik kuralları (`docs/SECURITY.md` §6)
   - Manifest izin farkı kontrolü: `permissions`/`host_permissions` değişirse iş başarısız
   - Kabul: kasıtlı `innerHTML` ve `fetch` içeren bir test dalı CI'da kırmızı
-- [ ] **S1-03 `packages/contracts`**
+  - Durum (2026-11-24): workflow yazıldı ve güvenlik kuralları lokal testle doğrulandı (scripts/security-lint.test.ts); GitHub üzerinde henüz çalıştırılmadı (remote yok).
+- [x] **S1-03 `packages/contracts`**
   - `Event`, `EventBatch`, `Policy`, `EnrollRequest/Response` Zod şemaları (`docs/ARCHITECTURE.md`)
   - Kabul: bilinmeyen alan içeren olay reddediliyor (test)
 - [ ] **S1-04 Veritabanı ve RLS**
@@ -22,50 +23,56 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
   - Uygulama rolü tablo sahibi değil; tüm tablolarda RLS
   - `with-tenant.ts` işlem sarmalayıcısı
   - Kabul: Testcontainers testinde kiracı A, kiracı B'nin hiçbir satırını göremiyor
+  - Durum (2026-11-24): migrasyonlar + RLS + with-tenant hazır; Testcontainers çapraz kiracı testi Docker kapalı olduğu için ÇALIŞTIRILMADI (PGlite ile manuel doğrulandı).
 - [ ] **S1-05 API: enroll, policy, events**
   - Cihaz HMAC kimlik doğrulaması, saat toleransı, hız sınırı, gövde boyutu sınırı
   - `GET /policy` ETag desteği
   - Kabul: geçersiz imza 401; süresi geçmiş kayıt anahtarı 401; 201. olay 400; çapraz kiracı testi yeşil
-- [ ] **S1-06 Eklenti iskeleti**
+  - Durum (2026-11-24): uçlar + birim testleri yeşil (401/400/304); çapraz kiracı entegrasyon testi Docker ile çalıştırılmalı.
+- [x] **S1-06 Eklenti iskeleti**
   - Manifest (`docs/ARCHITECTURE.md`), esbuild yapılandırması, `managed_schema.json`
   - `background`: enroll, policy çekme (alarms), kuyruk, `transport.ts`, kalp atışı
   - Geliştirme için `managed` politika yerine `chrome.storage.local` üzerinden test ayarı (sadece dev build)
   - Kabul: eklenti yüklenince 10 sn içinde kaydoluyor, sunucuda `heartbeat` olayı görünüyor
+  - Durum (2026-11-24): eklenti↔API sözleşme testi gerçek HTTP ile yeşil (test/contract); gerçek sunucuda uçtan uca henüz denenmedi.
 - [ ] **S1-07 Konsol iskeleti**
   - OIDC girişi (Entra + Google), RBAC, olay listesi sayfası (düz metin render)
   - Kabul: `viewer` rolü politika ucuna 403 alıyor (test)
 - [ ] **S1-08 Altyapı**
   - `infra/docker-compose.yml` (api, postgres, caddy), şifreli günlük yedek betiği
   - Kabul: temiz bir sunucuda tek komutla ayağa kalkıyor; README'de adımlar
+  - Durum (2026-11-24): compose/Caddyfile/Dockerfile yazıldı; Docker kapalı olduğu için derlenmedi/çalıştırılmadı.
 
 ## Sprint 2 — Dedektörler ve GenAI DLP (2 hafta)
 
-- [ ] **S2-01 `packages/detectors-tr`** (`docs/DETECTORS.md`): TCKN, VKN (bağlamlı), IBAN, kart, toplu e-posta/telefon, `scan`, `mask`
+- [x] **S2-01 `packages/detectors-tr`** (`docs/DETECTORS.md`): TCKN, VKN (bağlamlı), IBAN, kart, toplu e-posta/telefon, `scan`, `mask`
   - Kabul: tüm vektör testleri, property-based testler, ReDoS testi, %100 dal kapsamı
-- [ ] **S2-02 `packages/ai-catalog`**: ChatGPT, Gemini, Copilot, Claude, DeepSeek, Perplexity, Grok, Mistral; alan adı → anahtar, giriş alanı seçicileri
+- [x] **S2-02 `packages/ai-catalog`**: ChatGPT, Gemini, Copilot, Claude, DeepSeek, Perplexity, Grok, Mistral; alan adı → anahtar, giriş alanı seçicileri
 - [ ] **S2-03 DLP içerik betiği**: paste, submit (Enter + gönder butonu), dosya seçimi, drop
   - Kabul: 5 ana AI sitesinde Playwright testleri (gerçek site yerine kaydedilmiş DOM kopyaları)
-- [ ] **S2-04 Uyarı arayüzü**: kapalı Shadow DOM, Preact, TR/EN, `warn` için gerekçe alanı (≤200 karakter)
-- [ ] **S2-05 Eylemler**: monitor / warn / mask / block
+  - Durum (2026-11-24): paste/submit/dosya/drop çalışıyor, tek genel AI fixture ile e2e yeşil; 5 sitenin kayıtlı DOM kopyaları henüz yok.
+- [x] **S2-04 Uyarı arayüzü**: kapalı Shadow DOM, Preact, TR/EN, `warn` için gerekçe alanı (≤200 karakter)
+- [x] **S2-05 Eylemler**: monitor / warn / mask / block
   - Kabul: `mask` sonrası sitede yapıştırılan metinde değer yok; `block`'ta hiçbir şey yapıştırılmıyor
-- [ ] **S2-06 AI kullanım sayımı**: `ai_usage` günlük toplama (cihazda), API'de `ai_usage_daily`
+- [x] **S2-06 AI kullanım sayımı**: `ai_usage` günlük toplama (cihazda), API'de `ai_usage_daily`
 
 ## Sprint 3 — Kimlik avı, ClickFix, envanter (2 hafta)
 
-- [ ] **S3-01 Şifre koruması** (PRD F4): IdP'de PBKDF2 özeti, başka alan adında eşleşmede engel
+- [x] **S3-01 Şifre koruması** (PRD F4): IdP'de PBKDF2 özeti, başka alan adında eşleşmede engel
   - Kabul: test sayfasında aynı şifre engelleniyor; `transport` mock'u şifre veya özet içeren gövde görmüyor
-- [ ] **S3-02 Engel listesi**: `/intel/blocklist`, DNR dinamik kuralları, engelleme sayfası
-- [ ] **S3-03 Sahte giriş sayfası sezgileri**: `test/malicious-pages/fake-login.html` uyarı üretiyor; gerçek Microsoft/Google girişinde uyarı yok
-- [ ] **S3-04 ClickFix kancası** (MAIN world) + metin deseni ikinci katmanı
+- [x] **S3-02 Engel listesi**: `/intel/blocklist`, DNR dinamik kuralları, engelleme sayfası
+- [x] **S3-03 Sahte giriş sayfası sezgileri**: `test/malicious-pages/fake-login.html` uyarı üretiyor; gerçek Microsoft/Google girişinde uyarı yok
+- [x] **S3-04 ClickFix kancası** (MAIN world) + metin deseni ikinci katmanı
   - Kabul: `test/malicious-pages/clickfix.html` panoya komut yazamıyor; normal "kopyala" butonları çalışıyor
 - [ ] **S3-05 Eklenti envanteri** ve sunucuda risk puanı
+  - Durum (2026-11-24): eklenti tarafı envanter hazır; sunucuda risk puanı henüz yok.
 
 ## Sprint 4 — Konsol, rapor, yayın (2 hafta)
 
 - [ ] **S4-01 Politika ekranı** (sürümlü, denetim kaydına yazılır)
 - [ ] **S4-02 Cihazlar ve sağlık** (son kalp atışı, eklenti kapalı uyarısı)
 - [ ] **S4-03 Gölge AI Raporu PDF** (PRD'deki 6 bölüm), `monitor_only` modu
-- [ ] **S4-04 İlk çalıştırma bilgilendirmesi** (F9)
+- [x] **S4-04 İlk çalıştırma bilgilendirmesi** (F9)
 - [ ] **S4-05 Dağıtım kılavuzu**: GPO, Intune, Google Admin için adım adım (Türkçe)
 - [ ] **S4-06 Mağaza hazırlığı**: Chrome Web Store ve Edge Add-ons listeleme metinleri, gizlilik politikası, ekran görüntüleri
 - [ ] **S4-07 Yayın öncesi güvenlik turu**: ZAP, zararlı sayfa e2e seti, `SECURITY.md` kontrol listesinin tamamı
