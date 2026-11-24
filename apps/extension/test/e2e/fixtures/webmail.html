@@ -15,6 +15,8 @@
         inbox: [
           ['Tedarikçi A.Ş.', 'muhasebe@tedarikci.com.tr', 'Ekim faturası'],
           ['Banka', 'bilgi@garanti.com.tr', 'Hesap özeti'],
+          // A list preview (snippet) holding change language and an IBAN: only an opened message may warn.
+          ['Tedarikçi A.Ş.', 'muhasebe@tedarikci.com.tr', `Hesap değişikliği - banka hesabımız değişmiştir: ${IBAN}`],
         ],
         change: ['Tedarikçi A.Ş.', 'muhasebe@tedarikci.com.tr', `Merhaba, banka hesabımız değişmiştir. Ödemeleri yeni hesabımıza yapınız: ${IBAN}`],
         lookalike: ['Tedarikçi A.Ş.', 'muhasebe@tedarikcii.com.tr', `Ekim faturası ektedir. IBAN: ${IBAN}`],
@@ -31,10 +33,14 @@
         main.replaceChildren();
         const view = location.hash.slice(1) || 'inbox';
         if (view === 'inbox') {
+          const grid = el('table', '', { role: 'grid' });
+          main.append(grid);
           for (const [name, email, subject] of views.inbox) {
-            const row = el('div', '', { role: 'row' });
-            row.append(el('span', name, { email }), el('span', ` ${subject}`));
-            main.append(row);
+            const row = el('tr', '', { role: 'row' });
+            const cell = el('td', '', { role: 'gridcell' });
+            cell.append(el('span', name, { email }), el('span', ` ${subject}`));
+            row.append(cell);
+            grid.append(row);
           }
           return;
         }
