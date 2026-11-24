@@ -6,6 +6,7 @@ import { DevicesPage } from './pages/Devices.js';
 import { EventsPage } from './pages/Events.js';
 import { LoginPage } from './pages/Login.js';
 import { PolicyPage } from './pages/Policy.js';
+import { ReportPage } from './pages/Report.js';
 
 interface Ctx {
   api: Api;
@@ -21,10 +22,13 @@ export function useApp(): Ctx {
   return ctx;
 }
 
-type Route = 'events' | 'devices' | 'policy';
-const ROUTES: Record<Route, string> = { events: '/', devices: '/devices', policy: '/policy' };
-const NAV_LABEL = { events: 'nav_events', devices: 'nav_devices', policy: 'nav_policy' } as const satisfies Record<Route, MessageKey>;
-const routeOf = (path: string): Route => (path === '/policy' ? 'policy' : path === '/devices' ? 'devices' : 'events');
+type Route = 'events' | 'devices' | 'policy' | 'report';
+const ROUTES: Record<Route, string> = { events: '/', devices: '/devices', policy: '/policy', report: '/report' };
+const NAV_LABEL = { events: 'nav_events', devices: 'nav_devices', policy: 'nav_policy', report: 'nav_report' } as const satisfies Record<
+  Route,
+  MessageKey
+>;
+const routeOf = (path: string): Route => (Object.entries(ROUTES).find(([, p]) => p === path)?.[0] as Route | undefined) ?? 'events';
 
 type State = { kind: 'loading' } | { kind: 'login' } | { kind: 'ready'; me: ConsoleMe } | { kind: 'error' };
 
@@ -94,7 +98,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
         {state.kind === 'ready' && (
           <>
             <nav className="tabs" aria-label={t('nav_label')}>
-              {(['events', 'devices', 'policy'] as const).map((r) => (
+              {(['events', 'devices', 'policy', 'report'] as const).map((r) => (
                 <a
                   key={r}
                   href={ROUTES[r]}
@@ -111,6 +115,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
             {route === 'events' && <EventsPage />}
             {route === 'devices' && <DevicesPage />}
             {route === 'policy' && <PolicyPage me={state.me} />}
+            {route === 'report' && <ReportPage />}
           </>
         )}
       </main>
