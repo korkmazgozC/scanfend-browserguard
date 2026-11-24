@@ -58,6 +58,16 @@
   "clickfix_text_title": { "message": "Şüpheli talimatlar" },
   "clickfix_text_body": { "message": "Bu sayfa sizden Windows+R ve Ctrl+V ile bir şey çalıştırmanızı istiyor. Bu bilinen bir saldırı yöntemidir (ClickFix). Talimatları uygulamayın, sayfayı kapatın." },
 
+  "bec_title": { "message": "Olası IBAN dolandırıcılığı" },
+  "bec_body_change": { "message": "Bu e-posta banka hesabı veya IBAN değişikliği bildiriyor. Dolandırıcılar ödemeleri kendi hesaplarına böyle yönlendirir. Ödeme yapmadan önce karşı tarafı, daha önce bildiğiniz bir telefon numarasından arayıp teyit edin; e-postadaki numarayı kullanmayın." },
+  "bec_body_lookalike": {
+    "message": "Gönderenin alan adı ($DOMAIN$), daha önce yazıştığınız bir alan adına benziyor ama aynı değil. Bu e-postadaki IBAN'a ödeme yapmadan önce karşı tarafı bildiğiniz bir telefon numarasından arayıp teyit edin.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "bec_body_generic": { "message": "Bu e-posta, tanımadığınız bir göndericiden IBAN içeriyor ve acele ettiriyor. Ödeme yapmadan önce karşı tarafı bildiğiniz bir telefon numarasından arayıp teyit edin." },
+  "bec_copy_title": { "message": "Bu IBAN'ı teyit edin" },
+  "bec_copy_body": { "message": "Kopyaladığınız IBAN şüpheli bir e-postadan geliyor. Ödeme yapmadan önce karşı tarafı bildiğiniz bir telefon numarasından arayıp teyit edin." },
+
   "blocked_title": { "message": "Bu site engellendi" },
   "blocked_body": {
     "message": "$DOMAIN$ kurumunuzun güvenlik politikası tarafından kimlik avı veya zararlı site olarak işaretlendi.",

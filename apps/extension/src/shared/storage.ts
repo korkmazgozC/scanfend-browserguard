@@ -29,6 +29,9 @@ const SCHEMAS = {
   pwHashes: z.array(B64).max(5),
   aiVisits: z.record(z.string().max(64), z.number()),
   welcomeShown: z.boolean(),
+  /** ADR-0009: per-device HMAC key and digests of remembered web mail sender domains. */
+  becKey: B64,
+  becKnown: z.array(z.object({ e: z.string().max(24), n: z.array(z.string().max(24)).max(200) }).strict()).max(1000),
   /** Dev builds only: stands in for storage.managed (ROADMAP S1-06). */
   devManagedConfig: z.unknown(),
 } as const;

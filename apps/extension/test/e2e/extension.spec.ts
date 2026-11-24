@@ -354,3 +354,47 @@ test.describe('monitor_only mode (S4-03 trial)', () => {
     await expect.poll(() => page.url()).toMatch(/\/pages\/blocked\.html\?d=sbg-blocked\.com$/);
   });
 });
+
+test.describe('IBAN-change fraud in web mail (ADR-0009)', () => {
+  const queued = (sw: Worker) =>
+    sw.evaluate(async () => ((await chrome.storage.local.get('queue')).queue ?? []) as { type: string; channel?: string; domain?: string }[]);
+  const learnInbox = async (page: Page, sw: Worker) => {
+    await page.goto('https://mail.google.com/mail/u/0/#inbox');
+    await expect.poll(() => sw.evaluate(async () => ((await chrome.storage.local.get('becKnown')).becKnown as unknown[] | undefined)?.length ?? 0)).toBe(2);
+  };
+
+  test('account-change language next to an IBAN shows a card; the event names only the mail service', async ({ page, sw }) => {
+    await page.goto('https://mail.google.com/mail/u/0/#change');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await expect.poll(async () => (await queued(sw)).filter((e) => e.type === 'bec_warn')).toEqual([
+      expect.objectContaining({ type: 'bec_warn', action: 'warn', channel: 'page', domain: 'google.com' }),
+    ]);
+    expect(JSON.stringify(await queued(sw))).not.toMatch(/tedarikci|TR82|0082/);
+  });
+
+  test('a look-alike of a known sender domain shows a card; the known sender does not', async ({ page, sw }) => {
+    await learnInbox(page, sw);
+    await page.evaluate(() => (location.hash = '#plain'));
+    await page.waitForTimeout(2500);
+    expect(await cardShown(page)).toBe(0);
+    await page.evaluate(() => (location.hash = '#lookalike'));
+    await expect.poll(() => cardShown(page)).toBe(1);
+  });
+
+  test('copying the flagged IBAN shows a second reminder', async ({ page, sw }) => {
+    await page.goto('https://mail.google.com/mail/u/0/#change');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.keyboard.press('Enter'); // OK
+    await expect.poll(() => cardShown(page)).toBe(0);
+    await page.locator('#body').selectText();
+    await page.keyboard.press('Control+c');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await expect.poll(async () => (await queued(sw)).filter((e) => e.type === 'bec_warn' && e.channel === 'copy').length).toBe(1);
+  });
+
+  test('the same page outside web mail is ignored', async ({ page }) => {
+    await page.goto('https://notmail.sbg-test.com/#change');
+    await page.waitForTimeout(2500);
+    expect(await cardShown(page)).toBe(0);
+  });
+});

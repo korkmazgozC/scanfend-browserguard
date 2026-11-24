@@ -119,6 +119,21 @@ Gerçek Google/Microsoft parolanızla da çalışır (`accounts.google.com` ve
 | 7.7 | **Rapor** → TR ve EN PDF | Yapay zeka kullanımı, DLP özetleri, riskli eklentiler (yalnızca sayılar) |
 | 7.8 | Dil düğmesi (English / Türkçe) | Bütün ekranlar dil değiştirir |
 
+## 8. IBAN değişikliği dolandırıcılığı (web posta)
+
+Kendi Gmail (veya Outlook/Yandex/Yahoo) hesabınıza kendinizden bir e-posta gönderin; gövdede
+`docs/DETECTORS.md` test IBAN'ı (`TR82 0082 1010 3413 1647 5255 34`) olsun.
+
+| # | Adım | Beklenen |
+| --- | --- | --- |
+| 8.1 | Gövde: "Banka hesabımız değişmiştir, ödemeleri yeni IBAN'a yapınız: TR82…" → iletiyi açın | ~2 sn içinde "Olası IBAN dolandırıcılığı" kartı; konsolda `bec_warn` / Sayfa / alan adı `google.com` |
+| 8.2 | Kartı kapatın, IBAN'ı seçip kopyalayın | İkinci kart (kopyalama hatırlatması); konsolda `bec_warn` / Kopyalama |
+| 8.3 | Gövde yalnızca "Fatura ektedir. IBAN: TR82…" (değişiklik dili yok), tanıdık gönderen | Kart çıkmaz |
+| 8.4 | Konsol → Politika → "IBAN dolandırıcılığı uyarısı" kapalı → kaydet, eklentiyi yenileyin, 8.1 | Kart çıkmaz. Bitince açın |
+
+Benzer alan adı senaryosu (`tedarikcii.com.tr`) gerçek posta gerektirdiği için e2e testiyle
+doğrulanır (`apps/extension/test/e2e`, "web mail").
+
 ## Bittiğinde
 
 - Test sunucusunu durdurun (Ctrl+C).

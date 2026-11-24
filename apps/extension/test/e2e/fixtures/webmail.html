@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Web mail (recorded DOM stand-in)</title>
+  </head>
+  <body>
+    <!-- Simplified Gmail-like DOM: the sender sits in a header span with an `email` attribute,
+         the body follows it inside role="main". The view follows location.hash like a SPA.
+         IBANs are the generated test vectors from docs/DETECTORS.md. -->
+    <div role="main" id="main"></div>
+    <script>
+      const IBAN = 'TR82 0082 1010 3413 1647 5255 34';
+      const views = {
+        inbox: [
+          ['Tedarikçi A.Ş.', 'muhasebe@tedarikci.com.tr', 'Ekim faturası'],
+          ['Banka', 'bilgi@garanti.com.tr', 'Hesap özeti'],
+        ],
+        change: ['Tedarikçi A.Ş.', 'muhasebe@tedarikci.com.tr', `Merhaba, banka hesabımız değişmiştir. Ödemeleri yeni hesabımıza yapınız: ${IBAN}`],
+        lookalike: ['Tedarikçi A.Ş.', 'muhasebe@tedarikcii.com.tr', `Ekim faturası ektedir. IBAN: ${IBAN}`],
+        plain: ['Tedarikçi A.Ş.', 'muhasebe@tedarikci.com.tr', `Ekim faturası ektedir. IBAN: ${IBAN}`],
+      };
+      const main = document.getElementById('main');
+      const el = (tag, text, attrs = {}) => {
+        const e = document.createElement(tag);
+        if (text) e.textContent = text;
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        return e;
+      };
+      const render = () => {
+        main.replaceChildren();
+        const view = location.hash.slice(1) || 'inbox';
+        if (view === 'inbox') {
+          for (const [name, email, subject] of views.inbox) {
+            const row = el('div', '', { role: 'row' });
+            row.append(el('span', name, { email }), el('span', ` ${subject}`));
+            main.append(row);
+          }
+          return;
+        }
+        const [name, email, body] = views[view];
+        const h3 = el('h3');
+        h3.append(el('span', name, { email }));
+        main.append(h3, el('div', body, { id: 'body' }));
+      };
+      window.addEventListener('hashchange', render);
+      render();
+    </script>
+  </body>
+</html>

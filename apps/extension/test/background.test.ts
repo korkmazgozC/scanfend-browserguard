@@ -51,6 +51,33 @@ describe('alarms', () => {
   });
 });
 
+describe('BEC sender memory (ADR-0009)', () => {
+  const MAIL = { id: EXT_ID, url: 'https://mail.google.com/mail/u/0/#inbox/abc', tab: { id: 4 } };
+  const check = (domain: string, sender: object = MAIL) => callMessageListener(fake, { kind: 'becCheck', domain }, sender);
+
+  it('learns domains as hashes only and spots look-alikes of them', async () => {
+    await callMessageListener(fake, { kind: 'becLearn', domains: ['tedarikci.com.tr', 'garanti.com.tr'] }, MAIL);
+    const stored = JSON.stringify(fake.store.becKnown);
+    expect(stored).not.toMatch(/tedarikci|garanti/);
+    expect(await check('mail.tedarikci.com.tr')).toEqual({ known: true, lookalike: false });
+    expect(await check('tedarikcii.com')).toEqual({ known: false, lookalike: true });
+    expect(await check('garnti.com.tr')).toEqual({ known: false, lookalike: true });
+    expect(await check('akbank.com')).toEqual({ known: false, lookalike: false });
+  });
+
+  it('never learns a look-alike of a remembered domain', async () => {
+    await callMessageListener(fake, { kind: 'becLearn', domains: ['tedarikci-tr.com'] }, MAIL);
+    expect(await check('tedarikci-tr.com')).toEqual({ known: false, lookalike: true });
+  });
+
+  it('ignores pages that are not web mail', async () => {
+    const before = JSON.stringify(fake.store.becKnown);
+    await callMessageListener(fake, { kind: 'becLearn', domains: ['evil.example.com'] }, AI);
+    expect(JSON.stringify(fake.store.becKnown)).toBe(before);
+    expect(await check('tedarikci.com.tr', AI)).toBeUndefined();
+  });
+});
+
 describe('background message boundary', () => {
   it('rejects messages from other extensions', async () => {
     expect(await callMessageListener(fake, { kind: 'getPolicy' }, { id: 'other', url: AI.url })).toBe('__rejected__');

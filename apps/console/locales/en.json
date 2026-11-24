@@ -232,5 +232,10 @@
   "audit_action_console_mfa_stepup": "Two-step verification",
   "audit_action_mfa_enroll": "Authenticator added",
   "audit_action_mfa_reset": "Authenticator reset",
-  "audit_action_report_download": "Report downloaded"
+  "audit_action_report_download": "Report downloaded",
+  "type_bec_warn": "IBAN fraud warning",
+  "channel_copy": "Copy",
+  "section_bec": "IBAN fraud",
+  "policy_bec": "IBAN fraud warning (web mail)",
+  "policy_bec_hint": "Warns about IBANs in Gmail, Outlook, Yandex and Yahoo messages that announce an account change or come from a look-alike of a known sender. Sender addresses never leave the device."
 }

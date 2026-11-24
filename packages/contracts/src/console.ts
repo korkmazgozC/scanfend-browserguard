@@ -98,7 +98,7 @@ export const ConsolePolicyResponse = z
 export type ConsolePolicyResponse = z.infer<typeof ConsolePolicyResponse>;
 
 /** Top-level policy sections an admin can change; recorded in the audit log per version. */
-export const PolicySection = z.enum(['mode', 'dlp', 'password', 'phishing', 'clickfix', 'privacyNoticeUrl']);
+export const PolicySection = z.enum(['mode', 'dlp', 'password', 'phishing', 'clickfix', 'bec', 'privacyNoticeUrl']);
 export type PolicySection = z.infer<typeof PolicySection>;
 
 /** Policy as written from the console: domain lists must be bare hostnames, https notice URL. */

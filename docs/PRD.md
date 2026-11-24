@@ -76,6 +76,16 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Eklenti ilk kez çalıştığında kullanıcıya bir kez: ne yaptığı, neyi toplamadığı ve
   şirketin aydınlatma metni bağlantısı (politikadan).
 
+## Faz 2 özellikleri
+
+### F10 — IBAN değişikliği dolandırıcılığı uyarısı (ADR-0009)
+- Gmail, Outlook, Yandex ve Yahoo web postasında açılan iletide IBAN varsa ve ileti hesap
+  değişikliği bildiriyorsa ya da gönderen daha önce görülmüş bir alan adına benziyorsa
+  (`tedarikcii.com.tr`, `tedarikci-tr.com`) uyarı kartı gösterilir.
+- İşaretli IBAN kopyalanırken ikinci kez hatırlatılır. Hiçbir şey engellenmez.
+- Gönderen alan adları yalnızca cihazda, özetlenmiş olarak tutulur; olay yalnızca
+  `bec_warn` + web posta servisi + kanal taşır. Politika: `bec.enabled`.
+
 ## Kapsam dışı (v1.0)
 
 Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; AiTM proxy tespiti; oturum

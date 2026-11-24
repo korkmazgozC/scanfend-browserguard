@@ -9,6 +9,8 @@ export const EventType = z.enum([
   'phishing_block',
   'phishing_warn',
   'clickfix',
+  /** IBAN-change fraud warning in web mail (ADR-0009). */
+  'bec_warn',
   'extension_inventory',
   'heartbeat',
   'error',
@@ -17,7 +19,7 @@ export type EventType = z.infer<typeof EventType>;
 
 export const EventAction = z.enum(['monitor', 'warn', 'warn_override', 'mask', 'block']);
 export type EventAction = z.infer<typeof EventAction>;
-export const EventChannel = z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation']);
+export const EventChannel = z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation', 'copy']);
 export type EventChannel = z.infer<typeof EventChannel>;
 
 export const ExtensionInfo = z

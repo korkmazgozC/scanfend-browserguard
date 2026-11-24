@@ -12,6 +12,11 @@ async function send(msg: ContentMessage): Promise<unknown> {
   }
 }
 
+/** Raw message to the service worker; the caller parses the reply with Zod. */
+export function sendRaw(msg: ContentMessage): Promise<unknown> {
+  return send(msg);
+}
+
 export function sendEvent(event: EventDraft): void {
   void send({ kind: 'event', event });
 }

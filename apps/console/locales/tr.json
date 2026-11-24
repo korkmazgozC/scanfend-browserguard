@@ -232,5 +232,10 @@
   "audit_action_console_mfa_stepup": "İki adımlı doğrulama",
   "audit_action_mfa_enroll": "Doğrulama uygulaması eklendi",
   "audit_action_mfa_reset": "Doğrulama uygulaması sıfırlandı",
-  "audit_action_report_download": "Rapor indirildi"
+  "audit_action_report_download": "Rapor indirildi",
+  "type_bec_warn": "IBAN dolandırıcılığı uyarısı",
+  "channel_copy": "Kopyalama",
+  "section_bec": "IBAN dolandırıcılığı",
+  "policy_bec": "IBAN dolandırıcılığı uyarısı (web posta)",
+  "policy_bec_hint": "Gmail, Outlook, Yandex ve Yahoo'da hesap değişikliği bildiren veya tanıdık bir gönderene benzeyen e-postalardaki IBAN için uyarı gösterir. Gönderen adresi cihazdan çıkmaz."
 }
