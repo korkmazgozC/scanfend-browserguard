@@ -198,9 +198,17 @@ describe('manifest', () => {
 });
 
 describe('phishing collectSignals', () => {
-  // Minimal Document stand-in: counts reads of the layout-forcing body.innerText.
+  // Minimal Document stand-in. body.innerText forces layout from the isolated world (lazy images
+  // then load in the extension's world), so reading it fails the test. Text comes from text nodes.
   const fakeDoc = (fields: { password?: boolean; email?: boolean }) => {
     let innerTextReads = 0;
+    const textNode = (value: string, parentTag: string) => ({ nodeValue: value, parentElement: { tagName: parentTag } });
+    const nodes = [
+      textNode('Sign in to your account', 'H1'),
+      textNode('window.dataLayer=[];gtag("config","google")', 'SCRIPT'),
+      textNode('.logo{color:red}', 'STYLE'),
+      textNode('Enter password', 'LABEL'),
+    ];
     const doc = {
       title: 'Page',
       body: {
@@ -209,6 +217,10 @@ describe('phishing collectSignals', () => {
           return 'Sign in to your account';
         },
       },
+      createTreeWalker: () => {
+        let i = 0;
+        return { nextNode: () => nodes[i++] ?? null };
+      },
       querySelector: (sel: string) =>
         (sel.includes('password') && fields.password === true) || (sel.includes('email') && fields.email === true) ? {} : null,
       querySelectorAll: () => [],
@@ -216,7 +228,7 @@ describe('phishing collectSignals', () => {
     return { doc: doc as unknown as Document, reads: () => innerTextReads };
   };
 
-  it('does not read innerText (forces layout) when the page has no credential field', () => {
+  it('returns no text when the page has no credential field', () => {
     const f = fakeDoc({});
     const s = collectSignals(f.doc);
     expect(f.reads()).toBe(0);
@@ -224,11 +236,18 @@ describe('phishing collectSignals', () => {
     expect(scoreLookalike(s)).toBe(0);
   });
 
-  it('reads innerText on pages with a password or email field', () => {
-    const f = fakeDoc({ password: true });
-    const s = collectSignals(f.doc);
-    expect(f.reads()).toBe(1);
-    expect(s.text).toBe('Sign in to your account');
-    expect(s.hasPasswordField).toBe(true);
+  it('never reads layout-forcing innerText, even on pages with a login field', () => {
+    for (const fields of [{ password: true }, { email: true }]) {
+      const f = fakeDoc(fields);
+      const s = collectSignals(f.doc);
+      expect(f.reads()).toBe(0);
+      expect(s.text).toContain('Sign in to your account');
+      expect(s.text).toContain('Enter password');
+    }
+  });
+
+  it('ignores script and style text (analytics snippets must not count as a brand)', () => {
+    const s = collectSignals(fakeDoc({ email: true }).doc);
+    expect(s.text).not.toMatch(/google|dataLayer|color:red/);
   });
 });

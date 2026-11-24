@@ -48,14 +48,34 @@ export function scoreLookalike(s: PageSignals): number {
   return score;
 }
 
+const NON_TEXT_PARENTS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
+
+/**
+ * Body text from text nodes, skipping script/style. Deliberately not body.innerText: innerText
+ * forces layout from the isolated world, which starts lazy image loads there and makes Chrome log
+ * "cross-world-for-csp" preload mismatches against the extension (and fetch the images twice).
+ */
+function pageText(doc: Document, max: number): string {
+  if (!doc.body) return '';
+  const walker = doc.createTreeWalker(doc.body, SHOW_TEXT);
+  const parts: string[] = [];
+  let length = 0;
+  for (let n = walker.nextNode(); n !== null && length < max; n = walker.nextNode()) {
+    if (NON_TEXT_PARENTS.has(n.parentElement?.tagName ?? '')) continue;
+    const v = n.nodeValue ?? '';
+    parts.push(v);
+    length += v.length + 1;
+  }
+  return parts.join(' ').slice(0, max);
+}
+
 export function collectSignals(doc: Document): PageSignals {
   const title = doc.title.slice(0, 300);
   const hasPasswordField = doc.querySelector('input[type="password"]') !== null;
   const hasEmailField =
     doc.querySelector('input[type="email"], input[name="loginfmt"], input[name="identifier"], input[autocomplete="username"]') !== null;
-  // No credential field means score 0 (see scoreLookalike). Return before reading innerText: it
-  // forces layout from the isolated world, which starts lazy image loads there and makes Chrome log
-  // "cross-world-for-csp" preload mismatches against the extension on ordinary pages.
+  // No credential field means score 0 (see scoreLookalike), so skip the text walk entirely.
   if (!hasPasswordField && !hasEmailField) return { title, text: '', hasPasswordField, hasEmailField, markers: '' };
   const markers: string[] = [];
   for (const el of Array.from(doc.querySelectorAll('input[id], input[name], img, form[action]')).slice(0, 200)) {
@@ -63,7 +83,7 @@ export function collectSignals(doc: Document): PageSignals {
   }
   return {
     title,
-    text: (doc.body?.innerText ?? '').slice(0, 20_000),
+    text: pageText(doc, 20_000),
     hasPasswordField,
     hasEmailField,
     markers: markers.join(' ').toLowerCase().slice(0, 50_000),
