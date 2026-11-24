@@ -3,6 +3,7 @@
 import type { DeviceInfo, Event } from '@sbg/contracts';
 import type pg from 'pg';
 import { createWithTenant, type WithTenant } from './with-tenant.js';
+import { extensionRisk } from '../lib/extension-risk.js';
 
 export interface EnrollmentMatch {
   tokenId: string;
@@ -150,11 +151,17 @@ export class PgStore implements Store {
       if (latest?.extensions !== undefined) {
         await c.query('DELETE FROM extensions WHERE device_id = $1', [device.deviceId]);
         await c.query(
-          `INSERT INTO extensions (tenant_id, device_id, ext_id, name, version, install_type, permissions, seen_at)
-           SELECT $1::uuid, $2::uuid, x.id, x.name, x.version, x."installType", x.permissions, $4::timestamptz
-           FROM jsonb_to_recordset($3::jsonb) AS x(id text, name text, version text, "installType" text, permissions jsonb)
+          `INSERT INTO extensions (tenant_id, device_id, ext_id, name, version, install_type, permissions, risk_score, seen_at)
+           SELECT $1::uuid, $2::uuid, x.id, x.name, x.version, x."installType", x.permissions, x.risk, $4::timestamptz
+           FROM jsonb_to_recordset($3::jsonb)
+             AS x(id text, name text, version text, "installType" text, permissions jsonb, risk int)
            ON CONFLICT DO NOTHING`,
-          [device.tenantId, device.deviceId, JSON.stringify(latest.extensions), latest.ts],
+          [
+            device.tenantId,
+            device.deviceId,
+            JSON.stringify(latest.extensions.map((x) => ({ ...x, risk: extensionRisk(x.permissions, x.installType) }))),
+            latest.ts,
+          ],
         );
       }
       return fresh.size;
