@@ -272,5 +272,6 @@
   "policy_drill_days": "Duration",
   "policy_drill_days_n": "{0} days",
   "policy_drill_start": "Start campaign",
-  "policy_drill_save_hint": "Starting and stopping reach the devices when you save the policy (within 5 minutes). Results are on the Drills tab."
+  "policy_drill_save_hint": "Starting and stopping reach the devices when you save the policy (within 5 minutes). Results are on the Drills tab.",
+  "detail_oversize": "Text over 5 MB: could not be fully checked"
 }

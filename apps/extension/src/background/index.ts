@@ -18,6 +18,25 @@ import { FLUSH_THRESHOLD, enqueue, flush } from './queue.js';
 
 const ALARMS: Record<string, number> = { flush: 0.5, heartbeat: 1, policy: 5, inventory: 24 * 60 };
 const AI_VISIT_WINDOW_MS = 30 * 60_000;
+// Chrome may wake the worker with several onInstalled / storage.managed.onChanged events in a row
+// (seen as 2-13 heartbeats and up to 4 inventories within seconds of one reload).
+const BOOT_DEDUPE_MS = 10_000;
+const INVENTORY_DEDUPE_MS = 60_000;
+
+let stampLock: Promise<unknown> = Promise.resolve();
+/** True (and records now) unless `key` was stamped within `windowMs`; serialized within one worker. */
+function firstWithin(key: 'lastBootAt' | 'lastInventoryAt', windowMs: number): Promise<boolean> {
+  const run = async () => {
+    const now = Date.now();
+    const last = await getItem(key);
+    if (last !== undefined && now - last >= 0 && now - last < windowMs) return false;
+    await setItem(key, now);
+    return true;
+  };
+  const next = stampLock.then(run, run);
+  stampLock = next.catch(() => undefined);
+  return next;
+}
 
 async function credsOrUndefined(): Promise<DeviceCreds | undefined> {
   try {
@@ -65,13 +84,14 @@ async function syncPolicy(): Promise<void> {
 }
 
 async function inventory(): Promise<void> {
+  if (!(await firstWithin('lastInventoryAt', INVENTORY_DEDUPE_MS))) return;
   await record(systemEvent('extension_inventory', { extensions: await collectInventory() }));
 }
 
 async function boot(): Promise<void> {
   await guarded('alarms', ensureAlarms);
   await guarded('policy', syncPolicy);
-  await record(systemEvent('heartbeat'));
+  if (await firstWithin('lastBootAt', BOOT_DEDUPE_MS)) await record(systemEvent('heartbeat'));
   await guarded('flush', async () => void (await flush(credsOrUndefined)));
 }
 

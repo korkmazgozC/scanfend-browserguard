@@ -117,9 +117,9 @@ function ReportCard({ kind, now }: { kind: ReportKind; now: number }) {
 /** Shadow AI report for every role; the KVKK evidence pack (ADR-0012) for owner and admin. */
 export function ReportPage({ me, now = Date.now() }: { me: ConsoleMe; now?: number }) {
   return (
-    <>
+    <div className="stack">
       <ReportCard kind="shadow-ai" now={now} />
       {me.permissions.includes('compliance:read') && <ReportCard kind="kvkk" now={now} />}
-    </>
+    </div>
   );
 }

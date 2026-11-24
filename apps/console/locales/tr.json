@@ -272,5 +272,6 @@
   "policy_drill_days": "Süre",
   "policy_drill_days_n": "{0} gün",
   "policy_drill_start": "Kampanya başlat",
-  "policy_drill_save_hint": "Başlatma ve durdurma, politikayı kaydettiğinizde cihazlara ulaşır (en geç 5 dakika). Sonuçlar Tatbikat sekmesindedir."
+  "policy_drill_save_hint": "Başlatma ve durdurma, politikayı kaydettiğinizde cihazlara ulaşır (en geç 5 dakika). Sonuçlar Tatbikat sekmesindedir.",
+  "detail_oversize": "5 MB üstü metin: tamamı denetlenemedi"
 }

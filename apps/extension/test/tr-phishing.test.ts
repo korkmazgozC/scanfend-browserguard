@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import en from '../locales/en.json';
+import tr from '../locales/tr.json';
 import { TR_BRANDS, TR_PHISHING_THRESHOLD, brandInHost, classifyInputs, isTrustedHost, matchTrBrand, type TrPageSignals } from '../src/shared/tr-brands.js';
 
 const page = (over: Partial<TrPageSignals>): TrPageSignals => ({
@@ -25,6 +27,15 @@ describe('Turkish brand catalog', () => {
   it('covers public services, banks, cargo and e-commerce', () => {
     const cats = new Set(TR_BRANDS.map((b) => b.category));
     expect([...cats].sort()).toEqual(['bank', 'cargo', 'ecommerce', 'gov']);
+  });
+
+  it('every category has its own warning title in TR and EN (a cargo scam is not a sign-in page)', () => {
+    for (const cat of new Set(TR_BRANDS.map((b) => b.category))) {
+      for (const lang of [tr, en] as Record<string, { message: string } | undefined>[]) {
+        expect(lang[`phish_tr_title_${cat}`]?.message, cat).toBeTruthy();
+      }
+    }
+    expect(tr.phish_tr_title_cargo.message).not.toContain('giriş');
   });
 
   it('official, government and payment gateway hosts are trusted', () => {

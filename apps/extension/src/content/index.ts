@@ -29,16 +29,20 @@ function schedulePhishingCheck(host: string): void {
       if (done || !p.phishing.enabled) return;
       if (isOfficialHost(host, [...p.password.idpDomains, ...p.password.allowDomains])) return;
       let body: string | undefined;
+      let title = t('phish_title');
       if (scoreLookalike(collectSignals(document)) >= PHISHING_THRESHOLD) body = t('phish_body', [host]);
       else {
         const tr = collectTrSignals(document, host); // ADR-0010: Turkish brands
         const match = tr ? matchTrBrand(tr) : undefined;
-        if (match) body = t('phish_tr_body', [match.brand.name, host]);
+        if (match) {
+          body = t('phish_tr_body', [match.brand.name, host]);
+          title = t(`phish_tr_title_${match.brand.category}`); // a cargo scam is not a "sign-in page"
+        }
       }
       if (body === undefined) return;
       done = true;
       sendEvent({ type: 'phishing_warn', action: 'warn', channel: 'page' });
-      void showCard({ variant: 'block', title: t('phish_title'), body });
+      void showCard({ variant: 'block', title, body });
     });
   const start = () => {
     run();

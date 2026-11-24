@@ -51,6 +51,26 @@ describe('alarms', () => {
   });
 });
 
+describe('wake-up bursts', () => {
+  it('several onInstalled events in a row send one heartbeat and one inventory', async () => {
+    await new Promise((r) => setTimeout(r, 50)); // let earlier boots finish
+    fake.store.queue = [];
+    bodies.length = 0;
+    delete fake.store.lastBootAt;
+    delete fake.store.lastInventoryAt;
+    // Events leave either still queued or already flushed to the API.
+    const sent = (type: string) =>
+      [...queue(), ...bodies.flatMap((b) => (JSON.parse(b) as { events?: Event[] }).events ?? [])].filter((e) => e.type === type).length;
+    const onInstalled = fake.events.onInstalled?.listeners[0] as unknown as (d: { reason: string }) => void;
+    onInstalled({ reason: 'update' });
+    onInstalled({ reason: 'update' });
+    await vi.waitFor(() => expect(sent('extension_inventory')).toBe(1));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(sent('extension_inventory')).toBe(1);
+    expect(sent('heartbeat')).toBe(1);
+  });
+});
+
 describe('BEC sender memory (ADR-0009)', () => {
   const MAIL = { id: EXT_ID, url: 'https://mail.google.com/mail/u/0/#inbox/abc', tab: { id: 4 } };
   const check = (domain: string, sender: object = MAIL) => callMessageListener(fake, { kind: 'becCheck', domain }, sender);

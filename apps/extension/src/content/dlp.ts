@@ -34,12 +34,14 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
       ...(extra?.ext !== undefined && extra.sizeKb !== undefined ? { fileMeta: { ext: extra.ext, sizeKb: extra.sizeKb } } : {}),
     });
 
-  const body = (key: string, counts: Counts) => t(key, [tool.name, describeCounts(counts)]);
+  /** Messaging apps are not "tools": their card bodies have their own wording (`*_msg`). */
+  const bodyKey = (key: string) => (kind === 'messaging' ? `${key}_msg` : key);
+  const body = (key: string, counts: Counts) => t(bodyKey(key), [tool.name, describeCounts(counts)]);
   /** Oversize texts with nothing found in the scanned part get their own wording. */
-  const texts = (ev: Evaluation, kind: 'block' | 'warn') =>
+  const texts = (ev: Evaluation, verdict: 'block' | 'warn') =>
     ev.oversize && detectedTypes(ev.counts).length === 0
-      ? { title: t('dlp_oversize_title'), body: t(`dlp_oversize_${kind}_body`, [tool.name]) }
-      : { title: t(`dlp_${kind}_title`), body: body(`dlp_${kind}_body`, ev.counts) };
+      ? { title: t('dlp_oversize_title'), body: t(bodyKey(`dlp_oversize_${verdict}_body`), [tool.name]) }
+      : { title: t(`dlp_${verdict}_title`), body: body(`dlp_${verdict}_body`, ev.counts) };
 
   function findComposer(): Editable | undefined {
     for (const sel of tool.inputSelectors) {
