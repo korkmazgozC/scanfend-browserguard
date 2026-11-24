@@ -3,7 +3,7 @@
 import { DataType, EventAction, EventChannel, Policy } from '@sbg/contracts';
 import { z } from 'zod';
 
-const Counts = z.record(DataType, z.number().int().min(0).max(10000));
+const Counts = z.partialRecord(DataType, z.number().int().min(0).max(10000));
 
 /**
  * What a content script may report. The service worker adds id, ts, domain and aiTool itself,

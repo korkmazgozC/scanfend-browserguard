@@ -7,7 +7,7 @@
     "@sbg/api": "workspace:*",
     "@sbg/contracts": "workspace:*",
     "@sbg/extension": "workspace:*",
-    "@types/chrome": "0.1.43",
+    "@types/chrome": "0.3.7",
     "fastify": "5.12.8"
   }
 }

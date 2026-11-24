@@ -13,7 +13,7 @@ export const Policy = z
     dlp: z
       .object({
         enabled: z.boolean(),
-        actions: z.record(DataType, Action),
+        actions: z.partialRecord(DataType, Action),
         allowedAiTools: z.array(z.string().max(64)).max(100),
         /** Text longer than the DLP scan limit (5 MB): what to do with the unscanned rest. Absent = block. */
         oversize: z.enum(['warn', 'block']).optional(),

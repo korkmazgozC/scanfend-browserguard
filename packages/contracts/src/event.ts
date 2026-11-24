@@ -52,7 +52,7 @@ export const Event = z
     aiTool: z.string().max(64).optional(),
     action: EventAction.optional(),
     channel: EventChannel.optional(),
-    counts: z.record(DataType, z.number().int().min(0).max(10000)).optional(),
+    counts: z.partialRecord(DataType, z.number().int().min(0).max(10000)).optional(),
     overrideReason: z.string().max(200).optional(),
     fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int().min(0) }).strict().optional(),
     extensions: z.array(ExtensionInfo).max(500).optional(),
