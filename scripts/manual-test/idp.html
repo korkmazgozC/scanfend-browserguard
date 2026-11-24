@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Test IdP (kurumsal giriş)</title>
+    <style>body{font-family:system-ui,sans-serif;max-width:420px;margin:60px auto;padding:0 16px}input,button{display:block;width:100%;margin:8px 0;padding:8px;font:inherit}</style>
+  </head>
+  <body>
+    <!-- Test page: plays the corporate identity provider. Use a made-up test password only. -->
+    <h1>Test IdP</h1>
+    <p>Kurumsal giriş sayfası rolünde. <strong>Gerçek parolanızı yazmayın</strong>; örnek: <code>Deneme-Parola-2026</code></p>
+    <form onsubmit="event.preventDefault(); document.getElementById('ok').hidden = false;">
+      <input type="email" name="email" placeholder="kullanici@sirket.test" autocomplete="off" />
+      <input type="password" name="password" placeholder="Test parolası" autocomplete="off" />
+      <button type="submit">Giriş yap</button>
+    </form>
+    <p id="ok" hidden>Giriş "yapıldı". Eklenti bu parolanın özetini (yalnızca cihazda) kaydetti.</p>
+  </body>
+</html>

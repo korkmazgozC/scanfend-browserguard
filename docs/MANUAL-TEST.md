@@ -1,0 +1,132 @@
+# Elle test rehberi (kurulu eklenti + yerel sunucu)
+
+Bu rehber, eklentinin bütün özelliklerini kendi Chrome/Edge tarayıcınızda tek tek denemeniz
+içindir. Otomatik testlerin (`pnpm test`, `pnpm test:e2e`) yerine geçmez; ürünü kullanıcı gözüyle
+görmeyi sağlar.
+
+Kullanılan değerler `docs/DETECTORS.md` içindeki **üretilmiş test vektörleridir**; gerçek kişi veya
+hesap değildir. Gerçek kişisel veri ya da gerçek parola kullanmayın.
+
+## 0. Hazırlık
+
+1. Yerel sunucu çalışıyor olmalı (`docker compose -f infra/docker-compose.yml up -d`).
+   Konsol: `https://localhost`.
+2. Eklenti `apps/extension/dist` klasöründen yüklü ve kayıtlı olmalı. Konsolda **Cihazlar**
+   sekmesinde cihazınız yeşil görünür.
+3. Test sayfalarını başlatın:
+
+   ```bash
+   node scripts/manual-test/server.mjs
+   ```
+
+   Sonra `http://localhost:8787` adresini açın: bütün bağlantılar ve kopyalanacak metinler orada.
+   Her senaryo kendi adresinde çalışır (`clickfix.localhost`, `idp.localhost` …). Chrome
+   `*.localhost` adreslerini otomatik olarak bu bilgisayara yönlendirir.
+4. Kod değiştiyse `pnpm --filter @sbg/extension run build`, ardından `chrome://extensions`
+   sayfasında eklentide **yenile**. Yeni kod yalnızca **yenilenen sekmelerde** çalışır: açık
+   sekmelerde F5'e basın.
+5. Konsolda politika değiştirdiğinizde eklenti değişikliği **en geç 5 dakikada** alır. Hemen
+   denemek için eklentiyi `chrome://extensions` sayfasında yenileyin.
+
+Her adımın sonunda konsolda **Olaylar** sekmesine bakın: olay türü, eylem ve alan adı görünür,
+yapıştırdığınız içerik **görünmez** (sunucuya hiç gitmez).
+
+## 1. Yapay zekaya veri sızıntısı (DLP)
+
+Yalnızca katalogdaki yapay zeka sitelerinde çalışır: ChatGPT, Gemini, Copilot, Claude, DeepSeek,
+Perplexity, Grok, Mistral. Metni mesaj kutusuna **yapıştırın** (Ctrl+V). Varsayılan politika:
+
+| # | Yapıştırılan | Beklenen | Konsolda olay |
+| --- | --- | --- | --- |
+| 1.1 | Kart `4969653287101221` | Metin yapıştırılmaz, "engellendi" kartı | `dlp` / `block` |
+| 1.2 | TCKN `20433218148` | Uyarı kartı: gerekçe yazıp **Devam** → metin olduğu gibi yapıştırılır; **Vazgeç** → hiçbir şey yapıştırılmaz | `dlp` / `warn_override` (gerekçeyle) veya `warn` |
+| 1.3 | IBAN `TR820082101034131647525534` | Metin yapıştırılır ama IBAN `***` olur | `dlp` / `mask` |
+| 1.4 | `Vergi No: 2654235111` | Uyarı (VKN yalnızca "vergi no" gibi bir bağlamla sayılır) | `dlp` / `warn` |
+| 1.5 | 5 farklı e-posta adresi | Uyarı (toplu e-posta) | `dlp` / `warn` |
+| 1.6 | `20433218149 TR820082101034131647525535 4969653287101222` | Hiçbir şey olmaz (kontrol hanesi geçersiz) | yok |
+| 1.7 | Kart numarasını **yazıp** Enter'a basın | Mesaj gönderilmez, engel kartı | `dlp` / `block` |
+| 1.8 | `kartlar.csv` dosyasını (test sayfasından indirin) siteye ekleyin | Dosya eklenmez | `dlp` / `block` |
+| 1.9 | Aynı metinler katalog dışı bir sitede (ör. `diger-site.localhost`) | Hiçbir şey olmaz | yok |
+
+Not: 1.2'de **Devam** derseniz test numarası gerçekten yapay zeka sitesine gönderilir. Bu bir
+test vektörüdür, sorun yoktur; yine de mesajı göndermeden silebilirsiniz.
+
+## 2. ClickFix (panoya zararlı komut)
+
+| # | Adım | Beklenen | Olay |
+| --- | --- | --- | --- |
+| 2.1 | `clickfix.localhost` → **Ben robot değilim** | "Şüpheli komut engellendi" kartı; panoda PowerShell komutu **yok** (Not Defteri'ne yapıştırıp bakın) | `clickfix` / `block` |
+| 2.2 | Aynı sayfa → **Kodu kopyala** | Normal kopyalama çalışır, kart çıkmaz | yok |
+| 2.3 | `realms.localhost` → iframe / srcdoc / blob / açılır pencere düğmeleri | Hepsinde komut panoya yazılmaz | `clickfix` / `block` |
+
+## 3. Kimlik avı
+
+| # | Adım | Beklenen | Olay |
+| --- | --- | --- | --- |
+| 3.1 | `micros0ft-login.localhost` | Microsoft taklidi giriş sayfası için uyarı kartı | `phishing_warn` |
+| 3.2 | `engelli.localhost` | Sayfa açılmaz; yerine eklentinin "Bu site engellendi" sayfası gelir | `phishing_block` |
+
+3.2 için alan adı kiracının engel listesinde olmalı. Konsolda henüz engel listesi ekranı yok;
+yerel denemede şu komutla eklenir (yerel deneme veritabanında bir kez yapılmıştır):
+
+```bash
+docker exec sbg-postgres-1 psql -U sbg_owner -d sbg -c "insert into blocklist_domains (tenant_id, domain) select id, 'engelli.localhost' from tenants on conflict do nothing"
+```
+
+Eklenti listeyi en geç 5 dakikada alır.
+
+## 4. Kurumsal parolanın başka sitede kullanılması
+
+1. Konsol → **Politika** → Şifre koruması → "Kurumsal oturum açma alan adları" listesine
+   `idp.localhost` ekleyin ve kaydedin (iki adımlı doğrulama kodu istenir). Eklentiyi yenileyin.
+2. `idp.localhost` → test parolası `Deneme-Parola-2026` ile **Giriş yap**. Eklenti parolanın
+   tuzlanmış özetini **yalnızca cihazda** saklar.
+3. `diger-site.localhost` → aynı parolayı yazın.
+   **Beklenen:** parola alanı temizlenir, uyarı kartı çıkar, form gönderilmez ("Form gönderildi"
+   yazısı görünmez). Olay: `password_reuse` / `block`.
+4. Farklı bir parola yazın: form normal gönderilir.
+
+Gerçek Google/Microsoft parolanızla da çalışır (`accounts.google.com` ve
+`login.microsoftonline.com` varsayılan listede), ama test için gerekmez.
+
+## 5. Yalnızca izle modu (deneme dönemi)
+
+1. Konsol → **Politika** → Mod: **Yalnızca izle** → kaydet, eklentiyi yenileyin.
+2. 1.1'i tekrarlayın: metin **yapıştırılır**, kart çıkmaz; konsolda `dlp` / `monitor`.
+3. 4.3'ü tekrarlayın: form gönderilir; konsolda `password_reuse` / `monitor`.
+4. 2.1 ve 3.2 yine **engellenir** (ClickFix ve engel listesi izleme modunda da korur).
+5. Bitince modu **Uygula**'ya geri alın.
+
+## 6. Politika değişikliği
+
+1. DLP eylemlerinden kartı **Uyar** yapın, kaydedin, eklentiyi yenileyin: 1.1 artık uyarı verir.
+2. 5 MB üstü metin ayarını **Uyar** yapın ve çok büyük bir metin yapıştırın: uyarı verir (Engelle
+   iken engellenir).
+3. Değişiklikleri varsayılana döndürün.
+
+Bilinen eksikler (henüz yapılmadı):
+- Konsoldaki ClickFix **Uyar / Engelle** seçimi eklentide uygulanmıyor: komutun panoya yazılması
+  her zaman engellenir.
+- Konsolda denetim kaydı ve eklenti listesi ekranları yok (PRD F8). Denetim kaydı veritabanına
+  yazılıyor ama konsolda görüntülenemiyor.
+
+## 7. Konsol
+
+| # | Adım | Beklenen |
+| --- | --- | --- |
+| 7.1 | Gmail ile giriş | Konsol açılır; davet edilmemiş bir hesap giremez |
+| 7.2 | **Güvenlik** → iki adımlı doğrulama | QR kod, 6 haneli kod, 10 kurtarma kodu |
+| 7.3 | **Olaylar** → türe göre süz | Yukarıdaki olaylar; içerik yok, yalnızca tür/eylem/alan adı/sayılar |
+| 7.4 | **Cihazlar** | Cihazınız, son görülme, tarayıcı/eklenti sürümü |
+| 7.5 | **Rapor** → TR ve EN PDF | Yapay zeka kullanımı, DLP özetleri, riskli eklentiler (yalnızca sayılar) |
+| 7.6 | Dil düğmesi (English / Türkçe) | Bütün ekranlar dil değiştirir |
+
+## Bittiğinde
+
+- Test sunucusunu durdurun (Ctrl+C).
+- `idp.localhost` alan adını politikadan çıkarabilirsiniz.
+- Engel listesi kaydını silmek için:
+
+  ```bash
+  docker exec sbg-postgres-1 psql -U sbg_owner -d sbg -c "delete from blocklist_domains where domain = 'engelli.localhost'"
+  ```
