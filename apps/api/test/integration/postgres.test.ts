@@ -8,12 +8,16 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { getContainerRuntimeClient } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SESSION_COOKIE, STATE_COOKIE, hashSessionToken, readCookie } from '../../src/auth/console-session.js';
+import { OpenIdService } from '../../src/auth/oidc.js';
+import { PgConsoleStore } from '../../src/db/console-store.js';
 import { createPool } from '../../src/db/pool.js';
 import { PgStore } from '../../src/db/store.js';
 import { createWithTenant, type WithTenant } from '../../src/db/with-tenant.js';
 import { sealSecret } from '../../src/lib/secret-box.js';
 import { hashEnrollmentToken } from '../../src/routes/enroll.js';
 import { buildServer } from '../../src/server.js';
+import { startFakeIdp, type FakeIdp, type FakeUser } from '../helpers/fake-oidc.js';
 import { makeEvent, signedInject } from '../helpers/signed.js';
 
 async function dockerAvailable(): Promise<boolean> {
@@ -40,6 +44,7 @@ const TENANT_TABLES = [
   'ai_usage_daily',
   'extensions',
   'admins',
+  'console_sessions',
   'audit_log',
   'blocklist_domains',
 ] as const;
@@ -59,6 +64,9 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
   let appPool: pg.Pool;
   let withTenant: WithTenant;
   let app: FastifyInstance;
+  let consoleApp: FastifyInstance;
+  let idp: FakeIdp;
+  const ORIGIN = 'https://guard.example.test';
   const key = randomBytes(32);
   let A: Tenant;
   let B: Tenant;
@@ -100,7 +108,15 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       "INSERT INTO extensions (tenant_id, device_id, ext_id, name, version, install_type) VALUES ($1, $2, 'ext', 'Ext', '1', 'normal')",
       [id, t.deviceId],
     );
-    await owner.query("INSERT INTO admins (tenant_id, oidc_sub, email, role) VALUES ($1, $2, 'admin@example.test', 'owner')", [id, `sub-${name}`]);
+    const admin = await owner.query<{ id: string }>(
+      "INSERT INTO admins (tenant_id, oidc_issuer, oidc_sub, email, role) VALUES ($1, 'https://seed.idp.test', $2, $3, 'owner') RETURNING id",
+      [id, `sub-${name}`, `admin@${name}.example`],
+    );
+    await owner.query("INSERT INTO console_sessions (id_hash, tenant_id, admin_id, mfa, expires_at) VALUES ($1, $2, $3, false, now() + interval '1 hour')", [
+      randomBytes(32),
+      id,
+      admin.rows[0]?.id,
+    ]);
     await owner.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'seed', 'tenant.create', '')", [id]);
     await owner.query('INSERT INTO blocklist_domains (tenant_id, domain) VALUES ($1, $2)', [id, `${name}-only.example`]);
     return t;
@@ -128,10 +144,26 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
 
     app = buildServer({ store: new PgStore(appPool), secretKey: key });
     await app.ready();
+
+    idp = await startFakeIdp();
+    consoleApp = buildServer({
+      store: new PgStore(appPool),
+      secretKey: key,
+      console: {
+        store: new PgConsoleStore(appPool),
+        oidc: new OpenIdService([
+          { id: 'generic', kind: 'generic', issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, allowInsecureIssuer: true },
+        ]),
+        publicOrigin: ORIGIN,
+      },
+    });
+    await consoleApp.ready();
   }, 180_000);
 
   afterAll(async () => {
     await app?.close();
+    await consoleApp?.close();
+    await idp?.close();
     await appPool?.end();
     await owner?.end();
     await container?.stop();
@@ -323,6 +355,118 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       // Stored under B only.
       const leaked = await owner.query("SELECT 1 FROM events WHERE tenant_id = $1 AND type = 'ai_usage'", [A.id]);
       expect(leaked.rowCount).toBe(0);
+    });
+  });
+
+  describe('console against PostgreSQL (S1-07)', () => {
+    function cookieFrom(res: { headers: Record<string, unknown> }, name: string): string | null {
+      const raw = res.headers['set-cookie'];
+      const lines = raw === undefined ? [] : Array.isArray(raw) ? raw.map(String) : [String(raw)];
+      const line = lines.find((l) => l.startsWith(`${name}=`));
+      return line === undefined ? null : readCookie(line.split(';')[0], name);
+    }
+
+    async function login(user: FakeUser): Promise<string | null> {
+      const start = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/auth/login?provider=generic' });
+      const state = cookieFrom(start, STATE_COOKIE);
+      const cb = await consoleApp.inject({
+        method: 'GET',
+        url: idp.authorize(String(start.headers.location), user),
+        headers: { cookie: `${STATE_COOKIE}=${state ?? ''}` },
+      });
+      return cookieFrom(cb, SESSION_COOKIE);
+    }
+
+    async function invite(tenantId: string, email: string, role: string, issuer = idp.issuer): Promise<string> {
+      const res = await owner.query<{ id: string }>(
+        'INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, $3, $4) RETURNING id',
+        [tenantId, issuer, email, role],
+      );
+      return res.rows[0]?.id ?? '';
+    }
+
+    const headers = (session: string, extra: Record<string, string> = {}) => ({ cookie: `${SESSION_COOKIE}=${session}`, ...extra });
+
+    it('first login claims the invite (binds sub); other issuers and unverified e-mails cannot', async () => {
+      const id = await invite(A.id, 'Owner@Alpha.example', 'owner');
+      await invite(B.id, 'other-issuer@beta.example', 'owner', 'https://elsewhere.idp.test');
+      expect(await login({ sub: 'u-other', email: 'other-issuer@beta.example', emailVerified: true })).toBeNull();
+      expect(await login({ sub: 'u-unverified', email: 'owner@alpha.example', emailVerified: false })).toBeNull();
+      const session = await login({ sub: 'u-owner', email: 'owner@alpha.example', emailVerified: true, amr: ['mfa'] });
+      expect(session).not.toBeNull();
+      const row = await owner.query<{ oidc_sub: string }>('SELECT oidc_sub FROM admins WHERE id = $1', [id]);
+      expect(row.rows[0]?.oidc_sub).toBe('u-owner');
+      const s = await owner.query<{ tenant_id: string; mfa: boolean }>('SELECT tenant_id, mfa FROM console_sessions WHERE id_hash = $1', [
+        hashSessionToken(session ?? ''),
+      ]);
+      expect(s.rows[0]).toEqual({ tenant_id: A.id, mfa: true });
+      // The claimed invite cannot be claimed again by another sub with the same e-mail.
+      expect(await login({ sub: 'u-attacker', email: 'owner@alpha.example', emailVerified: true })).toBeNull();
+    });
+
+    it('viewer gets 403 on policy write; MFA owner writes a new audited version', async () => {
+      await invite(A.id, 'viewer@alpha.example', 'viewer');
+      const viewer = await login({ sub: 'u-viewer', email: 'viewer@alpha.example', emailVerified: true, amr: ['mfa'] });
+      const ownerSession = await login({ sub: 'u-owner', email: 'owner@alpha.example', emailVerified: true, amr: ['mfa'] });
+      if (viewer === null || ownerSession === null) throw new Error('login failed');
+
+      const current = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/policy', headers: headers(viewer) });
+      expect(current.statusCode).toBe(200);
+      const { version, policy } = current.json<{ version: number; policy: Record<string, unknown> }>();
+      const body = { expectedVersion: version, policy: { ...policy, mode: 'monitor_only' } };
+
+      const denied = await consoleApp.inject({ method: 'PUT', url: '/api/v1/console/policy', headers: headers(viewer, { origin: ORIGIN }), payload: body });
+      expect(denied.statusCode).toBe(403);
+
+      const ok = await consoleApp.inject({ method: 'PUT', url: '/api/v1/console/policy', headers: headers(ownerSession, { origin: ORIGIN }), payload: body });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.json()).toEqual({ version: version + 1 });
+
+      const stored = await owner.query<{ version: number; mode: string }>("SELECT version, body->>'mode' AS mode FROM policies WHERE tenant_id = $1", [A.id]);
+      expect(stored.rows[0]).toEqual({ version: version + 1, mode: 'monitor_only' });
+      const untouched = await owner.query<{ version: number }>('SELECT version FROM policies WHERE tenant_id = $1', [B.id]);
+      expect(untouched.rows[0]?.version).toBe(3);
+      await withTenant(A.id, async (c) => {
+        const audit = await c.query<{ action: string; target: string }>('SELECT action, target FROM audit_log ORDER BY chain_seq DESC LIMIT 1');
+        expect(audit.rows[0]).toEqual({ action: 'policy.update', target: `v${version + 1}` });
+        const verify = await c.query<{ broken: string | null }>('SELECT audit_log_verify() AS broken');
+        expect(verify.rows[0]?.broken).toBeNull();
+      });
+      // The device sees the new policy.
+      const dev = await signedInject(app, { method: 'GET', url: '/api/v1/policy', deviceId: A.deviceId, secret: A.deviceSecret });
+      expect(dev.json().policy).toMatchObject({ version: version + 1, mode: 'monitor_only' });
+    });
+
+    it('events list is tenant-isolated; a demoted or removed admin loses access; logout revokes', async () => {
+      await invite(B.id, 'admin@beta-team.example', 'admin');
+      const session = await login({ sub: 'u-beta', email: 'admin@beta-team.example', emailVerified: true });
+      if (session === null) throw new Error('login failed');
+      const res = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/events?limit=200', headers: headers(session) });
+      expect(res.statusCode).toBe(200);
+      const events = res.json<{ events: { userEmail: string | null }[] }>().events;
+      expect(events.length).toBeGreaterThan(0);
+      for (const e of events) expect(e.userEmail).toBe('user@beta.example');
+
+      await owner.query("UPDATE admins SET role = 'viewer' WHERE oidc_sub = 'u-beta'");
+      const me = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/me', headers: headers(session) });
+      expect(me.json()).toMatchObject({ role: 'viewer' });
+
+      const out = await consoleApp.inject({ method: 'POST', url: '/api/v1/console/auth/logout', headers: headers(session, { origin: ORIGIN }) });
+      expect(out.statusCode).toBe(204);
+      expect((await consoleApp.inject({ method: 'GET', url: '/api/v1/console/me', headers: headers(session) })).statusCode).toBe(401);
+
+      const again = await login({ sub: 'u-beta', email: 'admin@beta-team.example', emailVerified: true });
+      expect(again).not.toBeNull();
+      await owner.query("DELETE FROM admins WHERE oidc_sub = 'u-beta'");
+      expect((await consoleApp.inject({ method: 'GET', url: '/api/v1/console/me', headers: headers(again ?? '') })).statusCode).toBe(401);
+    });
+
+    it('session lookups are exact-match only and invisible across tenants', async () => {
+      await expect(appPool.query('SELECT * FROM console_sessions')).rejects.toThrow();
+      const res = await appPool.query('SELECT * FROM console_session_lookup($1)', [randomBytes(32)]);
+      expect(res.rowCount).toBe(0);
+      const none = await appPool.query("SELECT * FROM admin_login_lookup('', 'x', 'a@b.c')");
+      expect(none.rowCount).toBe(0);
     });
   });
 });

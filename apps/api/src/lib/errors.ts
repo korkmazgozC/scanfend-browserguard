@@ -3,6 +3,9 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 export type ErrorCode =
   | 'invalid_request'
   | 'unauthorized'
+  | 'forbidden'
+  | 'mfa_required'
+  | 'conflict'
   | 'not_found'
   | 'payload_too_large'
   | 'unsupported_media_type'

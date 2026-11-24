@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { createConsoleAuth, requireSameOrigin } from './auth/console-session.js';
 import { createDeviceAuth, ReplayCache } from './auth/device.js';
+import type { OidcService } from './auth/oidc.js';
+import type { ConsoleStore } from './db/console-store.js';
 import type { Store } from './db/store.js';
 import { type ErrorCode, sendError } from './lib/errors.js';
 import { RateLimiter } from './lib/rate-limit.js';
+import { registerConsole } from './routes/console.js';
+import { registerConsoleAuth } from './routes/console-auth.js';
 import { registerEnroll } from './routes/enroll.js';
 import { registerEvents } from './routes/events.js';
 import { registerIntel } from './routes/intel.js';
@@ -20,7 +25,16 @@ export interface ServerDeps {
   trustProxyHops?: number;
   now?: () => number;
   /** Requests per minute. Defaults: events 60/device, enroll 10/IP. */
-  limits?: { eventsPerMinute?: number; enrollPerMinute?: number };
+  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number };
+  /** Admin console API; omitted when no OIDC provider is configured. */
+  console?: ConsoleServerDeps;
+}
+
+export interface ConsoleServerDeps {
+  store: ConsoleStore;
+  oidc: OidcService;
+  /** Public origin, e.g. https://guard.example.com: OIDC redirect_uri base and CSRF Origin check. */
+  publicOrigin: string;
 }
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -35,6 +49,7 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 const STATUS_CODES: Readonly<Record<number, ErrorCode>> = {
   400: 'invalid_request',
   401: 'unauthorized',
+  403: 'forbidden',
   404: 'not_found',
   413: 'payload_too_large',
   415: 'unsupported_media_type',
@@ -57,6 +72,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   app.decorateRequest('rawBody', null);
   app.decorateRequest('device', null);
+  app.decorateRequest('admin', null);
 
   // Only JSON is accepted. The raw bytes are kept because devices sign sha256(body).
   const parseJson = app.getDefaultJsonParser('error', 'error');
@@ -96,6 +112,23 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   registerPolicy(app, { store: deps.store, deviceAuth });
   registerEvents(app, { store: deps.store, deviceAuth, deviceLimiter, now });
   registerIntel(app, { store: deps.store, deviceAuth });
+
+  if (deps.console !== undefined) {
+    const c = deps.console;
+    const sessionAuth = createConsoleAuth(c.store);
+    const sameOrigin = requireSameOrigin(c.publicOrigin);
+    registerConsoleAuth(app, {
+      store: c.store,
+      oidc: c.oidc,
+      secretKey: deps.secretKey,
+      publicOrigin: c.publicOrigin,
+      loginLimiter: new RateLimiter(deps.limits?.consoleLoginPerMinute ?? 20, 60_000, 100_000, now),
+      sessionAuth,
+      sameOrigin,
+      now,
+    });
+    registerConsole(app, { store: c.store, sessionAuth, sameOrigin });
+  }
 
   return app;
 }

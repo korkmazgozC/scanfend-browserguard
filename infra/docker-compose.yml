@@ -2,7 +2,8 @@
 # Usage (from the repository root):
 #   cp infra/.env.example infra/.env   # fill in the values
 #   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
-# Only Caddy publishes ports. PostgreSQL and the API are reachable on the internal network only.
+# Only Caddy publishes ports. PostgreSQL and the API are reachable on the internal network only;
+# the API additionally has outbound-only access (egress) for OIDC sign-in.
 # TODO(release): pin images by digest.
 
 name: sbg
@@ -58,10 +59,19 @@ services:
       HOST: 0.0.0.0
       TRUST_PROXY_HOPS: '1'
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Admin console (S1-07). The console is disabled when no OIDC provider is set.
+      SBG_PUBLIC_URL: https://${SBG_DOMAIN}
+      SBG_OIDC_ENTRA_ISSUER: ${SBG_OIDC_ENTRA_ISSUER:-}
+      SBG_OIDC_ENTRA_CLIENT_ID: ${SBG_OIDC_ENTRA_CLIENT_ID:-}
+      SBG_OIDC_ENTRA_CLIENT_SECRET: ${SBG_OIDC_ENTRA_CLIENT_SECRET:-}
+      SBG_OIDC_GOOGLE_CLIENT_ID: ${SBG_OIDC_GOOGLE_CLIENT_ID:-}
+      SBG_OIDC_GOOGLE_CLIENT_SECRET: ${SBG_OIDC_GOOGLE_CLIENT_SECRET:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
-    networks: [internal]
+    # egress: outbound HTTPS to the OIDC providers (discovery, JWKS, token exchange).
+    # No ports are published; PostgreSQL stays on the internal-only network.
+    networks: [internal, egress]
     read_only: true
     tmpfs: ['/tmp']
     cap_drop: [ALL]
@@ -98,3 +108,4 @@ networks:
   internal:
     internal: true
   public:
+  egress:

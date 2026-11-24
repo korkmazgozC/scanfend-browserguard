@@ -1,0 +1,90 @@
+// Local console development stack: migrations + demo seed + fake IdP + API on :3000.
+// NOT for production. Usage (PostgreSQL must be running, e.g. `docker run -p 55432:5432 ...`):
+//   SBG_DEV_OWNER_URL=postgres://postgres:<pw>@localhost:55432/postgres pnpm --filter @sbg/api run dev:console
+// then `pnpm --filter @sbg/console dev` and open http://localhost:5173
+import { randomBytes, randomUUID } from 'node:crypto';
+import { runMigrations } from '@sbg/db';
+import pg from 'pg';
+import { OpenIdService } from '../../src/auth/oidc.js';
+import { PgConsoleStore } from '../../src/db/console-store.js';
+import { createPool } from '../../src/db/pool.js';
+import { PgStore } from '../../src/db/store.js';
+import { loggerOptions } from '../../src/lib/logger.js';
+import { sealSecret } from '../../src/lib/secret-box.js';
+import { buildServer } from '../../src/server.js';
+import { startFakeIdp } from '../helpers/fake-oidc.js';
+
+const ownerUrl = process.env['SBG_DEV_OWNER_URL'];
+if (ownerUrl === undefined) throw new Error('set SBG_DEV_OWNER_URL');
+const CONSOLE_ORIGIN = 'http://localhost:5173';
+const IDP_PORT = 4400;
+
+const appPassword = randomBytes(18).toString('base64url');
+const migrationsDir = process.env['SBG_DEV_MIGRATIONS_DIR'];
+await runMigrations({ connectionString: ownerUrl, appPassword, ...(migrationsDir !== undefined ? { migrationsDir } : {}) });
+const owner = new pg.Pool({ connectionString: ownerUrl });
+const key = randomBytes(32);
+const idp = await startFakeIdp({
+  port: IDP_PORT,
+  browserUsers: [
+    { label: 'owner@demo.example.test (owner, MFA)', user: { sub: 'dev-owner', email: 'owner@demo.example.test', emailVerified: true, amr: ['pwd', 'mfa'] } },
+    { label: 'viewer@demo.example.test (viewer)', user: { sub: 'dev-viewer', email: 'viewer@demo.example.test', emailVerified: true, amr: ['pwd'] } },
+    { label: 'stranger@other.example.test (not invited)', user: { sub: 'dev-stranger', email: 'stranger@other.example.test', emailVerified: true } },
+  ],
+});
+
+// Demo seed (idempotent per run: a fresh tenant each start).
+const tenantId = randomUUID();
+await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [tenantId, 'Demo A.S.']);
+await owner.query("DELETE FROM admins WHERE oidc_issuer = $1", [idp.issuer]);
+for (const [email, role] of [['owner@demo.example.test', 'owner'], ['viewer@demo.example.test', 'viewer']] as const) {
+  await owner.query('INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, $3, $4)', [tenantId, idp.issuer, email, role]);
+}
+const deviceId = randomUUID();
+await owner.query(
+  `INSERT INTO devices (id, tenant_id, secret_enc, user_email, browser, browser_version, extension_version, os)
+   VALUES ($1, $2, $3, 'ayse.yilmaz@demo.example.test', 'chrome', '142', '0.1.0', 'win')`,
+  [deviceId, tenantId, sealSecret(key, deviceId, randomBytes(32).toString('base64url'))],
+);
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const demo = [
+  { type: 'dlp', ts: minutesAgo(3), domain: 'chatgpt.com', aiTool: 'chatgpt', action: 'block', channel: 'paste', counts: { card: 1 } },
+  { type: 'dlp', ts: minutesAgo(9), domain: 'gemini.google.com', aiTool: 'gemini', action: 'warn_override', channel: 'submit', counts: { tckn: 2, iban: 1 }, overrideReason: 'Test verisi <img src=x onerror=alert(1)>' },
+  { type: 'dlp', ts: minutesAgo(15), domain: 'claude.ai', aiTool: 'claude', action: 'mask', channel: 'file', counts: { email_bulk: 1 }, fileMeta: { ext: 'csv', sizeKb: 42 } },
+  { type: 'clickfix', ts: minutesAgo(30), domain: 'verify-human.example', action: 'block', channel: 'clipboard_write' },
+  { type: 'phishing_warn', ts: minutesAgo(45), domain: 'micros0ft-login.example', action: 'warn', channel: 'page' },
+  { type: 'phishing_block', ts: minutesAgo(50), domain: 'bad-site.example', action: 'block', channel: 'navigation' },
+  { type: 'password_reuse', ts: minutesAgo(70), domain: 'forum.example', action: 'block' },
+  { type: 'ai_usage', ts: minutesAgo(80), domain: 'chatgpt.com', aiTool: 'chatgpt' },
+  { type: 'extension_inventory', ts: minutesAgo(120), extensions: [{ id: 'a'.repeat(32), name: '<script>alert(1)</script>', version: '1.0', permissions: ['tabs'], installType: 'normal' }] },
+  { type: 'error', ts: minutesAgo(200), errorCode: 'dlp_scan_failed' },
+  { type: 'heartbeat', ts: minutesAgo(1) },
+];
+for (const e of demo) {
+  const event = { id: randomUUID(), ...e };
+  await owner.query('INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, $4, $5, $6)', [
+    event.id,
+    tenantId,
+    deviceId,
+    event.type,
+    event.ts,
+    JSON.stringify(event),
+  ]);
+}
+
+const appUrl = new URL(ownerUrl);
+appUrl.username = 'sbg_app';
+appUrl.password = appPassword;
+const pool = createPool(appUrl.toString());
+const app = buildServer({
+  store: new PgStore(pool),
+  secretKey: key,
+  logger: loggerOptions('info'),
+  console: {
+    store: new PgConsoleStore(pool),
+    oidc: new OpenIdService([{ id: 'generic', kind: 'generic', issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, allowInsecureIssuer: true }]),
+    publicOrigin: CONSOLE_ORIGIN,
+  },
+});
+await app.listen({ port: 3000, host: '127.0.0.1' });
+process.stdout.write(`console dev API on :3000, fake IdP ${idp.issuer}, tenant ${tenantId}\n`);
