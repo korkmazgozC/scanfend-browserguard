@@ -30,9 +30,9 @@ function cookieValue(res: LightMyRequestResponse, name: string): string | null {
 
 describe('RBAC matrix', () => {
   const matrix: Record<Role, Record<keyof typeof PERMISSIONS, boolean>> = {
-    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
-    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
-    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
+    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
+    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
+    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': false, 'audit:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
   };
   it.each(Object.entries(matrix))('%s', (role, perms) => {
     for (const [perm, allowed] of Object.entries(perms)) expect(can(role as Role, perm as keyof typeof PERMISSIONS), perm).toBe(allowed);
@@ -667,6 +667,44 @@ describe('console API', () => {
       const codes: number[] = [];
       for (let i = 0; i < 7; i++) codes.push((await app.inject({ method: 'GET', url: URL_, headers: asAdmin(session) })).statusCode);
       expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429]);
+    });
+  });
+
+  describe('KVKK evidence pack (ADR-0012)', () => {
+    const URL_ = '/api/v1/console/reports/kvkk.pdf';
+
+    it('owner and admin download their own tenant pack; viewers are refused; the download is audited', async () => {
+      store.compliance.set(A, {
+        tenantName: 'Alpha A.Ş.',
+        policy: null,
+        devices: { active: 2, quiet: 0, stale: 1, revoked: 0 },
+        reportingDevices: 2,
+        policyChanges: [{ version: 2, ts: new Date('2026-11-10T08:00:00Z'), actor: 'owner@alpha.example', changes: ['dlp'] }],
+        chainBrokenAt: null,
+        events: [{ type: 'dlp', action: 'block', messaging: false, count: 1 }],
+        dlp: [{ type: 'card', action: 'block', count: 1 }],
+      });
+      expect((await app.inject({ method: 'GET', url: URL_, headers: asAdmin(await sessionFor('viewer')) })).statusCode).toBe(403);
+      expect(store.complianceCalls).toHaveLength(0);
+      for (const role of ['owner', 'admin'] as const) {
+        const res = await app.inject({ method: 'GET', url: `${URL_}?from=2026-11-01&to=2026-11-14&lang=en`, headers: asAdmin(await sessionFor(role)) });
+        expect(res.statusCode, role).toBe(200);
+        expect(res.headers['content-type']).toBe('application/pdf');
+        expect(res.headers['content-disposition']).toBe('attachment; filename="kvkk-evidence-pack_2026-11-01_2026-11-14.pdf"');
+        expect(res.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+      }
+      expect(store.complianceCalls.every((c) => c.tenantId === A)).toBe(true);
+      expect(store.auditLog.at(-1)).toMatchObject({ tenantId: A, action: 'report.download', target: 'kvkk:2026-11-01..2026-11-14' });
+    });
+
+    it('defaults to the last 30 days in Turkish and ignores a tenant id in the query', async () => {
+      now = Date.parse('2026-11-25T10:00:00.000Z');
+      const res = await app.inject({ method: 'GET', url: URL_, headers: asAdmin(await sessionFor('owner')) });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-disposition']).toBe('attachment; filename="kvkk-kanit-paketi_2026-10-27_2026-11-25.pdf"');
+      expect((await app.inject({ method: 'GET', url: `${URL_}?tenantId=${B}`, headers: asAdmin(await sessionFor('owner')) })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'GET', url: URL_ })).statusCode).toBe(401);
+      expect(store.complianceCalls.map((c) => c.tenantId)).toEqual([A]);
     });
   });
 

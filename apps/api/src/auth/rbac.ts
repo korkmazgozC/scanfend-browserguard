@@ -9,6 +9,8 @@ export const PERMISSIONS = {
   'events:read': ['owner', 'admin', 'viewer'],
   'devices:read': ['owner', 'admin', 'viewer'],
   'reports:read': ['owner', 'admin', 'viewer'],
+  /** KVKK evidence pack (ADR-0012): names the admins who changed the policy. */
+  'compliance:read': ['owner', 'admin'],
   'audit:read': ['owner', 'admin', 'viewer'],
   'policy:read': ['owner', 'admin', 'viewer'],
   'policy:write': ['owner', 'admin'],

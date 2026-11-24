@@ -2,6 +2,7 @@
 // Every tenant-scoped method takes the tenant id from the authenticated SESSION (never from the
 // request) and runs inside withTenant, so RLS applies to every statement.
 import { DataType, DEFAULT_POLICY, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHealth, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
+import type { ComplianceRaw, PolicyChange } from '../compliance/model.js';
 import type pg from 'pg';
 import type { Role } from '../auth/rbac.js';
 import type { CountRow, ReportRange, ReportRaw } from '../report/model.js';
@@ -165,6 +166,8 @@ export interface ConsoleStore {
   listExtensions(tenantId: string, limit: number): Promise<ExtensionRow[]>;
   /** Aggregates for the Shadow AI report over Istanbul calendar days [from, to]. */
   reportData(tenantId: string, range: ReportRange): Promise<ReportRaw>;
+  /** Inputs of the KVKK evidence pack (ADR-0012) over Istanbul calendar days [from, to]. */
+  complianceData(tenantId: string, range: ReportRange): Promise<ComplianceRaw>;
   getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null>;
   /** Stores a pending (unconfirmed) secret, replacing an earlier pending one; false if a confirmed one exists. */
   startTotp(tenantId: string, adminId: string, secretEnc: Buffer): Promise<boolean>;
@@ -510,6 +513,67 @@ export class PgConsoleStore implements ConsoleStore {
         })),
         clickfix: await byDomain('clickfix'),
         passwordReuse: await byDomain('password_reuse'),
+      };
+    });
+  }
+
+  async complianceData(tenantId: string, range: ReportRange): Promise<ComplianceRaw> {
+    const span = (col: string) => `${col} >= ($2::date)::timestamp AT TIME ZONE 'Europe/Istanbul'
+                  AND ${col} < ($3::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul'`;
+    const p = [tenantId, range.from, range.to];
+    const devices = (await this.listDevices(tenantId, { limit: 1 })).summary;
+    return this.withTenant(tenantId, async (c) => {
+      const tenant = await c.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [tenantId]);
+      const policy = await c.query<{ body: unknown }>('SELECT body FROM policies WHERE tenant_id = $1', [tenantId]);
+      const reporting = await c.query<{ n: number }>(
+        `SELECT count(DISTINCT e.device_id)::int AS n FROM events e WHERE e.tenant_id = $1 AND ${span('e.ts')}`,
+        p,
+      );
+      const changes = await c.query<{ target: string; ts: Date; email: string | null }>(
+        `SELECT l.target, l.ts, a.email
+         FROM audit_log l LEFT JOIN admins a ON a.tenant_id = l.tenant_id AND l.actor = 'admin:' || a.id::text
+         WHERE l.tenant_id = $1 AND l.action = 'policy.update' AND ${span('l.ts')}
+         ORDER BY l.chain_seq ASC
+         LIMIT 500`,
+        p,
+      );
+      const chain = await c.query<{ bad: string | null }>('SELECT audit_log_verify() AS bad');
+      const events = await c.query<{ type: string; action: string; messaging: boolean; count: number }>(
+        `SELECT e.type, coalesce(e.payload->>'action', '') AS action,
+                (e.type = 'dlp' AND e.payload->>'aiTool' IS NULL) AS messaging, count(*)::int AS count
+         FROM events e
+         WHERE e.tenant_id = $1 AND ${span('e.ts')}
+           AND e.type IN ('dlp', 'phishing_warn', 'phishing_block', 'clickfix', 'password_reuse', 'bec_warn')
+         GROUP BY 1, 2, 3`,
+        p,
+      );
+      const dlp = await c.query<{ type: string; action: string; count: number }>(
+        `SELECT x.key AS type, coalesce(e.payload->>'action', '') AS action, sum(x.value::int)::int AS count
+         FROM events e CROSS JOIN LATERAL jsonb_each_text(coalesce(e.payload->'counts', '{}'::jsonb)) AS x
+         WHERE e.tenant_id = $1 AND e.type = 'dlp' AND ${span('e.ts')}
+         GROUP BY 1, 2`,
+        p,
+      );
+      const policyChanges: PolicyChange[] = [];
+      for (const r of changes.rows) {
+        const t = parsePolicyAuditTarget(r.target);
+        if (t !== null) policyChanges.push({ version: t.version, ts: r.ts, actor: r.email, changes: t.changes });
+      }
+      const dlpRows: ComplianceRaw['dlp'] = [];
+      for (const r of dlp.rows) {
+        const type = DataType.safeParse(r.type);
+        if (type.success) dlpRows.push({ type: type.data, action: r.action, count: r.count });
+      }
+      const bad = chain.rows[0]?.bad ?? null;
+      return {
+        tenantName: tenant.rows[0]?.name ?? '',
+        policy: policy.rows[0]?.body ?? null,
+        devices,
+        reportingDevices: reporting.rows[0]?.n ?? 0,
+        policyChanges,
+        chainBrokenAt: bad === null ? null : Number(bad),
+        events: events.rows,
+        dlp: dlpRows,
       };
     });
   }

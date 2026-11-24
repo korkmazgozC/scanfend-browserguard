@@ -131,9 +131,14 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
   - Durum (2026-11-25): birim (katalog, politika, olay, rapor) ve e2e (WhatsApp benzeri sayfa:
     yapıştırma, gönder düğmesi, arama kutusu, kapalı ayar) testleri geçiyor. Gerçek WhatsApp ve
     Telegram DOM'u elle doğrulanacak.
-- [ ] **F2-04 KVKK uyum kanıt paketi (PDF)**
+- [x] **F2-04 KVKK uyum kanıt paketi (PDF)** (ADR-0012, PRD F13)
   - Kabul: dönem için teknik tedbirler, politika geçmişi (denetim zinciri doğrulaması), olay
-    özetleri; yalnızca sayılar; TR/EN.
+    özetleri, kapsama ve veri minimizasyonu; olaylar yalnızca sayı; politika değişikliklerinde
+    yönetici e-postası (kullanıcı kararı); TR/EN; yalnızca sahip/yönetici (`compliance:read`);
+    her indirme denetim kaydında.
+  - Durum (2026-11-25): birim (model, TR/EN içerik, rol matrisi, uç: yetki, varsayılan dönem,
+    sorgudaki kiracı kimliği reddi), PostgreSQL entegrasyon (kiracı ayrımı, mesajlaşma DLP ayrımı,
+    yönetici e-postası) ve konsol testleri geçiyor.
 - [ ] **F2-05 Gömülü kimlik avı/ClickFix tatbikatı**
   - Kabul: konsoldan başlatılan zararsız tatbikat; kullanıcıya Türkçe mikro açıklama; sonuçlar
     yalnızca sayı olarak raporlanır.

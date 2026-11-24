@@ -239,5 +239,13 @@
   "policy_bec": "IBAN dolandırıcılığı uyarısı (web posta)",
   "policy_bec_hint": "Gmail, Outlook, Yandex ve Yahoo'da hesap değişikliği bildiren veya tanıdık bir gönderene benzeyen e-postalardaki IBAN için uyarı gösterir. Gönderen adresi cihazdan çıkmaz.",
   "policy_dlp_messaging": "Mesajlaşma uygulamalarında da uygula (WhatsApp Web, Telegram Web)",
-  "policy_dlp_messaging_hint": "Yukarıdaki eylemler mesaj kutusuna yapıştırma, gönderme ve dosya eklemede de uygulanır. Bu olaylar yapay zeka kullanımına sayılmaz; kişi ve sohbet bilgisi kaydedilmez."
+  "policy_dlp_messaging_hint": "Yukarıdaki eylemler mesaj kutusuna yapıştırma, gönderme ve dosya eklemede de uygulanır. Bu olaylar yapay zeka kullanımına sayılmaz; kişi ve sohbet bilgisi kaydedilmez.",
+  "kvkk_title": "KVKK Uyum Kanıt Paketi",
+  "kvkk_intro": "KVKK m.12 kapsamındaki teknik tedbirlerin tarayıcıda uygulandığını gösteren PDF kanıt paketi:",
+  "kvkk_part_measures": "Teknik tedbirler: her koruma, tedbir alanı, dönem sonu durumu ve olay sayısı",
+  "kvkk_part_history": "Politika geçmişi: sürüm, tarih, değişen bölümler, değiştiren yönetici; denetim kaydı zincir doğrulaması",
+  "kvkk_part_events": "Olay özetleri: veri türü × eylem ve diğer korumalar (yalnızca sayılar)",
+  "kvkk_part_coverage": "Kapsama ve veri minimizasyonu: cihaz durumu, ürünün neyi toplamadığı, 90 gün saklama",
+  "kvkk_hint": "Hukuki görüş değildir; kurumun diğer tedbirleriyle birlikte değerlendirin. Varsayılan dönem son 30 gün.",
+  "kvkk_privacy": "Paket sayılar ve politika durumundan oluşur; tek kişisel veri, politikayı değiştiren yöneticilerin e-posta adresidir. Yalnızca sahip ve yönetici indirebilir; her indirme denetim kaydına yazılır."
 }

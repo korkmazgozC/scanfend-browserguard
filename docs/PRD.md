@@ -100,6 +100,14 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Olaylar AI kullanımına sayılmaz; raporda "WhatsApp (mesajlaşma)" olarak ayrı görünür.
   Kişi, sohbet veya mesaj bilgisi kaydedilmez.
 
+### F13 — KVKK uyum kanıt paketi (ADR-0012)
+- Konsolun Rapor sekmesinden PDF (TR/EN), yalnızca sahip ve yönetici. Dönem varsayılan 30 gün,
+  en fazla 90 gün.
+- Teknik tedbirler (koruma, tedbir alanı, dönem sonu durumu, olay sayısı); politika geçmişi
+  (sürüm, tarih, değişen bölümler, değiştiren yönetici e-postası) ve denetim kaydı zincir
+  doğrulaması; olay özetleri (yalnızca sayı); kapsama ve veri minimizasyonu beyanı.
+- Hukuki görüş değildir; bu belgede açıkça yazılır.
+
 ## Kapsam dışı (v1.0)
 
 Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; AiTM proxy tespiti; oturum

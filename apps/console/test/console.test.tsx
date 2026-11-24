@@ -487,6 +487,18 @@ describe('report page (S4-03)', () => {
     expect(host.querySelector('[aria-current="page"]')?.textContent).toBe('Rapor');
   });
 
+  it('shows the KVKK evidence pack (ADR-0012) only with compliance:read, defaulting to 30 days', async () => {
+    const viewer = await render({ 'GET /api/v1/console/me': () => json(200, ME) }, '/report');
+    expect(viewer.host.querySelector('[data-report="kvkk"]')).toBeNull();
+    document.body.replaceChildren();
+    const owner: ConsoleMe = { ...ADMIN, role: 'owner', permissions: [...ADMIN.permissions, 'reports:read', 'compliance:read'] };
+    const { host } = await render({ 'GET /api/v1/console/me': () => json(200, owner) }, '/report');
+    const today = istanbulToday(Date.now());
+    const link = host.querySelector<HTMLAnchorElement>('[data-report="kvkk"] a.button.primary');
+    expect(link?.getAttribute('href')).toBe(reportUrl(addDays(today, -29), today, 'tr', 'kvkk'));
+    expect(host.querySelector('[data-report="kvkk"] h1')?.textContent).toBe('KVKK Uyum Kanıt Paketi');
+  });
+
   it('validates the range like the API', () => {
     const today = '2026-11-24';
     expect(rangeError('2026-11-11', today, today)).toBeNull();

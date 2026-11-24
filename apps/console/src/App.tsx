@@ -158,7 +158,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
             {route === 'devices' && <DevicesPage />}
             {route === 'extensions' && <ExtensionsPage />}
             {route === 'policy' && <PolicyPage me={state.me} />}
-            {route === 'report' && <ReportPage />}
+            {route === 'report' && <ReportPage me={state.me} />}
             {route === 'audit' && <AuditPage />}
             {route === 'security' && <SecurityPage onSessionChange={refreshMe} />}
           </>

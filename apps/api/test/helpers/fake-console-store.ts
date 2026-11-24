@@ -1,5 +1,6 @@
 // In-memory ConsoleStore for unit tests. Mirrors PgConsoleStore: tenant-keyed methods only see
 // rows of the tenant they are given; session lookup returns the admin's CURRENT role.
+import type { ComplianceRaw } from '../../src/compliance/model.js';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_POLICY, Policy as PolicySchema, changedSections, deviceHealth, type DeviceHealth, type Event, type Policy } from '@sbg/contracts';
 import type { Role } from '../../src/auth/rbac.js';
@@ -48,6 +49,8 @@ export class FakeConsoleStore implements ConsoleStore {
   /** Canned report aggregates per tenant (the SQL is covered by the PostgreSQL integration test). */
   readonly reports = new Map<string, ReportRaw>();
   readonly reportCalls: { tenantId: string; range: ReportRange }[] = [];
+  readonly compliance = new Map<string, ComplianceRaw>();
+  readonly complianceCalls: { tenantId: string; range: ReportRange }[] = [];
 
   invite(tenantId: string, issuer: string, email: string, role: Role, sub: string | null = null): FakeAdmin {
     const a: FakeAdmin = { adminId: randomUUID(), tenantId, issuer, sub, email, role };
@@ -154,6 +157,22 @@ export class FakeConsoleStore implements ConsoleStore {
         extensions: [],
         clickfix: { total: 0, domains: [] },
         passwordReuse: { total: 0, domains: [] },
+      }
+    );
+  }
+
+  async complianceData(tenantId: string, range: ReportRange): Promise<ComplianceRaw> {
+    this.complianceCalls.push({ tenantId, range });
+    return (
+      this.compliance.get(tenantId) ?? {
+        tenantName: '',
+        policy: this.policies.get(tenantId)?.body ?? null,
+        devices: { active: 0, quiet: 0, stale: 0, revoked: 0 },
+        reportingDevices: 0,
+        policyChanges: [],
+        chainBrokenAt: null,
+        events: [],
+        dlp: [],
       }
     );
   }

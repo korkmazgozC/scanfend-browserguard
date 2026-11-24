@@ -193,10 +193,10 @@ const daysBetween = (a: string, b: string): number => Math.round((Date.parse(`${
  * Validates a requested range against "today" (Istanbul). Defaults to the last 14 days
  * including today; at most 90 days (event retention); no future days.
  */
-export function resolveRange(q: { from?: string | undefined; to?: string | undefined }, now: number): ReportRange | null {
+export function resolveRange(q: { from?: string | undefined; to?: string | undefined }, now: number, defaultDays = DEFAULT_REPORT_DAYS): ReportRange | null {
   const today = istanbulDay(now);
   const to = q.to ?? today;
-  const from = q.from ?? addDays(to, -(DEFAULT_REPORT_DAYS - 1));
+  const from = q.from ?? addDays(to, -(defaultDays - 1));
   if (!DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return null;
   if (addDays(from, 0) !== from || addDays(to, 0) !== to) return null; // e.g. 2026-02-31
   if (to > today || from > to || daysBetween(from, to) + 1 > MAX_REPORT_DAYS) return null;
