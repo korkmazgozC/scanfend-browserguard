@@ -138,7 +138,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @sbg/extension run build
       - name: Check tag matches manifest version
-        run: test "v$(node -p "require('./apps/extension/manifest.json').version")" = "${GITHUB_REF_NAME}"
+        run: test "v$(node -p "require('./apps/extension/dist/manifest.json').version")" = "${GITHUB_REF_NAME}"
       - name: Zip extension
         run: cd apps/extension/dist && zip -r -X "../../../scanfend-browser-guard-${GITHUB_REF_NAME}.zip" . -x '*.map'
       - uses: actions/upload-artifact@v4
