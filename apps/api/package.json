@@ -21,11 +21,11 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "12.2.1",
+    "@testcontainers/postgresql": "12.2.2",
     "@types/pdfkit": "0.17.7",
     "@types/pg": "8.23.1",
     "esbuild": "0.28.2",
     "jose": "6.2.18",
-    "testcontainers": "12.2.1"
+    "testcontainers": "12.2.2"
   }
 }
