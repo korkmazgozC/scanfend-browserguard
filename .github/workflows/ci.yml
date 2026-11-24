@@ -96,7 +96,7 @@ jobs:
       - name: Fail on CodeQL findings not accepted in .github/codeql/accepted-findings.tsv
         run: python3 .github/codeql/gate.py codeql-results
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: codeql-sarif
           path: codeql-results
@@ -131,7 +131,7 @@ jobs:
           format: cyclonedx-json
           output-file: sbom-api-image.cdx.json
           upload-artifact: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: sbom-*.cdx.json
@@ -174,7 +174,7 @@ jobs:
           mkdir -p zap && cp infra/zap/rules.tsv zap/ && chmod -R 777 zap
           docker run --rm --network container:sbg-caddy-1 -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable             zap-full-scan.py -t https://localhost/ -m 2 -T 20 -I -c rules.tsv -J zap.json -r zap.html
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zap-report
           path: zap/zap.*
@@ -205,7 +205,7 @@ jobs:
         run: test "v$(node -p "require('./apps/extension/dist/manifest.json').version")" = "${GITHUB_REF_NAME}"
       - name: Zip extension
         run: cd apps/extension/dist && zip -r -X "../../../scanfend-browser-guard-${GITHUB_REF_NAME}.zip" . -x '*.map'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: extension-${{ github.ref_name }}
           path: scanfend-browser-guard-*.zip
