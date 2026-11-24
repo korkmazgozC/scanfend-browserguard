@@ -2,14 +2,14 @@
 # Build context: repository root  (docker compose -f infra/docker-compose.yml build)
 # TODO(release): pin base images by digest (node:22-alpine@sha256:...) once CI resolves them.
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /repo
 RUN npm install -g pnpm@12.3.4 --ignore-scripts
 COPY . .
 RUN pnpm install --frozen-lockfile --filter @sbg/api... \
  && pnpm --filter @sbg/api run build
 
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # The bundle is self-contained (fastify, pg, zod inlined): no node_modules in the image.
