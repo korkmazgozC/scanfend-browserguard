@@ -37,7 +37,7 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | Spoofing | Sahte cihaz kaydı | Kayıt anahtarı sadece yönetilen politikada; süreli, iptal edilebilir; IP başı kayıt hız sınırı |
 | Spoofing | Sayfanın `__sbg_cf` olayını taklit etmesi | Sadece sahte uyarı üretir; olay başı hız sınırı (dakikada 3) |
 | Tampering | Sayfanın pano kancasını kaldırması | Kanca `document_start`'ta, sarmalayıcılar `defineProperty` ile kilitli; ikinci katman metin deseni |
-| Tampering | Kullanıcının eklentiyi kapatması | Zorunlu kurulum; kalp atışı kesilen cihaz konsolda kırmızı |
+| Tampering | Kullanıcının eklentiyi kapatması | Zorunlu kurulum; 72 saattir kalp atışı gelmeyen cihaz konsolda kırmızı + uyarı bandı (S4-02) |
 | Repudiation | Yöneticinin politikayı gevşetip inkarı | `audit_log` append-only, hash zinciri |
 | Info disclosure | İçerik/şifre sızıntısı | Kural 1 ve 2; `Event` şeması `.strict()` |
 | Info disclosure | Kiracılar arası IDOR | RLS + `with-tenant.ts`; çapraz kiracı testleri |
