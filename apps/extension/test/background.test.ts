@@ -40,6 +40,17 @@ beforeAll(async () => {
 
 const queue = () => (fake.store.queue ?? []) as Event[];
 
+describe('alarms', () => {
+  it('a reload (alarms cleared) sends the inventory once, not again a minute later', async () => {
+    fake.alarms.clear();
+    const onInstalled = fake.events.onInstalled?.listeners[0] as unknown as (d: { reason: string }) => void;
+    onInstalled({ reason: 'update' });
+    await vi.waitFor(() => expect(fake.alarms.size).toBe(4));
+    // onInstalled already sent the inventory, so its alarm must first fire a full period later.
+    expect(fake.alarms.get('inventory')).toEqual({ periodInMinutes: 24 * 60, delayInMinutes: 24 * 60 });
+  });
+});
+
 describe('background message boundary', () => {
   it('rejects messages from other extensions', async () => {
     expect(await callMessageListener(fake, { kind: 'getPolicy' }, { id: 'other', url: AI.url })).toBe('__rejected__');

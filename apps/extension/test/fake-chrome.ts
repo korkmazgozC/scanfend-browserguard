@@ -17,20 +17,21 @@ export interface FakeChrome {
   events: Record<string, FakeEvent>;
   dynamicRules: unknown[];
   tabsUpdated: { tabId: number; url: string }[];
+  alarms: Map<string, unknown>;
   api: unknown;
 }
 
 export const EXT_ID = 'abcdefghijklmnopabcdefghijklmnop';
 
 export function installFakeChrome(): FakeChrome {
-  const fake: FakeChrome = { store: {}, managed: {}, events: {}, dynamicRules: [], tabsUpdated: [], api: undefined };
+  const fake: FakeChrome = { store: {}, managed: {}, events: {}, dynamicRules: [], tabsUpdated: [], alarms: new Map(), api: undefined };
   const ev = (name: string) => (fake.events[name] ??= new FakeEvent());
   const pick = (src: Record<string, unknown>, keys: string | string[] | null) => {
     if (keys === null) return { ...src };
     const list = Array.isArray(keys) ? keys : [keys];
     return Object.fromEntries(list.filter((k) => k in src).map((k) => [k, structuredClone(src[k])]));
   };
-  const alarms = new Map<string, unknown>();
+  const alarms = fake.alarms;
   const api = {
     runtime: {
       id: EXT_ID,
