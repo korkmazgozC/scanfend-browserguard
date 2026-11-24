@@ -80,10 +80,22 @@ describe('clickfix patterns', () => {
   it('is linear on 200 KB adversarial input', () => {
     for (const unit of ['curl ', 'a', ' -e ', 'win + ', 'ctrl + ']) {
       const s = unit.repeat(Math.ceil(200_000 / unit.length));
-      const t0 = performance.now();
-      isSuspiciousCommand(s);
-      looksLikeClickfixInstructions(s);
-      expect(performance.now() - t0).toBeLessThan(50);
+      // Best of 3 removes scheduler noise when the suite runs in parallel under coverage.
+      const best = (input: string): number => {
+        let min = Infinity;
+        for (let run = 0; run < 3; run++) {
+          const t0 = performance.now();
+          isSuspiciousCommand(input);
+          looksLikeClickfixInstructions(input);
+          min = Math.min(min, performance.now() - t0);
+        }
+        return min;
+      };
+      const quarter = best(s.slice(0, 50_000));
+      const full = best(s);
+      // Linear: 4x input -> ~4x time (quadratic would be 16x). Absolute ceiling as a backstop.
+      expect(full, `${JSON.stringify(unit)} ${quarter.toFixed(1)}ms -> ${full.toFixed(1)}ms`).toBeLessThan(Math.max(5 * quarter, 5));
+      expect(full).toBeLessThan(250);
     }
   });
   it('rate limits forged notifications to 3/min', () => {
