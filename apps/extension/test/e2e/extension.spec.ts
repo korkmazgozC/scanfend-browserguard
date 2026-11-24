@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 // End-to-end tests with the built extension loaded into Chromium. Real sites are replaced by
 // local fixtures via request routing, so content scripts run on the real hostnames.
 import type { Worker } from '@playwright/test';
@@ -7,6 +8,20 @@ test.describe('GenAI DLP', () => {
   test('block: card number is not pasted and a card is shown', async ({ page }) => {
     await page.goto('https://chatgpt.com/');
     await pasteText(page, '#prompt-textarea', 'kart 4969653287101221');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await expect(page.locator('#prompt-textarea')).toHaveValue('');
+  });
+
+  test('padding attack (S4-07): a card after 1 MB of filler is still blocked', async ({ page }) => {
+    await page.goto('https://chatgpt.com/');
+    await pasteText(page, '#prompt-textarea', `${'lorem ipsum '.repeat(90_000)} kart 4969653287101221`);
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await expect(page.locator('#prompt-textarea')).toHaveValue('');
+  });
+
+  test('over 5 MB: blocked by default even when the scanned part is clean', async ({ page }) => {
+    await page.goto('https://chatgpt.com/');
+    await pasteText(page, '#prompt-textarea', 'x'.repeat(5_000_001));
     await expect.poll(() => cardShown(page)).toBe(1);
     await expect(page.locator('#prompt-textarea')).toHaveValue('');
   });
@@ -80,6 +95,76 @@ test.describe('ClickFix', () => {
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => ({ xss: (window as unknown as { __xss: number }).__xss, unhooked: (window as unknown as { __unhooked: boolean }).__unhooked }));
     expect(r).toEqual({ xss: 0, unhooked: false });
+  });
+});
+
+test.describe('ClickFix across JavaScript realms (S4-07)', () => {
+  const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+  for (const id of ['iframe-own', 'iframe-borrow', 'iframe-setdata', 'iframe-exec', 'srcdoc', 'blob-frame', 'popup']) {
+    test(`${id}: a fresh iframe's clipboard primitives cannot write the command`, async ({ page }) => {
+      await page.goto('https://realms.sbg-test.com/');
+      await page.evaluate(() => navigator.clipboard.writeText('before'));
+      await page.click(`#${id}`);
+      await page.waitForTimeout(800);
+      expect(await clip(page)).toBe('before');
+    });
+  }
+});
+
+test.describe('Hostile page vs. the extension (S4-07)', () => {
+  test('the page cannot read the warning card or its text', async ({ page }) => {
+    await page.goto('https://chatgpt.com/');
+    await pasteText(page, '#prompt-textarea', 'kart 4969653287101221');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    const seen = await page.evaluate(() => {
+      const host = document.querySelector('sbg-guard-ui');
+      return {
+        shadow: host?.shadowRoot ?? null,
+        hostText: host?.textContent ?? '',
+        bodyHasCard: document.body.innerText.includes('4969'),
+        attachAgain: (() => {
+          try {
+            host?.attachShadow({ mode: 'open' });
+            return 'attached';
+          } catch {
+            return 'refused';
+          }
+        })(),
+      };
+    });
+    expect(seen).toEqual({ shadow: null, hostText: '', bodyHasCard: false, attachAgain: 'refused' });
+  });
+
+  test('removing the warn card does not release the held text', async ({ page }) => {
+    await page.goto('https://chatgpt.com/');
+    await pasteText(page, '#prompt-textarea', 'TC 20433218148');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.evaluate(() => document.querySelector('sbg-guard-ui')?.remove());
+    await page.waitForTimeout(300);
+    await expect(page.locator('#prompt-textarea')).toHaveValue('');
+  });
+
+  test('extension resources and APIs are not reachable from the page', async ({ page, sw }) => {
+    const id = new URL(sw.url()).host;
+    await page.goto('https://safe.sbg-test.com/');
+    const r = await page.evaluate(async (extId) => {
+      const probe = async (path: string) => {
+        try {
+          await fetch(`chrome-extension://${extId}/${path}`);
+          return 'fetched';
+        } catch {
+          return 'blocked';
+        }
+      };
+      const g = globalThis as unknown as { chrome?: { runtime?: { sendMessage?: unknown; id?: unknown } } };
+      return {
+        manifest: await probe('manifest.json'),
+        blocked: await probe('pages/blocked.html'),
+        runtime: typeof g.chrome?.runtime?.sendMessage,
+        runtimeId: typeof g.chrome?.runtime?.id,
+      };
+    }, id);
+    expect(r).toEqual({ manifest: 'blocked', blocked: 'blocked', runtime: 'undefined', runtimeId: 'undefined' });
   });
 });
 

@@ -82,6 +82,8 @@
   "policy_dlp": "Veri sızıntısı önleme (DLP)",
   "policy_enabled": "Etkin",
   "policy_dlp_actions": "Veri türüne göre eylem",
+  "policy_dlp_oversize": "5 MB üstü metin",
+  "policy_dlp_oversize_hint": "5 MB'a kadar metnin tamamı taranır. Daha büyük metin tam denetlenemez: Engelle (önerilen) gönderimi durdurur, Uyar kullanıcıdan gerekçe ister.",
   "policy_action_monitor": "İzle",
   "policy_action_warn": "Uyar",
   "policy_action_mask": "Maskele",

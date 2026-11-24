@@ -30,6 +30,14 @@ describe('Policy', () => {
   it('default policy is valid', () => {
     expect(Policy.parse(DEFAULT_POLICY)).toEqual(DEFAULT_POLICY);
   });
+  it('dlp.oversize is optional (older stored policies stay valid) and only warn|block', () => {
+    const dlpWithout: Record<string, unknown> = { ...DEFAULT_POLICY.dlp };
+    delete dlpWithout['oversize'];
+    expect(Policy.safeParse({ ...DEFAULT_POLICY, dlp: dlpWithout }).success).toBe(true);
+    expect(Policy.safeParse({ ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, oversize: 'warn' } }).success).toBe(true);
+    expect(Policy.safeParse({ ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, oversize: 'monitor' } }).success).toBe(false);
+    expect(Policy.safeParse({ ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, oversize: 'mask' } }).success).toBe(false);
+  });
   it('rejects unknown fields', () => {
     expect(Policy.safeParse({ ...DEFAULT_POLICY, remoteScript: 'x' }).success).toBe(false);
   });

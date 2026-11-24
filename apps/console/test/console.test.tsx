@@ -240,13 +240,16 @@ describe('policy page (S4-01)', () => {
     await act(async () => setValue(tckn, 'mask'));
     const chatgpt = host.querySelector('input[name="dlp.allowedAiTools.chatgpt"]') as HTMLInputElement;
     await act(async () => chatgpt.click());
+    const oversize = host.querySelector('select[name="dlp.oversize"]') as HTMLSelectElement;
+    expect(oversize.value).toBe('block');
+    await act(async () => setValue(oversize, 'warn'));
     expect(button(host, 'Kaydet')?.disabled).toBe(false);
     await act(async () => button(host, 'Kaydet')?.click());
     await settle();
     expect(saved).toBe(true);
     expect(bodies[0]).toMatchObject({
       expectedVersion: 3,
-      policy: { mode: 'monitor_only', dlp: { actions: { tckn: 'mask' }, allowedAiTools: ['chatgpt'] } },
+      policy: { mode: 'monitor_only', dlp: { actions: { tckn: 'mask' }, allowedAiTools: ['chatgpt'], oversize: 'warn' } },
     });
     expect(host.querySelector('[role="status"]')?.textContent).toContain('sürüm 4');
   });

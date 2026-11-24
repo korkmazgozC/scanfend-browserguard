@@ -212,6 +212,18 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
               </label>
             ))}
           </div>
+          <label className="field">
+            <span>{t('policy_dlp_oversize')}</span>
+            <select
+              name="dlp.oversize"
+              value={p.dlp.oversize ?? 'block'}
+              onChange={(e) => set({ ...p, dlp: { ...p.dlp, oversize: e.target.value === 'warn' ? 'warn' : 'block' } })}
+            >
+              <option value="block">{t('policy_action_block')}</option>
+              <option value="warn">{t('policy_action_warn')}</option>
+            </select>
+          </label>
+          <p className="hint">{t('policy_dlp_oversize_hint')}</p>
           <h2>{t('policy_ai_tools')}</h2>
           <p className="hint">{t('policy_ai_tools_hint')}</p>
           <div className="grid">

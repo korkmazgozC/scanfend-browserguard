@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { trimQueue } from '../src/background/queue.js';
 import { buildRules, matchBlocked } from '../src/background/dnr.js';
 import { createRateLimiter } from '../src/content/clickfix-bridge.js';
-import { addCounts, coveredBy, evaluate, fileExt, isScannableFile, stricter } from '../src/content/dlp-core.js';
+import { DLP_MAX_CHARS, addCounts, coveredBy, evaluate, fileExt, isScannableFile, stricter } from '../src/content/dlp-core.js';
 import { pageRole } from '../src/content/password.js';
 import { isOfficialHost, scoreLookalike, PHISHING_THRESHOLD } from '../src/content/phishing.js';
 import { ContentMessage } from '../src/shared/messages.js';
@@ -27,9 +27,22 @@ describe('dlp-core', () => {
     expect(evaluate('TC 20433218148', withActions({ tckn: 'mask' }))?.action).toBe('mask');
     expect(evaluate('TC 20433218148', withActions({}, 'monitor_only'))?.action).toBe('monitor');
   });
-  it('escalates mask to block when the scan was truncated', () => {
-    const big = `TC 20433218148 ${'x'.repeat(210_000)}`;
-    expect(evaluate(big, withActions({ tckn: 'mask' }))?.action).toBe('block');
+  it('scans the whole text up to DLP_MAX_CHARS (no padding bypass under 5 MB)', () => {
+    expect(DLP_MAX_CHARS).toBe(5_000_000);
+    const padded = `${'x'.repeat(1_000_000)} kart 4969653287101221`;
+    expect(evaluate(padded, DEFAULT_POLICY)).toMatchObject({ action: 'block', counts: { card: 1 }, oversize: false });
+  });
+  it('above DLP_MAX_CHARS the policy decides (default block), even when the scanned part is clean', () => {
+    const huge = 'x'.repeat(DLP_MAX_CHARS + 1);
+    expect(evaluate(huge, DEFAULT_POLICY)).toMatchObject({ action: 'block', counts: {}, oversize: true });
+    const warnPolicy = { ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, oversize: 'warn' as const } };
+    expect(evaluate(huge, warnPolicy)).toMatchObject({ action: 'warn', oversize: true });
+    // A detection in the scanned part that is stricter than the oversize action wins.
+    expect(evaluate(`kart 4969653287101221 ${huge}`, warnPolicy)).toMatchObject({ action: 'block', counts: { card: 1 } });
+    // mask cannot cover the unscanned tail.
+    expect(evaluate(`TC 20433218148 ${huge}`, { ...warnPolicy, dlp: { ...warnPolicy.dlp, actions: { ...warnPolicy.dlp.actions, tckn: 'mask' } } })?.action).toBe('block');
+    expect(evaluate(huge, withActions({}, 'monitor_only'))).toMatchObject({ action: 'monitor', oversize: true });
+    expect(evaluate(huge, { ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, enabled: false } })).toBeUndefined();
   });
   it('tracks approved counts', () => {
     const a = addCounts({ tckn: 1 }, { tckn: 1, iban: 1 });

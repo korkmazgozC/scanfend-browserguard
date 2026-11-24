@@ -5,7 +5,7 @@ import type { Action, EventChannel } from '@sbg/contracts';
 import { mask, type Counts } from '@sbg/detectors-tr';
 import { describeCounts, t } from '../shared/i18n.js';
 import { policyRef, reportError, sendEvent } from './bus.js';
-import { addCounts, coveredBy, evaluate, fileExt, isScannableFile, stricter, type Evaluation } from './dlp-core.js';
+import { addCounts, coveredBy, detectedTypes, evaluate, fileExt, isScannableFile, stricter, type Evaluation } from './dlp-core.js';
 import { editableFrom, insertText, readText, replaceAll, saveSelection, type Editable } from './editing.js';
 import { isOwnUiEvent, showCard } from './ui/card.js';
 
@@ -14,6 +14,8 @@ type DlpChannel = Extract<EventChannel, 'paste' | 'submit' | 'file' | 'drop'>;
 export function installDlp(tool: AiTool): void {
   /** Counts the user explicitly approved with a reason in this page; avoids double prompts on send. */
   let approved: Counts = {};
+  /** The user approved (warn + reason) sending text too large to scan fully. */
+  let approvedOversize = false;
   const bypass = { submit: false, drop: false, paste: false };
   const releasing = new WeakSet<HTMLInputElement>();
   const held = new WeakSet<HTMLInputElement>();
@@ -29,6 +31,11 @@ export function installDlp(tool: AiTool): void {
     });
 
   const body = (key: string, counts: Counts) => t(key, [tool.name, describeCounts(counts)]);
+  /** Oversize texts with nothing found in the scanned part get their own wording. */
+  const texts = (ev: Evaluation, kind: 'block' | 'warn') =>
+    ev.oversize && detectedTypes(ev.counts).length === 0
+      ? { title: t('dlp_oversize_title'), body: t(`dlp_oversize_${kind}_body`, [tool.name]) }
+      : { title: t(`dlp_${kind}_title`), body: body(`dlp_${kind}_body`, ev.counts) };
 
   function findComposer(): Editable | undefined {
     for (const sel of tool.inputSelectors) {
@@ -52,7 +59,7 @@ export function installDlp(tool: AiTool): void {
         return;
       case 'block':
         report('block', channel, ev.counts);
-        await showCard({ variant: 'block', title: t('dlp_block_title'), body: body('dlp_block_body', ev.counts) });
+        await showCard({ variant: 'block', ...texts(ev, 'block') });
         return;
       case 'mask':
         onMask(mask(originalText, ev.matches));
@@ -60,9 +67,10 @@ export function installDlp(tool: AiTool): void {
         await showCard({ variant: 'info', title: t('dlp_mask_title'), body: body('dlp_mask_body', ev.counts) });
         return;
       case 'warn': {
-        const res = await showCard({ variant: 'warn', title: t('dlp_warn_title'), body: body('dlp_warn_body', ev.counts) });
+        const res = await showCard({ variant: 'warn', ...texts(ev, 'warn') });
         if (res.proceed && res.reason) {
           approved = addCounts(approved, ev.counts);
+          if (ev.oversize) approvedOversize = true;
           report('warn_override', channel, ev.counts, { reason: res.reason });
           onAllow();
         } else {
@@ -108,7 +116,7 @@ export function installDlp(tool: AiTool): void {
   function trySubmit(e: Event, el: Editable, resend: () => void): void {
     const text = readText(el);
     const ev = evaluate(text, policyRef.current);
-    if (!ev || coveredBy(ev.counts, approved)) return;
+    if (!ev || (coveredBy(ev.counts, approved) && (!ev.oversize || approvedOversize))) return;
     if (ev.action === 'monitor') return void handleText(ev, 'submit', () => undefined, () => undefined, text);
     e.preventDefault();
     e.stopImmediatePropagation();
