@@ -1,0 +1,102 @@
+# PRD — Scanfend Browser Guard v1.0 (MVP)
+
+## Problem
+
+Şirket çalışanları ChatGPT, Gemini, Copilot, Claude ve DeepSeek gibi araçlara müşteri
+verisi yapıştırıyor; kimlik avı artık e-posta dışından (Teams, WhatsApp, SMS, arama
+reklamı) geliyor ve hepsi tarayıcıda bir sayfa olarak sonuçlanıyor; ClickFix saldırıları
+kullanıcıya PowerShell komutu çalıştırtıyor. Global çözümler kullanıcı başına ayda 5–8,5 USD,
+Türk kişisel verisini tanımıyor ve Türkçe değil.
+
+## Hedef müşteri
+
+Türkiye'de 50–1.000 çalışanlı, Microsoft 365 veya Google Workspace kullanan, KVKK baskısı
+altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm çalışanlar.
+
+## Personalar
+
+| Persona | İhtiyaç | Gördüğü |
+| --- | --- | --- |
+| Çalışan | İşini bozmadan uyarılmak | Kısa, Türkçe uyarı kartı; nadiren engelleme sayfası |
+| BT yöneticisi | 15 dakikada kurulum, gürültüsüz alarm | Konsol: politika, olaylar, cihaz sağlığı |
+| KVKK sorumlusu | Kanıt, rapor, uyumlu tasarım | Gölge AI Raporu PDF, denetim kaydı |
+
+## Özellikler (MVP)
+
+### F1 — Kayıt ve politika
+- Yönetici, eklentiyi GPO / Intune / Google Admin ile zorunlu kurar ve yönetilen politika
+  ile `tenantId` + `enrollmentToken` verir.
+- Eklenti ilk açılışta kaydolur, cihaz kimliği alır, politikayı 5 dakikada bir çeker.
+- Sunucuya ulaşılamazsa son politika ile çalışmaya devam eder.
+
+### F2 — GenAI DLP
+- Katalogdaki AI sitelerinde: yapıştırma, yazılan metnin gönderimi (Enter / gönder butonu),
+  dosya seçimi, sürükle-bırak.
+- Dedektörler: TCKN, VKN, TR IBAN, kart (Luhn), toplu e-posta (≥5), toplu telefon (≥5).
+- Eylemler (politika ile, veri tipine göre): `monitor`, `warn` (gerekçe sorulur, devam
+  edilebilir), `mask` (değerler `***` ile değiştirilerek yapıştırılır), `block`.
+- Dosyalar: MVP'de sadece metin tabanlı dosyalar (`.txt`, `.csv`, `.json`, `.md`) ≤ 2 MB
+  içerik olarak taranır; diğerleri için dosya türü ve boyutu olay olarak kaydedilir.
+
+### F3 — Gölge AI ve SaaS görünürlüğü
+- Sadece `packages/ai-catalog` içindeki alan adları için günlük ziyaret sayısı (kullanıcı ×
+  alan adı × gün). Katalog dışı hiçbir alan adı kaydedilmez.
+
+### F4 — Şifre koruması
+- Kurumsal IdP giriş sayfasında (politikada tanımlı: varsayılan `login.microsoftonline.com`,
+  `accounts.google.com`) şifre gönderilirken, cihaza özgü tuzla PBKDF2-SHA256 (600.000
+  iterasyon) özeti `chrome.storage.local` içinde saklanır.
+- İzinli olmayan bir alan adında şifre alanına yazılan değer gönderilmeden önce özetlenir;
+  eşleşirse gönderim engellenir, kullanıcıya uyarı, sunucuya `password_reuse` olayı (alan
+  adı ile, şifre veya özet olmadan).
+
+### F5 — Sahte sayfa ve engel listeleri
+- Politikadan gelen engel listesi (yöneticinin eklediği sahte alan adları + ücretsiz phishing listeleri)
+  `declarativeNetRequest` dinamik kurallarıyla engelleme sayfasına yönlendirilir.
+- Microsoft/Google giriş sayfası görünümü (başlık, logo, form yapısı sezgileri) izinli
+  olmayan bir alan adında görülürse uyarı kartı.
+
+### F6 — ClickFix koruması
+- Sayfanın panoya yazdığı metin komut deseni içeriyorsa (PowerShell, `mshta`, `cmd /c`,
+  `curl ... | sh`, `iex`, base64 kodlu PowerShell) yazma engellenir, uyarı gösterilir,
+  `clickfix` olayı üretilir.
+- İkinci katman: sayfa metninde "Win+R", "Windows tuşu + R", "Ctrl+V" ve "doğrulama"
+  talimat kalıpları birlikte görülürse uyarı.
+
+### F7 — Eklenti envanteri
+- Günde bir kez kurulu eklentiler: kimlik, ad, sürüm, izinler, kurulum türü.
+- Sunucuda izinlere göre risk puanı (0–100).
+
+### F8 — Konsol
+- OIDC ile giriş (Microsoft Entra veya Google), roller: `owner`, `admin`, `viewer`.
+- Ekranlar: genel bakış, olaylar, politika, cihazlar (son kalp atışı), eklentiler,
+  Gölge AI Raporu (PDF indir), denetim kaydı.
+
+### F9 — İlk çalıştırma bilgilendirmesi
+- Eklenti ilk kez çalıştığında kullanıcıya bir kez: ne yaptığı, neyi toplamadığı ve
+  şirketin aydınlatma metni bağlantısı (politikadan).
+
+## Kapsam dışı (v1.0)
+
+Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; AiTM proxy tespiti; oturum
+çalma tespiti; yapay zeka ajanı denetimi; mobil; SIEM çıkışı (Faz 2).
+
+## Başarı ölçütleri
+
+| Ölçüt | Hedef |
+| --- | --- |
+| Sayfa yüklenmesine eklenen gecikme | p95 < 50 ms |
+| Dedektör hatalı alarm | < %1 |
+| Dedektör yakalama | > %98 |
+| Kurulumdan ilk olaya | < 10 dakika |
+| Açık kritik/yüksek güvenlik bulgusu | 0 |
+
+## Gölge AI Raporu (satış aracı)
+
+14 günlük izleme modunun çıktısı, PDF:
+1. Kapak: şirket, tarih aralığı, kapsanan cihaz sayısı
+2. Kullanılan AI araçları: araç, kullanıcı sayısı, ziyaret sayısı
+3. Hassas veri denemeleri: veri tipi × araç (sadece sayılar)
+4. Riskli eklentiler: ilk 10
+5. ClickFix ve şifre tekrar olayları
+6. Öneriler ve Browser Guard politikası önerisi

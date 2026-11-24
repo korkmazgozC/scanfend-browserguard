@@ -1,0 +1,62 @@
+import { z } from 'zod';
+import { DataType } from './common.js';
+
+export const Action = z.enum(['monitor', 'warn', 'mask', 'block']);
+export type Action = z.infer<typeof Action>;
+
+const DomainList = z.array(z.string().max(253)).max(1000);
+
+export const Policy = z
+  .object({
+    version: z.number().int(),
+    mode: z.enum(['monitor_only', 'enforce']),
+    dlp: z
+      .object({
+        enabled: z.boolean(),
+        actions: z.record(DataType, Action),
+        allowedAiTools: z.array(z.string().max(64)).max(100),
+      })
+      .strict(),
+    password: z.object({ enabled: z.boolean(), idpDomains: DomainList, allowDomains: DomainList }).strict(),
+    phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string().max(64) }).strict(),
+    clickfix: z.object({ enabled: z.boolean(), action: z.enum(['warn', 'block']) }).strict(),
+    privacyNoticeUrl: z.string().url().max(2048).optional(),
+  })
+  .strict();
+export type Policy = z.infer<typeof Policy>;
+
+/** Safe defaults used before the first policy arrives. */
+export const DEFAULT_POLICY: Policy = {
+  version: 0,
+  mode: 'enforce',
+  dlp: {
+    enabled: true,
+    actions: { tckn: 'warn', vkn: 'warn', iban: 'warn', card: 'block', email_bulk: 'warn', phone_bulk: 'warn' },
+    allowedAiTools: [],
+  },
+  password: {
+    enabled: true,
+    idpDomains: ['login.microsoftonline.com', 'accounts.google.com'],
+    allowDomains: [],
+  },
+  phishing: { enabled: true, blocklistVersion: '0' },
+  clickfix: { enabled: true, action: 'block' },
+};
+
+/** In monitor_only mode every action degrades to `monitor`. */
+export function effectiveAction(policy: Policy, type: DataType): Action {
+  if (policy.mode === 'monitor_only') return 'monitor';
+  return policy.dlp.actions[type] ?? 'monitor';
+}
+
+const ACTION_RANK: Record<Action, number> = { monitor: 0, warn: 1, mask: 2, block: 3 };
+
+/** Picks the strictest action among the detected types. */
+export function strictestAction(policy: Policy, types: readonly DataType[]): Action {
+  let best: Action = 'monitor';
+  for (const t of types) {
+    const a = effectiveAction(policy, t);
+    if (ACTION_RANK[a] > ACTION_RANK[best]) best = a;
+  }
+  return best;
+}

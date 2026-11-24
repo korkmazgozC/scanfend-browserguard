@@ -1,0 +1,88 @@
+# Güvenlik — Scanfend Browser Guard
+
+Tarayıcı eklentisi, müşterinin her sayfasını görebilen ve otomatik güncellenen bir
+yazılımdır. Tek bir zafiyet veya ele geçirilmiş güncelleme markayı bitirir. Bu dosyadaki
+kontroller kod incelemesinin kontrol listesidir.
+
+## 1. Tedarik zinciri ve yayın (en büyük risk)
+
+Aralık 2024'te bir güvenlik firmasının Chrome Web Store hesabı phishing ile ele geçirildi
+ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
+
+- [ ] Yayıncı hesabı ayrı, şirket adına; giriş sadece donanım güvenlik anahtarıyla (2 anahtar)
+- [ ] Chrome Web Store "verified uploads" açık; imza anahtarı çevrimdışı
+- [ ] Paket sadece CI'da, etiketli commit'ten, tekrarlanabilir build ile üretilir
+- [ ] Yayın iki kişi onayı ister; önce iç kiracı, 48 saat sonra müşteriler
+- [ ] Kurumsal müşteri için sürüm sabitleme (kendi güncelleme sunucumuzdan)
+- [ ] Bağımlılıklar kilitli; yeni paket eklemek gerekçe ister; `postinstall` betikleri incelenir
+
+## 2. Eklentiye özgü kurallar
+
+| Kural | Neden | Nasıl doğrulanır |
+| --- | --- | --- |
+| `externally_connectable` yok | Web sayfası eklentiye mesaj göndermesin | Manifest testi |
+| `onMessage` içinde `sender.id` + Zod | Başka eklenti/sayfa sahte komut göndermesin | Birim testi |
+| `window.postMessage` dinlenmez | Sayfa komut veremesin | ESLint kuralı |
+| Uyarı UI kapalı Shadow DOM + `textContent` | Sayfa UI'ı okuyamasın, XSS olmasın | ESLint + e2e |
+| Uyarıda eşleşen değer gösterilmez | Sayfa uyarıdan veri okuyamasın | Birim testi |
+| `web_accessible_resources` boş | Sayfa eklenti kaynaklarını parmak izi için kullanamasın | Manifest testi |
+| Engelleme sayfası eklenti sayfası | Saldırgan sayfa değiştiremesin | e2e |
+| `fetch` sadece `transport.ts` | İçerik sızıntısı tek noktadan denetlensin | ESLint `no-restricted-globals` |
+| Şifre sadece bellekte, hemen PBKDF2 | Şifre diske/ağa gitmesin | Birim testi: `transport` mock'u şifre içeren gövde görürse test kırılır |
+
+## 3. Tehdit modeli (STRIDE)
+
+| Tehdit | Senaryo | Kontrol |
+| --- | --- | --- |
+| Spoofing | Sahte cihaz kaydı | Kayıt anahtarı sadece yönetilen politikada; süreli, iptal edilebilir; IP başı kayıt hız sınırı |
+| Spoofing | Sayfanın `__sbg_cf` olayını taklit etmesi | Sadece sahte uyarı üretir; olay başı hız sınırı (dakikada 3) |
+| Tampering | Sayfanın pano kancasını kaldırması | Kanca `document_start`'ta, sarmalayıcılar `defineProperty` ile kilitli; ikinci katman metin deseni |
+| Tampering | Kullanıcının eklentiyi kapatması | Zorunlu kurulum; kalp atışı kesilen cihaz konsolda kırmızı |
+| Repudiation | Yöneticinin politikayı gevşetip inkarı | `audit_log` append-only, hash zinciri |
+| Info disclosure | İçerik/şifre sızıntısı | Kural 1 ve 2; `Event` şeması `.strict()` |
+| Info disclosure | Kiracılar arası IDOR | RLS + `with-tenant.ts`; çapraz kiracı testleri |
+| Info disclosure | Konsolda saldırgan kontrollü veri (eklenti adı, gerekçe) ile XSS | Tümü düz metin render; CSP; React'te HTML render yok |
+| DoS | Dev metin ile dedektörü kilitlemek | Tarama 200 KB ile sınırlı, üstü `monitor` olayı; regex'ler doğrusal (ReDoS testi) |
+| DoS | Olay yağmuru | Cihaz 60 istek/dk, toplu 200 olay, gövde 256 KB |
+| EoP | `viewer` rolünün politika değiştirmesi | Her konsol ucunda RBAC; rol başına yetki testi |
+| EoP | Konsol oturum çalma | HttpOnly, Secure, SameSite=Strict çerez; 8 saat; yönetici işlemleri için OIDC `amr` içinde `mfa` zorunlu |
+
+## 4. API ve konsol kuralları
+
+- OWASP ASVS 5.0 Seviye 2 hedeflenir.
+- Tüm girdiler Zod `.strict()`; gövde boyutu sınırlı.
+- SQL sadece parametreli; string birleştirme lint ile yasak.
+- Hata yanıtları genel; ayrıntı sadece logda, korelasyon kimliğiyle.
+- Güvenlik başlıkları: HSTS, CSP (`default-src 'self'`), `X-Content-Type-Options`,
+  `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`.
+- Loglarda içerik, token, `deviceSecret`, e-posta (tam) yok; kullanıcı kimliği HMAC ile takma ad.
+
+## 5. KVKK
+
+KVKK'nın 16.09.2026 tarihli 2026/2035 sayılı ilke kararı: önceden aydınlatma, amaçla
+sınırlı ve ölçülü denetim; gizli izleme hukuka aykırı; log incelemesi de veri işleme.
+
+- Tarama geçmişi toplanmaz; sadece katalogdaki AI/SaaS alan adları için günlük sayılar.
+- İçerik ve eşleşen değerler cihazdan çıkmaz.
+- İlk çalıştırmada kullanıcı bilgilendirilir (F9).
+- Olaylar 90 gün sonra silinir (zamanlanmış iş + test).
+- Scanfend veri işleyen, müşteri veri sorumlusu; veri işleme sözleşmesi şablonu satış paketinde.
+
+## 6. CI güvenlik kapıları
+
+| Aşama | Araç | Geçme koşulu |
+| --- | --- | --- |
+| Her commit | gitleaks, ESLint (güvenlik kuralları), `tsc` | 0 bulgu |
+| Her PR | Semgrep, CodeQL, OSV-Scanner, testler, manifest izin farkı | Kritik/yüksek 0; izin değişikliği yok |
+| Her build | SBOM (CycloneDX), Trivy (API imajı) | Kritik 0 |
+| Her sürüm | OWASP ZAP (API + konsol), `test/malicious-pages` e2e | Yeni yüksek 0 |
+| İlk gelirden sonra | Bağımsız pentest | Kritik/yüksek 0 |
+
+ESLint'te zorunlu kurallar: `no-eval`, `no-implied-eval`, `no-new-func`,
+`no-restricted-properties` (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`),
+`no-restricted-globals` (`fetch`, `XMLHttpRequest`, `WebSocket` — `transport.ts` hariç),
+`@typescript-eslint/no-explicit-any`, `eslint-plugin-security`.
+
+## 7. Zafiyet bildirimi
+
+`/.well-known/security.txt`, `security@` adresi; kritik bulgu için 72 saatte yama hedefi.

@@ -1,0 +1,97 @@
+// Catalog of generative-AI sites. ONLY these domains are ever counted (PRD F3) and only here
+// does the DLP content script activate. Selectors are best-effort hints; the content script
+// also falls back to generic editable-element detection.
+
+export interface AiTool {
+  /** Stable key, used as `aiTool` in events. */
+  key: string;
+  name: string;
+  /** Registrable hostnames; subdomains match too. */
+  domains: readonly string[];
+  /** Prompt input element selectors. */
+  inputSelectors: readonly string[];
+  /** Send button selectors. */
+  sendSelectors: readonly string[];
+}
+
+const GENERIC_INPUTS = ['textarea', '[contenteditable="true"]', 'div[role="textbox"]'];
+const GENERIC_SEND = ['button[type="submit"]', 'button[aria-label*="Send" i]', 'button[aria-label*="Gönder" i]'];
+
+export const AI_CATALOG: readonly AiTool[] = [
+  {
+    key: 'chatgpt',
+    name: 'ChatGPT',
+    domains: ['chatgpt.com', 'chat.openai.com'],
+    inputSelectors: ['#prompt-textarea', ...GENERIC_INPUTS],
+    sendSelectors: ['button[data-testid="send-button"]', '#composer-submit-button', ...GENERIC_SEND],
+  },
+  {
+    key: 'gemini',
+    name: 'Google Gemini',
+    domains: ['gemini.google.com'],
+    inputSelectors: ['rich-textarea .ql-editor', ...GENERIC_INPUTS],
+    sendSelectors: ['button.send-button', 'button[aria-label*="Send message" i]', ...GENERIC_SEND],
+  },
+  {
+    key: 'copilot',
+    name: 'Microsoft Copilot',
+    domains: ['copilot.microsoft.com', 'm365.cloud.microsoft', 'copilot.cloud.microsoft'],
+    inputSelectors: ['#userInput', 'textarea[data-testid="composer-input"]', ...GENERIC_INPUTS],
+    sendSelectors: ['button[data-testid="submit-button"]', ...GENERIC_SEND],
+  },
+  {
+    key: 'claude',
+    name: 'Claude',
+    domains: ['claude.ai'],
+    inputSelectors: ['div.ProseMirror[contenteditable="true"]', ...GENERIC_INPUTS],
+    sendSelectors: ['button[aria-label="Send message"]', ...GENERIC_SEND],
+  },
+  {
+    key: 'deepseek',
+    name: 'DeepSeek',
+    domains: ['chat.deepseek.com'],
+    inputSelectors: ['#chat-input', ...GENERIC_INPUTS],
+    sendSelectors: ['div[role="button"][aria-disabled="false"]', ...GENERIC_SEND],
+  },
+  {
+    key: 'perplexity',
+    name: 'Perplexity',
+    domains: ['perplexity.ai'],
+    inputSelectors: ['#ask-input', ...GENERIC_INPUTS],
+    sendSelectors: ['button[aria-label="Submit"]', ...GENERIC_SEND],
+  },
+  {
+    key: 'grok',
+    name: 'Grok',
+    domains: ['grok.com'],
+    inputSelectors: GENERIC_INPUTS,
+    sendSelectors: GENERIC_SEND,
+  },
+  {
+    key: 'mistral',
+    name: 'Mistral Le Chat',
+    domains: ['chat.mistral.ai'],
+    inputSelectors: GENERIC_INPUTS,
+    sendSelectors: GENERIC_SEND,
+  },
+];
+
+function hostMatches(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+/** Returns the catalog entry for a hostname, or undefined. Never pass a full URL. */
+export function findAiTool(hostname: string): AiTool | undefined {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return AI_CATALOG.find((t) => t.domains.some((d) => hostMatches(host, d)));
+}
+
+/** Catalog domain (as listed) that matched; used as the `domain` field of ai_usage events. */
+export function catalogDomain(hostname: string): string | undefined {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  for (const t of AI_CATALOG) {
+    const d = t.domains.find((x) => hostMatches(host, x));
+    if (d !== undefined) return d;
+  }
+  return undefined;
+}
