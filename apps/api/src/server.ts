@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto';
+import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { createDeviceAuth, ReplayCache } from './auth/device.js';
+import type { Store } from './db/store.js';
+import { type ErrorCode, sendError } from './lib/errors.js';
+import { RateLimiter } from './lib/rate-limit.js';
+import { registerEnroll } from './routes/enroll.js';
+import { registerEvents } from './routes/events.js';
+import { registerIntel } from './routes/intel.js';
+import { registerPolicy } from './routes/policy.js';
+
+export const BODY_LIMIT = 256 * 1024;
+
+export interface ServerDeps {
+  store: Store;
+  /** 32-byte AES-256-GCM key for device secrets at rest. */
+  secretKey: Buffer;
+  logger?: FastifyServerOptions['logger'];
+  /** Trusted reverse-proxy hops (Caddy = 1); 0 = use the socket address. */
+  trustProxyHops?: number;
+  now?: () => number;
+  /** Requests per minute. Defaults: events 60/device, enroll 10/IP. */
+  limits?: { eventsPerMinute?: number; enrollPerMinute?: number };
+}
+
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'strict-transport-security': 'max-age=63072000; includeSubDomains',
+  'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+  'cache-control': 'no-store',
+};
+
+const STATUS_CODES: Readonly<Record<number, ErrorCode>> = {
+  400: 'invalid_request',
+  401: 'unauthorized',
+  404: 'not_found',
+  413: 'payload_too_large',
+  415: 'unsupported_media_type',
+  429: 'rate_limited',
+};
+
+export function buildServer(deps: ServerDeps): FastifyInstance {
+  const now = deps.now ?? Date.now;
+  const hops = deps.trustProxyHops ?? 0;
+  const app = Fastify({
+    logger: deps.logger ?? false,
+    bodyLimit: BODY_LIMIT,
+    // Trust X-Forwarded-For only from the configured number of proxy hops (Caddy).
+    trustProxy: (_address: string, hop: number) => hop < hops,
+    // Correlation ids are generated server-side; a client-supplied id is never trusted.
+    genReqId: () => randomUUID(),
+    requestIdHeader: false,
+    return503OnClosing: true,
+  });
+
+  app.decorateRequest('rawBody', null);
+  app.decorateRequest('device', null);
+
+  // Only JSON is accepted. The raw bytes are kept because devices sign sha256(body).
+  const parseJson = app.getDefaultJsonParser('error', 'error');
+  app.removeAllContentTypeParsers();
+  app.addContentTypeParser('application/json', { parseAs: 'buffer', bodyLimit: BODY_LIMIT }, (request, body, done) => {
+    const raw = Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8');
+    request.rawBody = raw;
+    parseJson(request, raw.toString('utf8'), done);
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) reply.header(name, value);
+    reply.header('x-request-id', request.id);
+    return payload;
+  });
+
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    const status = error.statusCode ?? 500;
+    const code = STATUS_CODES[status];
+    if (status < 500 && code !== undefined) {
+      // Client errors: log the code only. Parser messages can quote body fragments.
+      request.log.info({ errCode: error.code ?? 'unknown', status }, 'request rejected');
+      return sendError(request, reply, status, code);
+    }
+    request.log.error({ errCode: error.code ?? 'unknown', errName: error.name, stack: error.stack }, 'request failed');
+    return sendError(request, reply, 500, 'internal_error');
+  });
+
+  app.setNotFoundHandler((request, reply) => sendError(request, reply, 404, 'not_found'));
+
+  const deviceAuth = createDeviceAuth({ store: deps.store, secretKey: deps.secretKey, now, replay: new ReplayCache() });
+  const deviceLimiter = new RateLimiter(deps.limits?.eventsPerMinute ?? 60, 60_000, 100_000, now);
+  const ipLimiter = new RateLimiter(deps.limits?.enrollPerMinute ?? 10, 60_000, 100_000, now);
+
+  app.get('/healthz', async () => ({ ok: true }));
+  registerEnroll(app, { store: deps.store, secretKey: deps.secretKey, ipLimiter });
+  registerPolicy(app, { store: deps.store, deviceAuth });
+  registerEvents(app, { store: deps.store, deviceAuth, deviceLimiter, now });
+  registerIntel(app, { store: deps.store, deviceAuth });
+
+  return app;
+}

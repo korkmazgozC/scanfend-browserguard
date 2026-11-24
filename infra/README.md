@@ -1,0 +1,100 @@
+# Altyapı — tek sunucu kurulumu
+
+ADR-0002 gereği tüm sistem tek bir sanal sunucuda Docker Compose ile çalışır:
+
+| Servis | Görev | Dışarı açık mı |
+| --- | --- | --- |
+| `caddy` | TLS (Let's Encrypt), `/api/*` → API, `/` → konsol statik dosyaları, güvenlik başlıkları | Evet (80, 443) |
+| `api` | Fastify API, `sbg_app` rolüyle bağlanır (tablo sahibi değil, RLS atlanamaz) | Hayır |
+| `migrate` | Açılışta migrasyonları sahip rolüyle çalıştırır, `sbg_app` şifresini ayarlar, sonra çıkar | Hayır |
+| `postgres` | PostgreSQL 16, veriler `pgdata` biriminde | Hayır |
+
+## Gereksinimler
+
+- Docker Engine 24+ ve Docker Compose v2
+- Sunucunun genel IP adresine yönlenmiş bir alan adı (A/AAAA kaydı), 80 ve 443 portları açık
+- Yedek için: `age` (ve isteğe bağlı `rclone`)
+
+## Tek komutla kurulum
+
+```bash
+git clone <repo> /opt/sbg && cd /opt/sbg
+cp infra/.env.example infra/.env
+# infra/.env içindeki TÜM değerleri değiştir:
+#   şifreler:        openssl rand -hex 32
+#   SBG_SECRET_KEY:  openssl rand -base64 32
+docker compose -f infra/docker-compose.yml up -d --build
+```
+
+Compose, `infra/.env` dosyasını otomatik okur. Açılış sırası: `postgres` sağlıklı →
+`migrate` başarıyla biter → `api` → `caddy`. Durum kontrolü:
+
+```bash
+docker compose -f infra/docker-compose.yml ps
+docker compose -f infra/docker-compose.yml logs migrate     # "migrations: N applied ..."
+curl -sI https://$SBG_DOMAIN/ | grep -i strict-transport    # HSTS başlığı gelmeli
+```
+
+## İlk kiracı ve kayıt anahtarı
+
+Konsol (S1-07) gelene kadar kiracı ve kayıt anahtarı sahip rolüyle elle oluşturulur.
+Kayıt anahtarının **sadece SHA-256 özeti** saklanır; anahtarın kendisi yönetilen politikaya
+(`enrollmentToken`) yazılır ve başka yerde tutulmaz.
+
+```bash
+TOKEN=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+docker compose -f infra/docker-compose.yml exec -T postgres \
+  psql -U "${POSTGRES_USER:-sbg_owner}" -d "${POSTGRES_DB:-sbg}" -v token="$TOKEN" <<'SQL'
+WITH t AS (INSERT INTO tenants (name) VALUES ('Ornek A.S.') RETURNING id)
+INSERT INTO enrollment_tokens (tenant_id, token_hash, expires_at)
+SELECT id, sha256(convert_to(:'token', 'UTF8')), now() + interval '90 days' FROM t
+RETURNING tenant_id;
+SQL
+echo "enrollmentToken: $TOKEN"   # yönetilen politikaya yaz, sonra terminal geçmişini temizle
+```
+
+Anahtarı iptal etmek: `UPDATE enrollment_tokens SET revoked_at = now() WHERE id = '...';`
+
+## Günlük bakım (bölümler + 90 gün saklama)
+
+`events` tablosu aylık bölümlenmiştir. Gelecek ayların bölümlerini açmak ve 90 günden eski
+olayları silmek için her gün sahip rolüyle çalıştır (KVKK, SECURITY.md §5):
+
+```cron
+10 3 * * * cd /opt/sbg && docker compose -f infra/docker-compose.yml exec -T postgres psql -U sbg_owner -d sbg -c "SELECT events_maintenance();"
+```
+
+## Yedekleme
+
+`infra/backup.sh`: `pg_dump | gzip | age` zinciriyle şifreli yedeği **ayrı bir diske/konuma**
+(`BACKUP_DIR`) yazar; `BACKUP_REMOTE` tanımlıysa `rclone` ile sunucu dışına da kopyalar.
+Şifre çözme anahtarı (age özel anahtarı) bu sunucuda **bulunmaz**; sadece genel anahtar
+(`AGE_RECIPIENT`) kullanılır.
+
+```bash
+age-keygen -o backup-key.txt          # güvenli, çevrimdışı bir makinede
+# çıktıdaki "public key: age1..." değerini infra/.env içinde AGE_RECIPIENT yap
+```
+
+```cron
+15 3 * * * cd /opt/sbg && set -a && . infra/.env && set +a && infra/backup.sh >> /var/log/sbg-backup.log 2>&1
+```
+
+Geri yükleme (özel anahtarın olduğu makinede):
+
+```bash
+age --decrypt -i backup-key.txt sbg-<zaman>.sql.gz.age | gunzip | psql -U sbg_owner -d sbg
+```
+
+Geri yükleme ayda bir boş bir ortamda denenmelidir.
+
+## Güvenlik notları
+
+- Sadece Caddy port yayınlar; `postgres` ve `api` `internal` ağdadır (dışarı çıkışı yok).
+- API, `X-Forwarded-For` başlığına yalnızca bir vekil sıçraması (Caddy) kadar güvenir
+  (`TRUST_PROXY_HOPS=1`); kayıt hız sınırı bu IP'ye göre uygulanır.
+- `SBG_SECRET_KEY` kaybolursa tüm cihazlar yeniden kayıt olmalıdır; anahtarın çevrimdışı
+  bir kopyasını sakla (ADR-0004).
+- Konteynerler `read_only`, `cap_drop: ALL`, `no-new-privileges` ile çalışır; API imajı
+  `node` (root olmayan) kullanıcısıyla çalışır.
+- Yapılacak: imajları özet (digest) ile sabitlemek, Trivy taraması (SECURITY.md §6).

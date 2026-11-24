@@ -1,0 +1,80 @@
+// In-memory Store for unit tests (no database). Mirrors the PgStore contract, including the
+// "tenant only from the device row" rule: every method is keyed by the tenant id it is given.
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { Event } from '@sbg/contracts';
+import type { DeviceAuthRecord, EnrollmentMatch, NewDevice, Store } from '../../src/db/store.js';
+import { sealSecret } from '../../src/lib/secret-box.js';
+
+export class FakeStore implements Store {
+  readonly tokens = new Map<string, EnrollmentMatch & { expired: boolean; revoked: boolean }>();
+  readonly devices = new Map<string, DeviceAuthRecord & { revoked: boolean }>();
+  readonly policies = new Map<string, unknown>();
+  readonly events = new Map<string, { tenantId: string; event: Event }>();
+  readonly blocklists = new Map<string, string[]>();
+  globalBlocklist: string[] = [];
+
+  addToken(tenantId: string, tokenHash: Buffer, opts: { expired?: boolean; revoked?: boolean } = {}): void {
+    this.tokens.set(`${tenantId}:${tokenHash.toString('hex')}`, {
+      tokenId: randomUUID(),
+      tenantId,
+      expired: opts.expired ?? false,
+      revoked: opts.revoked ?? false,
+    });
+  }
+
+  /** Registers a device and returns its plaintext secret. */
+  addDevice(key: Buffer, tenantId: string, opts: { revoked?: boolean; userEmail?: string } = {}): { deviceId: string; secret: string } {
+    const deviceId = randomUUID();
+    const secret = randomBytes(32).toString('base64url');
+    this.devices.set(deviceId, {
+      deviceId,
+      tenantId,
+      secretEnc: sealSecret(key, deviceId, secret),
+      userEmail: opts.userEmail ?? null,
+      revoked: opts.revoked ?? false,
+    });
+    return { deviceId, secret };
+  }
+
+  async findEnrollmentToken(claimedTenantId: string, tokenHash: Buffer): Promise<EnrollmentMatch | null> {
+    const t = this.tokens.get(`${claimedTenantId}:${tokenHash.toString('hex')}`);
+    if (t === undefined || t.expired || t.revoked) return null;
+    return { tokenId: t.tokenId, tenantId: t.tenantId };
+  }
+
+  async createDevice(d: NewDevice): Promise<void> {
+    this.devices.set(d.id, {
+      deviceId: d.id,
+      tenantId: d.tenantId,
+      secretEnc: d.secretEnc,
+      userEmail: d.info.userEmail ?? null,
+      revoked: false,
+    });
+  }
+
+  async findDevice(deviceId: string): Promise<DeviceAuthRecord | null> {
+    const d = this.devices.get(deviceId);
+    if (d === undefined || d.revoked) return null;
+    return { deviceId: d.deviceId, tenantId: d.tenantId, secretEnc: d.secretEnc, userEmail: d.userEmail };
+  }
+
+  async getPolicy(tenantId: string): Promise<unknown> {
+    return this.policies.get(tenantId) ?? null;
+  }
+
+  async ingestEvents(device: DeviceAuthRecord, events: readonly Event[]): Promise<number> {
+    let n = 0;
+    for (const e of events) {
+      const key = `${device.tenantId}:${e.id}:${e.ts}`;
+      if (this.events.has(key)) continue;
+      this.events.set(key, { tenantId: device.tenantId, event: e });
+      n += 1;
+    }
+    return n;
+  }
+
+  async getBlocklist(tenantId: string, limit: number): Promise<string[]> {
+    const all = new Set([...(this.blocklists.get(tenantId) ?? []), ...this.globalBlocklist]);
+    return [...all].sort().slice(0, limit);
+  }
+}

@@ -1,0 +1,59 @@
+# Scanfend Browser Guard - TLS termination and routing (docs/ARCHITECTURE.md).
+#   /api/*  -> Fastify API (path is NOT stripped: devices sign "/api/v1/...")
+#   /*      -> console SPA static files
+{
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+{$SBG_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 256KB
+		}
+		# Caddy sets X-Forwarded-For; the API trusts exactly one proxy hop (TRUST_PROXY_HOPS=1).
+		reverse_proxy api:3000
+	}
+
+	handle /.well-known/security.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond <<TXT
+			Contact: {$SECURITY_CONTACT}
+			Preferred-Languages: tr, en
+			TXT 200
+	}
+
+	handle {
+		root * /srv/console
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		# Never log query strings, cookies or auth headers.
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "\?.*$" "?redacted"
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>X-Ts delete
+			}
+		}
+	}
+}
