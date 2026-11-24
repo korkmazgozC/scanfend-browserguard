@@ -186,3 +186,12 @@ Bağımsız pentest ilk gelirden sonra yapılacak.
 4. Üretim `infra/.env` içinde `SECURITY_CONTACT` gerçek adres, `SECURITY_TXT_EXPIRES` bir yıl
    içinde bir tarih.
 5. Veri işleme sözleşmesi şablonu (hukuk).
+
+## CodeQL (CI, private repo)
+
+The repository is private without GitHub Code Security, so CodeQL results are not uploaded to
+code scanning. The `codeql` job gates the SARIF itself (`.github/codeql/gate.py`): any error or
+warning fails CI unless it is listed with a reason in `.github/codeql/accepted-findings.tsv`
+(matched by rule + file). The first run's 7 warnings were reviewed and accepted there: custom
+rate limiter not modelled by CodeQL (5), sealed login-state cookie flagged as clear text (1),
+and a test-only fake IdP page (1). The SARIF is kept as the `codeql-sarif` run artifact.
