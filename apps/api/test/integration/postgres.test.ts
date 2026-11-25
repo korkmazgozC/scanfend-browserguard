@@ -885,6 +885,28 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
         expect(await consoleStore.planInfo(t.id)).toMatchObject({ plan: { name: 'standard', seatLimit: 1 }, activeSeats: 3 });
       });
 
+      it('seats are users: a second browser of a seated user enrolls even when full; e-mail case does not matter', async () => {
+        const t = await planTenant(1, 30); // allowance 3
+        const as = (email: string | null) => {
+          ip += 1;
+          return app.inject({
+            method: 'POST',
+            url: '/api/v1/enroll',
+            remoteAddress: `10.15.${Math.floor(ip / 250)}.${ip % 250}`,
+            payload: { tenantId: t.id, enrollmentToken: t.token, deviceInfo: { ...deviceInfo, ...(email === null ? {} : { userEmail: email }) } },
+          });
+        };
+        expect((await as('ayse@corp.example')).statusCode).toBe(201);
+        expect((await as('mehmet@corp.example')).statusCode).toBe(201);
+        expect((await as(null)).statusCode).toBe(201); // no e-mail: a seat of its own
+        expect((await as('can@corp.example')).statusCode).toBe(403); // 3 seats = allowance
+        expect((await as(null)).statusCode).toBe(403);
+        expect((await as('AYSE@corp.example')).statusCode).toBe(201); // her Edge: same seat
+        const consoleStore = new PgConsoleStore(appPool);
+        expect((await consoleStore.planInfo(t.id)).activeSeats).toBe(3);
+        expect((await owner.query('SELECT 1 FROM devices WHERE tenant_id = $1', [t.id])).rowCount).toBe(4);
+      });
+
       it('concurrent enrollments never overshoot the allowance', async () => {
         const t = await planTenant(1, 30);
         const results = await Promise.all(Array.from({ length: 10 }, () => enroll(t.id, t.token)));
@@ -919,19 +941,19 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
         };
         const created = await run('tenant:create', 'Delta A.Ş.');
         const tenantId = created[0]?.replace('tenantId: ', '') ?? '';
-        expect(created[1]).toMatch(/^trial: 25 devices until /);
+        expect(created[1]).toMatch(/^trial: 25 users until /);
         const trial = await owner.query<{ plan: string; seat_limit: number; days: number }>(
           'SELECT plan, seat_limit, round(extract(epoch FROM ends_at - now()) / 86400)::int AS days FROM tenant_plans WHERE tenant_id = $1',
           [tenantId],
         );
         expect(trial.rows[0]).toEqual({ plan: 'trial', seat_limit: 25, days: 30 });
-        expect((await run('plan:show', tenantId))[0]).toMatch(/^trial · 0 \/ 25 active devices \(enrollment up to 28\) · ends .* · active$/);
+        expect((await run('plan:show', tenantId))[0]).toMatch(/^trial · 0 \/ 25 active users \(enrollment up to 28\) · ends .* · active$/);
 
-        expect(await run('plan:set', tenantId, 'standard', '250', '2027-12-01')).toEqual(['standard: 250 devices until 2027-12-01T21:00:00.000Z']);
+        expect(await run('plan:set', tenantId, 'standard', '250', '2027-12-01')).toEqual(['standard: 250 users until 2027-12-01T21:00:00.000Z']);
         await expect(run('plan:set', randomUUID(), 'standard', '1', '2027-12-01')).rejects.toThrow();
         expect(await run('plan:clear', tenantId)).toEqual(['plan removed: unlimited']);
         await expect(run('plan:clear', tenantId)).rejects.toBeInstanceOf(CliError);
-        expect(await run('plan:show', tenantId)).toEqual(['unlimited · 0 active devices']);
+        expect(await run('plan:show', tenantId)).toEqual(['unlimited · 0 active users']);
         const audit = await owner.query<{ target: string }>(
           "SELECT target FROM audit_log WHERE tenant_id = $1 AND action = 'plan.update' ORDER BY id",
           [tenantId],

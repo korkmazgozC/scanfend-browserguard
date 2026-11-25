@@ -14,7 +14,7 @@ const ENTRA_ISSUER = /^https:\/\/login\.microsoftonline\.com\/[0-9a-f-]{36}\/v2\
 
 export const USAGE = `Scanfend Browser Guard - operator CLI
 
-  tenant:create "<company name>"                         create a tenant on a ${TRIAL_DAYS}-day, ${TRIAL_SEATS}-device trial, print its id
+  tenant:create "<company name>"                         create a tenant on a ${TRIAL_DAYS}-day, ${TRIAL_SEATS}-user trial, print its id
   tenant:list                                            list tenants
   admin:invite <tenantId> <google|issuer> <email> <role> invite a console admin (role: owner|admin|viewer)
   admin:list <tenantId>                                  list admins and whether 2FA is set up
@@ -23,7 +23,7 @@ export const USAGE = `Scanfend Browser Guard - operator CLI
   plan:set <tenantId> <trial|standard|enterprise> <seats> <YYYY-MM-DD>
                                                          set the plan; it ends after that day (Istanbul time)
   plan:clear <tenantId>                                  remove the plan (unlimited, no end date)
-  plan:show <tenantId>                                   show the plan and active devices
+  plan:show <tenantId>                                   show the plan and active users (seats)
 
 Issuer: "google" (Gmail and Google Workspace) or a single-tenant Entra ID issuer
 https://login.microsoftonline.com/<directory-id>/v2.0`;
@@ -117,7 +117,7 @@ export async function runCommand(db: Query, cmd: Command, out: (line: string) =>
         `trial:${TRIAL_SEATS}`,
       ]);
       out(`tenantId: ${id ?? ''}`);
-      out(`trial: ${TRIAL_SEATS} devices until ${plan.rows[0]?.ends_at.toISOString() ?? ''}`);
+      out(`trial: ${TRIAL_SEATS} users until ${plan.rows[0]?.ends_at.toISOString() ?? ''}`);
       return;
     }
     case 'tenant:list': {
@@ -199,7 +199,7 @@ export async function runCommand(db: Query, cmd: Command, out: (line: string) =>
         cmd.tenantId,
         `${cmd.plan}:${cmd.seats}:${cmd.until}`,
       ]);
-      out(`${cmd.plan}: ${cmd.seats} devices until ${r.rows[0]?.ends_at.toISOString() ?? ''}`);
+      out(`${cmd.plan}: ${cmd.seats} users until ${r.rows[0]?.ends_at.toISOString() ?? ''}`);
       return;
     }
     case 'plan:clear': {
@@ -213,21 +213,19 @@ export async function runCommand(db: Query, cmd: Command, out: (line: string) =>
     }
     case 'plan:show': {
       const r = await db.query<{ plan: string | null; seat_limit: number | null; ends_at: Date | null; seats: number }>(
-        `SELECT p.plan, p.seat_limit, p.ends_at,
-                (SELECT count(*)::int FROM devices d WHERE d.tenant_id = t.id AND d.revoked_at IS NULL
-                   AND coalesce(d.last_seen_at, d.enrolled_at) > now() - make_interval(secs => $2)) AS seats
+        `SELECT p.plan, p.seat_limit, p.ends_at, tenant_active_seats(t.id, $2) AS seats
          FROM tenants t LEFT JOIN tenant_plans p ON p.tenant_id = t.id WHERE t.id = $1`,
         [cmd.tenantId, SEAT_WINDOW_MS / 1000],
       );
       const row = r.rows[0];
       if (row === undefined) throw new CliError('no tenant with this id');
       if (row.plan === null || row.seat_limit === null || row.ends_at === null) {
-        out(`unlimited · ${row.seats} active devices`);
+        out(`unlimited · ${row.seats} active users`);
         return;
       }
       const state = planState({ endsAt: row.ends_at }, Date.now());
       out(
-        `${row.plan} · ${row.seats} / ${row.seat_limit} active devices (enrollment up to ${seatAllowance(row.seat_limit)}) · ends ${row.ends_at.toISOString()} · ${state}`,
+        `${row.plan} · ${row.seats} / ${row.seat_limit} active users (enrollment up to ${seatAllowance(row.seat_limit)}) · ends ${row.ends_at.toISOString()} · ${state}`,
       );
       return;
     }

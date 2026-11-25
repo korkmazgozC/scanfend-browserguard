@@ -729,7 +729,7 @@ describe('plans and device revoke (ADR-0014)', () => {
       },
       '/devices',
     );
-    expect(host.querySelector('.plan-line')?.textContent).toContain('Plan: Deneme · 12 / 25 etkin cihaz · 1 Ara 2026 tarihine kadar geçerli.');
+    expect(host.querySelector('.plan-line')?.textContent).toContain('Plan: Deneme · 12 / 25 kullanıcı · 1 Ara 2026 tarihine kadar geçerli.');
     expect(host.querySelector('[data-plan-banner]')).toBeNull();
     const ask = host.querySelector<HTMLButtonElement>(`[data-revoke="${DEV.id}"]`);
     expect(ask?.textContent).toBe('İptal et');
@@ -754,7 +754,7 @@ describe('plans and device revoke (ADR-0014)', () => {
       },
       '/devices',
     );
-    expect(host.querySelector('.plan-line')?.textContent).toContain('Plan: Sınırsız · 12 etkin cihaz.');
+    expect(host.querySelector('.plan-line')?.textContent).toContain('Plan: Sınırsız · 12 kullanıcı.');
     expect(host.querySelector('[data-revoke]')).toBeNull();
     expect(host.textContent).not.toContain('İşlem');
   });
@@ -771,7 +771,7 @@ describe('plans and device revoke (ADR-0014)', () => {
     const banner = host.querySelector('[data-plan-banner]');
     expect(banner?.getAttribute('data-plan-banner')).toBe('over');
     expect(banner?.className).toContain('danger');
-    expect(banner?.textContent).toContain('Cihaz sınırı aşıldı: 26 / 25 etkin cihaz. 28 cihaza ulaşınca');
+    expect(banner?.textContent).toContain('Kullanıcı sınırı aşıldı: 26 / 25 kullanıcı. 28 kullanıcıya ulaşınca');
   });
 
   it('expired: red banner, the policy form is locked and report downloads are gone', async () => {

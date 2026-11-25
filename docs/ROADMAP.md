@@ -155,6 +155,9 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     `plan:clear`, `plan:show`, denemeyle `tenant:create`), API birim (plan ucu, iptal yetki/MFA/
     köken/kiracı, salt okunur kapı) ve PostgreSQL (sınır + tolerans, 30 günlük pencere, iptal,
     10 eşzamanlı kayıtta tam 3, ek süre/bitiş, `sbg_app` plan yazamaz) ile konsol testleri geçiyor.
+  - Ek (2026-11-25, kullanıcı kararı): koltuk = kullanıcı (farklı e-posta; e-postasız cihaz ayrı),
+    migrasyon 0008; kayıtlı kullanıcının ikinci tarayıcısı sınır dolu olsa da kaydolur. Fiyat:
+    `docs/PRICING.md`.
 
 Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
 bağımsız pentest, AiTM tespiti.

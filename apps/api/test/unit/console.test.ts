@@ -739,12 +739,12 @@ describe('console API', () => {
 
   describe('plans and device revoke (ADR-0014)', () => {
     const DAY = 24 * 60 * 60_000;
-    function device(tenantId: string, lastSeenAgoMs: number, revoked = false): string {
+    function device(tenantId: string, lastSeenAgoMs: number, revoked = false, userEmail: string | null = null): string {
       const id = randomUUID();
       store.devices.push({
         tenantId,
         id,
-        userEmail: null,
+        userEmail,
         browser: 'edge',
         browserVersion: '142',
         extensionVersion: '0.1.0',
@@ -769,6 +769,9 @@ describe('console API', () => {
       device(A, 31 * DAY);
       device(A, DAY, true);
       device(B, DAY);
+      // One person on Chrome and Edge is one seat.
+      device(A, DAY, false, 'ayse@corp.example.test');
+      device(A, 2 * DAY, false, 'AYSE@corp.example.test');
       const res = await getPlan(await sessionFor('viewer'));
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
@@ -776,7 +779,7 @@ describe('console API', () => {
         plan: null,
         seatLimit: null,
         seatAllowance: null,
-        activeSeats: 2,
+        activeSeats: 3,
         startsAt: null,
         endsAt: null,
         graceEndsAt: null,

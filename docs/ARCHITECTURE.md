@@ -142,7 +142,7 @@ sayfa başlığı, DOM parçası.
 | `GET /api/v1/console/reports/shadow-ai.pdf?from=&to=&lang=` | `reports:read` | Gölge AI Raporu PDF (sunucuda pdfkit + DejaVu Sans), İstanbul günleri, en fazla 90 gün, yönetici başına hız sınırı, `report.download` denetim kaydı; yalnızca sayılar |
 | `GET /api/v1/console/mfa`, `POST …/mfa/setup\|confirm\|verify\|reset` | oturum (tüm roller) | TOTP iki adımlı doğrulama: kurulum (girişten sonra 15 dk), onay + 10 kurtarma kodu, oturumu MFA'ya yükseltme, sıfırlama (MFA gerekli) — ADR-0007 |
 | `GET /api/v1/console/drills` | `reports:read` | Tatbikat sonuçları (ADR-0013): kampanya ve senaryo başına cihaz sayısı (gösterildi, düştü, fark etti), son 90 gün; kimin düştüğü yok. `drill` olayları `GET /console/events` listesinde hiç dönmez |
-| `GET /api/v1/console/plan` | `devices:read` | Plan (ADR-0014): durum (`unlimited`, `active`, `grace`, `expired`), plan adı, cihaz sınırı, tolerans dahil üst sınır, etkin cihaz sayısı, tarihler |
+| `GET /api/v1/console/plan` | `devices:read` | Plan (ADR-0014): durum (`unlimited`, `active`, `grace`, `expired`), plan adı, kullanıcı sınırı, tolerans dahil üst sınır, kullanıcı (koltuk) sayısı, tarihler |
 | `POST /api/v1/console/devices/:id/revoke` | `devices:write` (owner, admin) + MFA | Cihazı iptal eder, koltuğu boşaltır; `device.revoke` denetim kaydı. Süre bitince de çalışır |
 | `GET /api/v1/console/extensions` | `devices:read` | Eklenti envanteri, eklenti kimliği başına bir satır: en yüksek risk puanı, cihaz sayısı, son görülen ad/sürüm/izinler; en riskli önce, en fazla 500 |
 | `GET /api/v1/console/audit?limit=&beforeSeq=` | `audit:read` (tüm roller) | Denetim kaydı, en yeni önce (`chain_seq` ile sayfalama, en fazla 200); yapan e-postası aynı kiracının `admins` tablosundan; `chainBrokenAt` = `audit_log_verify()` |
@@ -173,6 +173,7 @@ admin_totp(admin_id, tenant_id, secret_enc, confirmed_at, last_step)   -- AES-25
 admin_recovery_codes(admin_id, tenant_id, code_hash, used_at)   -- sadece SHA-256 özeti
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
 tenant_plans(tenant_id, plan, seat_limit, starts_at, ends_at, updated_at)   -- ADR-0014; sbg_app yalnızca SELECT, satır yoksa sınırsız
+-- koltuk = kullanıcı: tenant_active_seats(), tenant_user_has_seat() (0008)
 ```
 
 Uygulama kullanıcısı tablo sahibi değildir (RLS atlanamaz). `with-tenant.ts` her istekte

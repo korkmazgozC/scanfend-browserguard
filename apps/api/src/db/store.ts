@@ -77,13 +77,13 @@ export class PgStore implements Store {
       const p = plan.rows[0];
       if (p !== undefined) {
         if (planState({ endsAt: p.ends_at }, p.now.getTime()) === 'expired') return { ok: false, reason: 'plan_expired' };
-        const seats = await c.query<{ n: number }>(
-          `SELECT count(*)::int AS n FROM devices
-           WHERE tenant_id = $1 AND revoked_at IS NULL
-             AND coalesce(last_seen_at, enrolled_at) > now() - make_interval(secs => $2)`,
-          [d.tenantId, SEAT_WINDOW_MS / 1000],
+        // Seats are users (0008): another browser of someone who already holds a seat is free.
+        const seats = await c.query<{ n: number; has: boolean }>(
+          'SELECT tenant_active_seats($1, $2) AS n, tenant_user_has_seat($1, $3, $2) AS has',
+          [d.tenantId, SEAT_WINDOW_MS / 1000, d.info.userEmail ?? null],
         );
-        if ((seats.rows[0]?.n ?? 0) >= seatAllowance(p.seat_limit)) return { ok: false, reason: 'seat_limit_reached' };
+        const s = seats.rows[0];
+        if (s?.has !== true && (s?.n ?? 0) >= seatAllowance(p.seat_limit)) return { ok: false, reason: 'seat_limit_reached' };
       }
       await c.query(
         `INSERT INTO devices (id, tenant_id, enrollment_token_id, secret_enc, user_email, browser,

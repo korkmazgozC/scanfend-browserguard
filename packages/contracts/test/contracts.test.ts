@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConsolePlan, DEFAULT_POLICY, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
+import { ConsolePlan, DEFAULT_POLICY, activeSeats, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
 
 const base = { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', type: 'heartbeat', ts: '2026-11-24T10:00:00.000Z' };
 
@@ -91,6 +91,30 @@ describe('Plans (ADR-0014)', () => {
     expect(planState({ endsAt: end }, end.getTime() + PLAN_GRACE_MS)).toBe('expired');
     expect(PLAN_GRACE_MS).toBe(14 * DAY);
     expect(SEAT_WINDOW_MS).toBe(30 * DAY);
+  });
+
+  it('counts seats per user: one e-mail (any case) is one seat, a device without e-mail is its own', () => {
+    const now = Date.parse('2026-11-25T00:00:00Z');
+    const d = (id: string, userEmail: string | null, seenDaysAgo: number, revoked = false) => ({
+      id,
+      userEmail,
+      enrolledAt: new Date(now - 60 * DAY),
+      lastSeenAt: new Date(now - seenDaysAgo * DAY),
+      revokedAt: revoked ? new Date(now) : null,
+    });
+    expect(
+      activeSeats(
+        [
+          d('1', 'ayse@corp.example', 1),
+          d('2', 'Ayse@Corp.example', 2), // her Edge
+          d('3', null, 1),
+          d('4', null, 1),
+          d('5', 'mehmet@corp.example', 31), // not seen for 31 days
+          d('6', 'can@corp.example', 1, true), // revoked
+        ],
+        now,
+      ),
+    ).toBe(3);
   });
 
   it('console plan response is strict', () => {
