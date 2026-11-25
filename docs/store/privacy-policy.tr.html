@@ -15,7 +15,7 @@ th,td{border:1px solid #dde1e7;padding:8px 10px;text-align:left;vertical-align:t
 </head>
 <body><main>
 <h1>Scanfend Browser Guard Gizlilik Politikası</h1>
-<p class="meta">Yürürlük tarihi: <span class="ph">[GG.AA.YYYY]</span> · Sürüm 1.0</p>
+<p class="meta">Yürürlük tarihi: <span class="ph">[GG.AA.YYYY]</span> · Sürüm 1.1</p>
 
 <h2>1. Kapsam ve roller</h2>
 <p>Bu politika Chrome ve Microsoft Edge için Scanfend Browser Guard eklentisini ("Eklenti") ve
@@ -35,6 +35,11 @@ toplanmaz, sunucuya gönderilmez veya kaydedilmez:</p>
 <li>Şifreler ve şifre özetleri (hash)</li>
 <li>Tam web adresleri (yol ve sorgu) ve tarama geçmişi</li>
 <li>Algılanan TC kimlik no, vergi no, IBAN veya kart numarasının kendisi</li>
+<li>WhatsApp Web ve Telegram Web'deki mesajlarınız, sohbetleriniz ve kişileriniz</li>
+<li>Web postadaki e-postaların içeriği ve gönderen adresleri. IBAN değişikliği uyarısı için
+yazıştığınız gönderen alan adları yalnızca tarayıcınızda, tek yönlü özet olarak tutulur.</li>
+<li>Güvenlik tatbikatında yazılan hiçbir şey: tatbikat penceresindeki alanlara yazı yazılamaz,
+panoya bir şey kopyalanmaz.</li>
 </ul>
 
 <h2>3. Toplanan veriler</h2>
@@ -44,11 +49,12 @@ Scanfend sunucusuna bağlanır. Yapılandırılmamışsa hiçbir ağ çağrısı
 <tr><th>Veri</th><th>Ne zaman</th><th>Amaç</th></tr>
 <tr><td>Tarayıcı profilinin iş e-posta adresi</td><td>Kayıt sırasında bir kez</td><td>Yöneticinin cihazları ayırt etmesi</td></tr>
 <tr><td>Tarayıcı türü ve sürümü, işletim sistemi, Eklenti sürümü</td><td>Kayıt ve kalp atışı</td><td>Cihaz envanteri, güncelleme takibi</td></tr>
-<tr><td>Güvenlik olayları: olay türü, zaman, olayın yaşandığı sitenin kök alan adı (ör. <code>example.com</code>), uygulanan eylem (izle, uyar, maskele, engelle), algılanan veri türlerinin <i>sayısı</i></td><td>Olay anında</td><td>Kurumun güvenlik izleme ve raporlaması</td></tr>
+<tr><td>Güvenlik olayları: olay türü, zaman, olayın yaşandığı sitenin kök alan adı (ör. <code>example.com</code>) veya mesajlaşma uygulamasının adresi (ör. <code>web.whatsapp.com</code>), uygulanan eylem (izle, uyar, maskele, engelle), algılanan veri türlerinin <i>sayısı</i></td><td>Olay anında</td><td>Kurumun güvenlik izleme ve raporlaması</td></tr>
 <tr><td>Uyarıyı geçerken kendi yazdığınız gerekçe (en fazla 200 karakter)</td><td>Uyarıyı geçtiğinizde</td><td>Kurum denetimi</td></tr>
 <tr><td>Yüklenen dosyanın uzantısı ve boyutu (içeriği değil)</td><td>Dosya yükleme olayında</td><td>Güvenlik izleme</td></tr>
 <tr><td>Yapay zeka aracı kullanım sayıları (araç adı, gün başına sayı)</td><td>Günlük</td><td>Gölge yapay zeka raporu</td></tr>
 <tr><td>Kurulu tarayıcı eklentileri listesi (kimlik, ad, sürüm, izinler, kurulum türü)</td><td>Periyodik</td><td>Riskli eklentilerin tespiti</td></tr>
+<tr><td>Güvenlik tatbikatı sonucu: kampanya kimliği, senaryo (sahte oturum açma penceresi veya sahte CAPTCHA) ve sonuç (gösterildi, tuzağa düştü, fark etti). Site adresi gönderilmez.</td><td>Kurumunuz tatbikat başlattıysa, tatbikat gösterildiğinde (kampanya başına en fazla bir kez)</td><td>Kimlik avı farkındalığı eğitimi. Kurum yalnızca toplam sayıları görür; kimin tuzağa düştüğü yönetim konsolunda gösterilmez.</td></tr>
 </table>
 
 <h2>4. Hukuki sebep</h2>

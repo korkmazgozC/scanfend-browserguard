@@ -10,21 +10,32 @@ Yapay zeka araçlarına kişisel veri sızıntısını, kimlik avını ve ClickF
 **Uzun açıklama:**
 
 Scanfend Browser Guard, kurumlar için Chrome ve Edge koruma eklentisidir. Çalışanlarınızın
-tarayıcısında üç riski, veri cihazdan çıkmadan durdurur.
+tarayıcısındaki riskleri, veri cihazdan çıkmadan durdurur.
 
 Yapay zekaya veri sızıntısı (DLP)
 • TC kimlik no, vergi kimlik no, TR IBAN ve kart numarasını ChatGPT, Gemini, Copilot, Claude ve
   benzeri araçlara yapıştırılırken veya gönderilirken yakalar.
+• Aynı kuralları WhatsApp Web ve Telegram Web mesaj kutusunda da uygular.
 • Politikaya göre izler, uyarır (gerekçe ister), maskeler veya engeller.
 • Algılama tamamen tarayıcıda çalışır. Metnin kendisi hiçbir zaman sunucuya gönderilmez.
 
 Kimlik avı
 • Kurumsal oturum açma sayfanızı taklit eden sitelere şifre girilmesini fark eder.
+• e-Devlet, banka, kargo ve e-ticaret sitelerini taklit edip şifre, T.C. kimlik no, kart veya SMS
+  kodu isteyen sayfaları markanın adıyla uyarır.
 • Engelleme listesindeki adresleri açılmadan engelleme sayfasına yönlendirir.
+
+IBAN değişikliği dolandırıcılığı
+• Gmail ve Outlook web postasında "hesap numaramız değişti" diyen e-postalarda ve yazıştığınız
+  firmaların alan adlarını taklit eden gönderenlerde uyarır.
 
 ClickFix
 • "Robot olmadığınızı doğrulayın, Win+R'ye basıp yapıştırın" tuzağını, sayfanın panoya komut
   yazdığı anda durdurur.
+
+Kimlik avı ve ClickFix tatbikatı
+• Kurumunuz başlattığında sıradan bir sitede bir kez zararsız bir sahte pencere gösterir, ardından
+  kısa bir açıklama yapar. Kuruma yalnızca toplam sayılar raporlanır.
 
 Gölge yapay zeka görünürlüğü
 • Hangi yapay zeka araçlarının kullanıldığını yalnızca sayı olarak raporlar: araç adı ve gün başına
@@ -33,6 +44,7 @@ Gölge yapay zeka görünürlüğü
 Gizlilik tasarımın parçasıdır
 • Sunucuya giden her olay sabit bir şemadadır: olay türü, zaman, alan adı (yalnızca kök alan, yol
   ve sorgu yok), algılanan veri türlerinin sayısı.
+• Kuruma KVKK m.12 teknik tedbirleri için kanıt paketi (PDF) sağlar.
 • Yapıştırılan metin, form içeriği, şifre, şifre özeti, tam URL ve tarama geçmişi toplanmaz.
 
 Kimler için
