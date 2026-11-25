@@ -51,6 +51,7 @@ const TENANT_TABLES = [
   'console_sessions',
   'audit_log',
   'blocklist_domains',
+  'tenant_plans',
 ] as const;
 
 interface Tenant {
@@ -125,6 +126,7 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
     await owner.query('INSERT INTO admin_recovery_codes (admin_id, tenant_id, code_hash) VALUES ($1, $2, $3)', [admin.rows[0]?.id, id, randomBytes(32)]);
     await owner.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'seed', 'tenant.create', '')", [id]);
     await owner.query('INSERT INTO blocklist_domains (tenant_id, domain) VALUES ($1, $2)', [id, `${name}-only.example`]);
+    await owner.query("INSERT INTO tenant_plans (tenant_id, plan, seat_limit, ends_at) VALUES ($1, 'enterprise', 1000, now() + interval '365 days')", [id]);
     return t;
   }
 
@@ -793,8 +795,149 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect((await enroll(token)).statusCode).toBe(401);
       await expect(run('token:revoke', tokenId)).rejects.toBeInstanceOf(CliError);
       const audit = await owner.query<{ action: string }>('SELECT action FROM audit_log WHERE tenant_id = $1 ORDER BY id', [tenantId]);
-      expect(audit.rows.map((r) => r.action)).toEqual(['tenant.create', 'admin.invite', 'enrollment_token.create', 'enrollment_token.revoke']);
-      expect((await run('tenant:list')).some((l) => l.startsWith(`${tenantId}  Gamma Ltd.  (1 devices)`))).toBe(true);
+      expect(audit.rows.map((r) => r.action)).toEqual(['tenant.create', 'plan.update', 'admin.invite', 'enrollment_token.create', 'enrollment_token.revoke']);
+      expect((await run('tenant:list')).some((l) => l.startsWith(`${tenantId}  Gamma Ltd.  (1 devices, trial:25 until `))).toBe(true);
+    });
+
+    describe('ADR-0014: plans, seat limit, trial', () => {
+      const deviceInfo = { browser: 'chrome', browserVersion: '142', extensionVersion: '0.1.0', os: 'win' };
+      let ip = 0;
+      const enroll = (tenantId: string, token: string) => {
+        ip += 1;
+        return app.inject({
+          method: 'POST',
+          url: '/api/v1/enroll',
+          // A fresh address per call: the per-IP enroll limit is not what is tested here.
+          remoteAddress: `10.14.${Math.floor(ip / 250)}.${ip % 250}`,
+          payload: { tenantId, enrollmentToken: token, deviceInfo },
+        });
+      };
+
+      async function planTenant(seatLimit: number, endsInDays: number | null): Promise<{ id: string; token: string }> {
+        const id = randomUUID();
+        const token = randomBytes(24).toString('base64url');
+        await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [id, `plan-${seatLimit}`]);
+        await owner.query("INSERT INTO enrollment_tokens (tenant_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 day')", [
+          id,
+          hashEnrollmentToken(token),
+        ]);
+        if (endsInDays !== null) {
+          await owner.query(
+            `INSERT INTO tenant_plans (tenant_id, plan, seat_limit, starts_at, ends_at)
+             VALUES ($1, 'standard', $2, now() - interval '400 days', now() + make_interval(days => $3))`,
+            [id, seatLimit, endsInDays],
+          );
+        }
+        return { id, token };
+      }
+
+      it('the app role reads only its own plan and can never write one', async () => {
+        const own = await withTenant(A.id, (c) => c.query<{ tenant_id: string }>('SELECT tenant_id FROM tenant_plans'));
+        expect(own.rows.map((r) => r.tenant_id)).toEqual([A.id]);
+        for (const sql of [
+          'UPDATE tenant_plans SET seat_limit = 100000 WHERE tenant_id = $1',
+          'DELETE FROM tenant_plans WHERE tenant_id = $1',
+          "INSERT INTO tenant_plans (tenant_id, plan, seat_limit, ends_at) VALUES ($1, 'enterprise', 100000, now() + interval '9 years')",
+        ]) {
+          await expect(withTenant(A.id, (c) => c.query(sql, [A.id])), sql).rejects.toThrow(/permission denied/);
+        }
+      });
+
+      it('enrollment stops at the limit plus tolerance; old and revoked devices free seats; existing devices keep working', async () => {
+        const t = await planTenant(1, 30); // allowance: 1 + 2
+        const created: { deviceId: string; deviceSecret: string }[] = [];
+        for (let i = 0; i < 3; i++) {
+          const res = await enroll(t.id, t.token);
+          expect(res.statusCode, `device ${i + 1}`).toBe(201);
+          created.push(res.json());
+        }
+        const [first, second] = created;
+        if (first === undefined || second === undefined) throw new Error('enroll failed');
+        const refused = await enroll(t.id, t.token);
+        expect(refused.statusCode).toBe(403);
+        expect(refused.json()).toMatchObject({ error: 'seat_limit_reached' });
+        expect((await owner.query('SELECT 1 FROM devices WHERE tenant_id = $1', [t.id])).rowCount).toBe(3);
+        // Devices already enrolled are never cut off.
+        const policy = await signedInject(app, { method: 'GET', url: '/api/v1/policy', deviceId: first.deviceId, secret: first.deviceSecret });
+        expect(policy.statusCode).toBe(200);
+
+        // Not seen for 31 days: no longer a seat.
+        await owner.query("UPDATE devices SET enrolled_at = now() - interval '40 days', last_seen_at = now() - interval '31 days' WHERE id = $1", [
+          first.deviceId,
+        ]);
+        expect((await enroll(t.id, t.token)).statusCode).toBe(201);
+        expect((await enroll(t.id, t.token)).statusCode).toBe(403);
+
+        // Revoking through the console frees a seat, audited; other tenants cannot revoke it.
+        const consoleStore = new PgConsoleStore(appPool);
+        expect(await consoleStore.revokeDevice(B.id, second.deviceId, 'admin:x')).toBe(false);
+        expect(await consoleStore.revokeDevice(t.id, second.deviceId, 'admin:x')).toBe(true);
+        expect(await consoleStore.revokeDevice(t.id, second.deviceId, 'admin:x')).toBe(false);
+        const audit = await owner.query<{ action: string; target: string }>(
+          "SELECT action, target FROM audit_log WHERE tenant_id = $1 AND action = 'device.revoke'",
+          [t.id],
+        );
+        expect(audit.rows).toEqual([{ action: 'device.revoke', target: second.deviceId }]);
+        const revokedCall = await signedInject(app, { method: 'GET', url: '/api/v1/policy', deviceId: second.deviceId, secret: second.deviceSecret });
+        expect(revokedCall.statusCode).toBe(401);
+        expect((await enroll(t.id, t.token)).statusCode).toBe(201);
+
+        expect(await consoleStore.planInfo(t.id)).toMatchObject({ plan: { name: 'standard', seatLimit: 1 }, activeSeats: 3 });
+      });
+
+      it('concurrent enrollments never overshoot the allowance', async () => {
+        const t = await planTenant(1, 30);
+        const results = await Promise.all(Array.from({ length: 10 }, () => enroll(t.id, t.token)));
+        const codes = results.map((r) => r.statusCode);
+        expect(codes.filter((c) => c === 201)).toHaveLength(3);
+        expect(codes.filter((c) => c === 403)).toHaveLength(7);
+        expect((await owner.query('SELECT 1 FROM devices WHERE tenant_id = $1', [t.id])).rowCount).toBe(3);
+      });
+
+      it('grace keeps enrollment open; after it new devices get plan_expired; no plan means unlimited', async () => {
+        const grace = await planTenant(5, -1);
+        expect((await enroll(grace.id, grace.token)).statusCode).toBe(201);
+        const expired = await planTenant(5, -15);
+        const res = await enroll(expired.id, expired.token);
+        expect(res.statusCode).toBe(403);
+        expect(res.json()).toMatchObject({ error: 'plan_expired' });
+        const unlimited = await planTenant(1, null);
+        for (let i = 0; i < 5; i++) expect((await enroll(unlimited.id, unlimited.token)).statusCode).toBe(201);
+
+        const consoleStore = new PgConsoleStore(appPool);
+        expect(await consoleStore.planInfo(unlimited.id)).toMatchObject({ plan: null, activeSeats: 5 });
+        expect((await consoleStore.planInfo(expired.id)).plan?.endsAt.getTime()).toBeLessThan(Date.now() - 14 * 86_400_000);
+      });
+
+      it('operator CLI: tenant:create starts a 30-day trial; plan:set ends after the Istanbul day; plan:clear makes it unlimited', async () => {
+        const run = async (...argv: string[]) => {
+          const parsed = parseCommand(argv);
+          if (!parsed.ok) throw new Error(parsed.error);
+          const out: string[] = [];
+          await runCommand(owner, parsed.cmd, (l) => out.push(l));
+          return out;
+        };
+        const created = await run('tenant:create', 'Delta A.Ş.');
+        const tenantId = created[0]?.replace('tenantId: ', '') ?? '';
+        expect(created[1]).toMatch(/^trial: 25 devices until /);
+        const trial = await owner.query<{ plan: string; seat_limit: number; days: number }>(
+          'SELECT plan, seat_limit, round(extract(epoch FROM ends_at - now()) / 86400)::int AS days FROM tenant_plans WHERE tenant_id = $1',
+          [tenantId],
+        );
+        expect(trial.rows[0]).toEqual({ plan: 'trial', seat_limit: 25, days: 30 });
+        expect((await run('plan:show', tenantId))[0]).toMatch(/^trial · 0 \/ 25 active devices \(enrollment up to 28\) · ends .* · active$/);
+
+        expect(await run('plan:set', tenantId, 'standard', '250', '2027-12-01')).toEqual(['standard: 250 devices until 2027-12-01T21:00:00.000Z']);
+        await expect(run('plan:set', randomUUID(), 'standard', '1', '2027-12-01')).rejects.toThrow();
+        expect(await run('plan:clear', tenantId)).toEqual(['plan removed: unlimited']);
+        await expect(run('plan:clear', tenantId)).rejects.toBeInstanceOf(CliError);
+        expect(await run('plan:show', tenantId)).toEqual(['unlimited · 0 active devices']);
+        const audit = await owner.query<{ target: string }>(
+          "SELECT target FROM audit_log WHERE tenant_id = $1 AND action = 'plan.update' ORDER BY id",
+          [tenantId],
+        );
+        expect(audit.rows.map((r) => r.target)).toEqual(['trial:25', 'standard:250:2027-12-01', 'unlimited']);
+      });
     });
 
     it('session lookups are exact-match only and invisible across tenants', async () => {

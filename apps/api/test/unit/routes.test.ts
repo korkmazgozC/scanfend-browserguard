@@ -49,6 +49,21 @@ describe('API routes (in-memory store)', () => {
       expect(policy.statusCode).toBe(200);
     });
 
+    it.each(['seat_limit_reached', 'plan_expired'] as const)('returns 403 %s when the plan refuses the device (ADR-0014)', async (reason) => {
+      const t = token();
+      store.addToken(TENANT, hashEnrollmentToken(t));
+      store.refuseEnroll.set(TENANT, reason);
+      const before = store.devices.size;
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/enroll',
+        payload: { tenantId: TENANT, enrollmentToken: t, deviceInfo: DEVICE_INFO },
+      });
+      expect(res.statusCode).toBe(403);
+      expect(res.json<{ error: string }>().error).toBe(reason);
+      expect(store.devices.size).toBe(before);
+    });
+
     it('returns 401 for expired, revoked, unknown or other-tenant tokens', async () => {
       const expired = token();
       const revoked = token();

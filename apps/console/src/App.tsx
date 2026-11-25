@@ -1,7 +1,9 @@
-import type { ConsoleMe } from '@sbg/contracts';
+import type { ConsoleMe, ConsolePlan } from '@sbg/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ApiFailure, type Api } from './api.js';
+import { formatLastDay } from './format.js';
 import { translate, type Lang, type MessageKey } from './i18n.js';
+import { planBanner } from './plan.js';
 import { AuditPage } from './pages/Audit.js';
 import { DevicesPage } from './pages/Devices.js';
 import { DrillsPage } from './pages/Drills.js';
@@ -16,6 +18,9 @@ interface Ctx {
   api: Api;
   lang: Lang;
   t: (key: MessageKey, ...subs: (string | number)[]) => string;
+  /** ADR-0014: null until loaded, when it failed, or without devices:read. */
+  plan: ConsolePlan | null;
+  reloadPlan: () => void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -58,8 +63,19 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
   const [lang, setLang] = useState<Lang>(initialLang);
   const [state, setState] = useState<State>(path === '/login' ? { kind: 'login' } : { kind: 'loading' });
   const [route, setRoute] = useState<Route>(routeOf(path));
+  const [plan, setPlan] = useState<ConsolePlan | null>(null);
   const t = useCallback((key: MessageKey, ...subs: (string | number)[]) => translate(lang, key, ...subs), [lang]);
-  const ctx = useMemo(() => ({ api, lang, t }), [api, lang, t]);
+  const canSeePlan = state.kind === 'ready' && state.me.permissions.includes('devices:read');
+  const reloadPlan = useCallback(() => {
+    if (!canSeePlan) return;
+    api
+      .plan()
+      .then(setPlan)
+      .catch(() => setPlan(null));
+  }, [api, canSeePlan]);
+  useEffect(reloadPlan, [reloadPlan]);
+  const ctx = useMemo(() => ({ api, lang, t, plan, reloadPlan }), [api, lang, t, plan, reloadPlan]);
+  const banner = planBanner(plan);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -157,8 +173,22 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
                 </a>
               </p>
             )}
+            {banner !== null && plan !== null && (
+              <p className={`banner ${banner.kind === 'near' ? 'warn' : 'danger'}`} data-plan-banner={banner.kind}>
+                {banner.kind === 'expired' && t('plan_banner_expired', plan.endsAt === null ? '' : formatLastDay(lang, plan.endsAt))}
+                {banner.kind === 'grace' &&
+                  t(
+                    'plan_banner_grace',
+                    plan.endsAt === null ? '' : formatLastDay(lang, plan.endsAt),
+                    plan.graceEndsAt === null ? '' : formatLastDay(lang, plan.graceEndsAt),
+                  )}
+                {banner.kind === 'full' && t('plan_banner_full', plan.activeSeats, plan.seatLimit ?? 0)}
+                {banner.kind === 'over' && t('plan_banner_over', plan.activeSeats, plan.seatLimit ?? 0, plan.seatAllowance ?? 0)}
+                {banner.kind === 'near' && t('plan_banner_near', plan.activeSeats, plan.seatLimit ?? 0)}
+              </p>
+            )}
             {route === 'events' && <EventsPage />}
-            {route === 'devices' && <DevicesPage />}
+            {route === 'devices' && <DevicesPage me={state.me} />}
             {route === 'extensions' && <ExtensionsPage />}
             {route === 'policy' && <PolicyPage me={state.me} />}
             {route === 'drills' && <DrillsPage />}

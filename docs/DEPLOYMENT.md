@@ -55,10 +55,21 @@ Scanfend sunucusunda (operatör) bir kez çalıştırılır:
 cd /opt/sbg
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
 
-sbg-admin tenant:create "Örnek A.Ş."                                # → tenantId
+sbg-admin tenant:create "Örnek A.Ş."                                # → tenantId, 30 günlük 25 cihazlık deneme
 sbg-admin admin:invite <tenantId> google it@ornek.com.tr owner      # veya Entra issuer adresi
 sbg-admin token:create <tenantId> 90                                # → enrollmentToken (bir kez gösterilir)
 ```
+
+Satın alınca planı güncelleyin (ADR-0014). Plan verilen günün sonunda (İstanbul saati) biter:
+
+```bash
+sbg-admin plan:set <tenantId> standard 250 2027-12-01             # plan, cihaz sınırı, son gün
+sbg-admin plan:show <tenantId>                                     # durum ve etkin cihaz sayısı
+```
+
+Etkin cihaz sayısı sınırın %10 üstüne (en az 2) ulaşınca yeni cihazlar kaydolamaz; cihazda
+korumaya devam eder ama konsola raporlamaz. Kullanılmayan cihazları konsolda Cihazlar sekmesinden
+iptal edin.
 
 `enrollmentToken` yalnızca bu çıktıda görünür, sunucuda saklanmaz (yalnızca SHA-256 özeti tutulur).
 Doğrudan dağıtım aracına yapıştırın. E-posta, sohbet veya bilet sistemine yazmayın.

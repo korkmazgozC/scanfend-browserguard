@@ -10,6 +10,7 @@ import {
   ConsoleMfaConfirmed,
   ConsoleMfaSetup,
   ConsoleMfaStatus,
+  ConsolePlan,
   ConsolePolicyHistory,
   ConsolePolicyResponse,
   ConsolePolicySaved,
@@ -82,6 +83,10 @@ export function createApi(fetchImpl: FetchLike) {
       get(`/api/v1/console/audit?limit=50${beforeSeq === undefined ? '' : `&beforeSeq=${String(beforeSeq)}`}`, ConsoleAuditResponse),
     devices: (health?: DeviceHealth) =>
       get(`/api/v1/console/devices${health === undefined ? '' : `?health=${health}`}`, ConsoleDevicesResponse),
+    plan: () => get('/api/v1/console/plan', ConsolePlan),
+    revokeDevice: async (deviceId: string) => {
+      await post(`/api/v1/console/devices/${encodeURIComponent(deviceId)}/revoke`, {}, null);
+    },
     policy: () => get('/api/v1/console/policy', ConsolePolicyResponse),
     policyHistory: () => get('/api/v1/console/policy/history', ConsolePolicyHistory),
     savePolicy: async (expectedVersion: number, policy: Policy) => {

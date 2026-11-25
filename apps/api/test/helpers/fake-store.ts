@@ -2,7 +2,7 @@
 // "tenant only from the device row" rule: every method is keyed by the tenant id it is given.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Event } from '@sbg/contracts';
-import type { DeviceAuthRecord, EnrollmentMatch, NewDevice, Store } from '../../src/db/store.js';
+import type { DeviceAuthRecord, EnrollOutcome, EnrollmentMatch, NewDevice, Store } from '../../src/db/store.js';
 import { sealSecret } from '../../src/lib/secret-box.js';
 
 export class FakeStore implements Store {
@@ -12,6 +12,8 @@ export class FakeStore implements Store {
   readonly events = new Map<string, { tenantId: string; event: Event }>();
   readonly blocklists = new Map<string, string[]>();
   globalBlocklist: string[] = [];
+  /** ADR-0014: tenants whose plan refuses new devices (the real check is in PgStore). */
+  readonly refuseEnroll = new Map<string, 'seat_limit_reached' | 'plan_expired'>();
 
   addToken(tenantId: string, tokenHash: Buffer, opts: { expired?: boolean; revoked?: boolean } = {}): void {
     this.tokens.set(`${tenantId}:${tokenHash.toString('hex')}`, {
@@ -42,7 +44,9 @@ export class FakeStore implements Store {
     return { tokenId: t.tokenId, tenantId: t.tenantId };
   }
 
-  async createDevice(d: NewDevice): Promise<void> {
+  async createDevice(d: NewDevice): Promise<EnrollOutcome> {
+    const refused = this.refuseEnroll.get(d.tenantId);
+    if (refused !== undefined) return { ok: false, reason: refused };
     this.devices.set(d.id, {
       deviceId: d.id,
       tenantId: d.tenantId,
@@ -50,6 +54,7 @@ export class FakeStore implements Store {
       userEmail: d.info.userEmail ?? null,
       revoked: false,
     });
+    return { ok: true };
   }
 
   async findDevice(deviceId: string): Promise<DeviceAuthRecord | null> {

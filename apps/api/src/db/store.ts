@@ -1,6 +1,6 @@
 // Data access for the device-facing API. Routes depend on the `Store` interface only, so auth and
 // validation are unit-testable with an in-memory store; PgStore is the production implementation.
-import type { DeviceInfo, Event } from '@sbg/contracts';
+import { SEAT_WINDOW_MS, planState, seatAllowance, type DeviceInfo, type Event } from '@sbg/contracts';
 import type pg from 'pg';
 import { createWithTenant, type WithTenant } from './with-tenant.js';
 import { extensionRisk } from '../lib/extension-risk.js';
@@ -26,10 +26,17 @@ export interface DeviceAuthRecord {
   userEmail: string | null;
 }
 
+/** ADR-0014: why an enrollment was refused; existing devices are never affected. */
+export type EnrollOutcome = { ok: true } | { ok: false; reason: 'seat_limit_reached' | 'plan_expired' };
+
 export interface Store {
   /** Pre-tenant lookup (SECURITY DEFINER enroll_lookup); null if unknown, expired, revoked or other tenant. */
   findEnrollmentToken(claimedTenantId: string, tokenHash: Buffer): Promise<EnrollmentMatch | null>;
-  createDevice(device: NewDevice): Promise<void>;
+  /**
+   * Inserts the device unless the tenant's plan refuses it (ADR-0014): expired past the grace
+   * period, or active seats already at the allowance. Count and insert are serialised per tenant.
+   */
+  createDevice(device: NewDevice): Promise<EnrollOutcome>;
   /** Pre-tenant lookup (SECURITY DEFINER device_auth_lookup); null if unknown or revoked. */
   findDevice(deviceId: string): Promise<DeviceAuthRecord | null>;
   /** Stored policy body (unvalidated) or null when the tenant has none. */
@@ -59,8 +66,25 @@ export class PgStore implements Store {
     return row === undefined ? null : { tokenId: row.token_id, tenantId: row.tenant_id };
   }
 
-  async createDevice(d: NewDevice): Promise<void> {
-    await this.withTenant(d.tenantId, async (c) => {
+  async createDevice(d: NewDevice): Promise<EnrollOutcome> {
+    return this.withTenant(d.tenantId, async (c) => {
+      // Serialise enrollments of one tenant so concurrent requests cannot overshoot the allowance.
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended('sbg-enroll:' || $1, 0))", [d.tenantId]);
+      const plan = await c.query<{ seat_limit: number; ends_at: Date; now: Date }>(
+        'SELECT seat_limit, ends_at, now() AS now FROM tenant_plans WHERE tenant_id = $1',
+        [d.tenantId],
+      );
+      const p = plan.rows[0];
+      if (p !== undefined) {
+        if (planState({ endsAt: p.ends_at }, p.now.getTime()) === 'expired') return { ok: false, reason: 'plan_expired' };
+        const seats = await c.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM devices
+           WHERE tenant_id = $1 AND revoked_at IS NULL
+             AND coalesce(last_seen_at, enrolled_at) > now() - make_interval(secs => $2)`,
+          [d.tenantId, SEAT_WINDOW_MS / 1000],
+        );
+        if ((seats.rows[0]?.n ?? 0) >= seatAllowance(p.seat_limit)) return { ok: false, reason: 'seat_limit_reached' };
+      }
       await c.query(
         `INSERT INTO devices (id, tenant_id, enrollment_token_id, secret_enc, user_email, browser,
                               browser_version, extension_version, os)
@@ -77,6 +101,7 @@ export class PgStore implements Store {
           d.info.os,
         ],
       );
+      return { ok: true };
     });
   }
 
