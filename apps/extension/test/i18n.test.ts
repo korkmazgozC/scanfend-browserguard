@@ -51,6 +51,9 @@ describe('i18n fallback', () => {
         expect(Object.keys(variant?.placeholders ?? {}), key).toEqual(Object.keys(m.placeholders ?? {}));
       }
     }
+    // Pin the language: the runner's own locale (en-US on CI) must not decide the bundled text.
+    orphaned();
+    vi.stubGlobal('navigator', { language: 'tr-TR' });
     expect(t('dlp_block_body_msg', ['WhatsApp', 'kart numarası (1)'])).toContain('WhatsApp üzerinden');
     expect(t('dlp_block_body_msg', ['WhatsApp', 'x'])).not.toContain('aracına');
   });
