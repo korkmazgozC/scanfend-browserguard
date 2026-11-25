@@ -121,11 +121,12 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 
 ### F15 — Planlar, cihaz sınırı ve deneme süresi (ADR-0014)
 - Eklenti mağazada ücretsizdir; ücret kurum başına abonelikle konsol/API hizmeti için alınır.
-- Yeni kurum 30 gün, 25 cihazlık denemeyle başlar (kredi kartı yok). Planlar (Deneme, Standart,
-  Kurumsal) yalnızca cihaz sayısı ve süreyle ayrılır; tüm korumalar her planda açıktır.
-- Etkin cihaz: iptal edilmemiş ve son 30 günde görülmüş. Sınırın %10 üstüne (en az 2) kadar kayıt
-  kabul edilir; sonra yeni cihaz kaydolamaz ama cihazda korumaya devam eder. Kayıtlı cihazlar hiç
-  kesilmez.
+- Yeni kurum 30 gün, 25 kullanıcılık denemeyle başlar (kredi kartı yok). Planlar (Deneme, Standart,
+  Kurumsal) yalnızca kullanıcı sayısı ve süreyle ayrılır; tüm korumalar her planda açıktır.
+- Sayım birimi kullanıcıdır: etkin (iptal edilmemiş, son 30 günde görülmüş) cihazlardaki farklı
+  e-posta adresleri; e-postası olmayan her cihaz ayrı sayılır. Sınırın %10 üstüne (en az 2) kadar
+  kayıt kabul edilir; sonra yeni kullanıcının cihazı kaydolamaz ama cihazda korumaya devam eder.
+  Kayıtlı kullanıcının başka tarayıcısı her zaman kaydolur; kayıtlı cihazlar hiç kesilmez.
 - Plan bitince 14 gün ek süre; sonra konsol salt okunur (politika kaydı, rapor yok), yeni cihaz
   kaydolmaz, kayıtlı cihazlar korumaya ve raporlamaya devam eder. Veri silinmez.
 - Konsolda plan satırı ve bandı (%90, sınır aşımı, ek süre, süre bitti), cihaz iptali.

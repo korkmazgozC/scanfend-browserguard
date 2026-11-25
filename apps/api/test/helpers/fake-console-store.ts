@@ -2,7 +2,7 @@
 // rows of the tenant they are given; session lookup returns the admin's CURRENT role.
 import type { ComplianceRaw } from '../../src/compliance/model.js';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_POLICY, Policy as PolicySchema, SEAT_WINDOW_MS, changedSections, deviceHealth, type DeviceHealth, type Event, type Policy } from '@sbg/contracts';
+import { DEFAULT_POLICY, Policy as PolicySchema, activeSeats, changedSections, deviceHealth, type DeviceHealth, type Event, type Policy } from '@sbg/contracts';
 import type { Role } from '../../src/auth/rbac.js';
 import type {
   PlanInfo,
@@ -187,10 +187,11 @@ export class FakeConsoleStore implements ConsoleStore {
 
   async planInfo(tenantId: string): Promise<PlanInfo> {
     const now = this.now();
-    const activeSeats = this.devices.filter(
-      (d) => d.tenantId === tenantId && d.revokedAt === null && now - (d.lastSeenAt ?? d.enrolledAt).getTime() < SEAT_WINDOW_MS,
-    ).length;
-    return { plan: this.plans.get(tenantId) ?? null, activeSeats, now: new Date(now) };
+    const seats = activeSeats(
+      this.devices.filter((d) => d.tenantId === tenantId),
+      now,
+    );
+    return { plan: this.plans.get(tenantId) ?? null, activeSeats: seats, now: new Date(now) };
   }
 
   async revokeDevice(tenantId: string, deviceId: string, actor: string): Promise<boolean> {

@@ -645,9 +645,7 @@ export class PgConsoleStore implements ConsoleStore {
   async planInfo(tenantId: string): Promise<PlanInfo> {
     return this.withTenant(tenantId, async (c) => {
       const res = await c.query<{ plan: string | null; seat_limit: number | null; starts_at: Date | null; ends_at: Date | null; seats: number; now: Date }>(
-        `SELECT p.plan, p.seat_limit, p.starts_at, p.ends_at, now() AS now,
-                (SELECT count(*)::int FROM devices d WHERE d.tenant_id = $1 AND d.revoked_at IS NULL
-                   AND coalesce(d.last_seen_at, d.enrolled_at) > now() - make_interval(secs => $2)) AS seats
+        `SELECT p.plan, p.seat_limit, p.starts_at, p.ends_at, now() AS now, tenant_active_seats($1, $2) AS seats
          FROM (SELECT 1) one LEFT JOIN tenant_plans p ON p.tenant_id = $1`,
         [tenantId, SEAT_WINDOW_MS / 1000],
       );

@@ -122,3 +122,17 @@ API'ye yeni bir dış ağ çağrısı ve webhook ekler; ayrı bir ADR gerektirir
   olmayan kiracının sınırsız kalması, `sbg_app` rolünün plan yazamaması (PostgreSQL), konsolun
   salt okunur modda politika kaydı ve rapor indirmeye 403 `plan_expired` dönmesi.
 - PRD'ye "Planlar ve lisans" bölümü, ROADMAP'e yeni madde eklenir (kabul sonrası).
+
+## Ek (2026-11-25): koltuk = kullanıcı
+
+Kullanıcı kararıyla koltuk **cihaz değil kullanıcı** olarak sayılır (§2 ve §3 buna göre okunur):
+
+- Koltuk: kiracının etkin cihazlarındaki (iptal edilmemiş, son 30 günde görülmüş) farklı e-posta
+  adresi, büyük/küçük harf duyarsız. E-postası olmayan her etkin cihaz ayrı koltuktur.
+- Tanım tek yerde: SQL `tenant_active_seats` ve `tenant_user_has_seat` (migrasyon 0008); TypeScript
+  karşılığı `activeSeats` (`@sbg/contracts`, sahte depo ve testler için).
+- Kayıt: e-postası zaten koltuk tutan bir kullanıcının yeni tarayıcısı, sınır dolu olsa da kabul
+  edilir. Yeni kullanıcı veya e-postasız cihaz, koltuk sayısı tolerans dahil üst sınıra ulaştıysa
+  403 `seat_limit_reached` alır.
+- Konsol ve operatör komutu "etkin cihaz" yerine "kullanıcı" gösterir.
+

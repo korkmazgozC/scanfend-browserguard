@@ -145,13 +145,13 @@ Servisler:
 
 ```bash
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
-sbg-admin tenant:create "Örnek A.Ş."                  # 30 günlük, 25 cihazlık denemeyle başlar
+sbg-admin tenant:create "Örnek A.Ş."                  # 30 günlük, 25 kullanıcılık denemeyle başlar
 sbg-admin admin:invite <tenantId> google it@ornek.com.tr owner
 sbg-admin token:create <tenantId> 90
-sbg-admin plan:set <tenantId> standard 250 2027-12-01  # satın alınca: plan, cihaz sınırı, son gün
+sbg-admin plan:set <tenantId> standard 250 2027-12-01  # satın alınca: plan, kullanıcı sınırı, son gün
 ```
 
-Planlar, cihaz sınırı ve süre bitince olanlar: ADR-0014.
+Planlar, kullanıcı sınırı ve süre bitince olanlar: ADR-0014.
 
 Yedekleme (`infra/backup.sh`, şifreli ve sunucu dışı) ve geri yükleme de `infra/README.md`
 içindedir.
@@ -487,13 +487,13 @@ Services:
 
 ```bash
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
-sbg-admin tenant:create "Example Ltd."                 # starts on a 30-day, 25-device trial
+sbg-admin tenant:create "Example Ltd."                 # starts on a 30-day, 25-user trial
 sbg-admin admin:invite <tenantId> google it@example.com owner
 sbg-admin token:create <tenantId> 90
-sbg-admin plan:set <tenantId> standard 250 2027-12-01  # after purchase: plan, device limit, last day
+sbg-admin plan:set <tenantId> standard 250 2027-12-01  # after purchase: plan, user limit, last day
 ```
 
-Plans, the device limit and what happens on expiry: ADR-0014.
+Plans, the user limit and what happens on expiry: ADR-0014.
 
 Backups (`infra/backup.sh`, encrypted and off-site) and restore are also described in
 `infra/README.md`.
