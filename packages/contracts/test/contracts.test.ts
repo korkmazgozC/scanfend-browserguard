@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_POLICY, Event, EventBatch, Policy, PolicyInput, changedSections, strictestAction } from '../src/index.js';
+import { ConsolePlan, DEFAULT_POLICY, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
 
 const base = { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', type: 'heartbeat', ts: '2026-11-24T10:00:00.000Z' };
 
@@ -68,5 +68,35 @@ describe('Drill (ADR-0013)', () => {
     expect(PolicyInput.safeParse({ ...DEFAULT_POLICY, drill: { ...drill, endsAt: drill.startsAt } }).success).toBe(false);
     expect(PolicyInput.safeParse({ ...DEFAULT_POLICY, drill: { ...drill, endsAt: '2026-12-09T08:00:01.000Z' } }).success).toBe(false);
     expect(changedSections(DEFAULT_POLICY, { ...DEFAULT_POLICY, drill })).toEqual(['drill']);
+  });
+});
+
+describe('Plans (ADR-0014)', () => {
+  const DAY = 24 * 60 * 60_000;
+  const end = new Date('2027-01-01T00:00:00Z');
+
+  it('allows 10 % over the seat limit, at least 2 devices', () => {
+    expect(seatAllowance(1)).toBe(3);
+    expect(seatAllowance(10)).toBe(12);
+    expect(seatAllowance(25)).toBe(28);
+    expect(seatAllowance(250)).toBe(275);
+    expect(seatAllowance(251)).toBe(277);
+  });
+
+  it('derives the plan state: no plan is unlimited, then active, 14 days grace, expired', () => {
+    expect(planState(null, end.getTime())).toBe('unlimited');
+    expect(planState({ endsAt: end }, end.getTime() - 1)).toBe('active');
+    expect(planState({ endsAt: end }, end.getTime())).toBe('grace');
+    expect(planState({ endsAt: end }, end.getTime() + PLAN_GRACE_MS - 1)).toBe('grace');
+    expect(planState({ endsAt: end }, end.getTime() + PLAN_GRACE_MS)).toBe('expired');
+    expect(PLAN_GRACE_MS).toBe(14 * DAY);
+    expect(SEAT_WINDOW_MS).toBe(30 * DAY);
+  });
+
+  it('console plan response is strict', () => {
+    const ok = { state: 'unlimited', plan: null, seatLimit: null, seatAllowance: null, activeSeats: 3, startsAt: null, endsAt: null, graceEndsAt: null };
+    expect(ConsolePlan.safeParse(ok).success).toBe(true);
+    expect(ConsolePlan.safeParse({ ...ok, tenantId: 'x' }).success).toBe(false);
+    expect(ConsolePlan.safeParse({ ...ok, seatLimit: 0 }).success).toBe(false);
   });
 });

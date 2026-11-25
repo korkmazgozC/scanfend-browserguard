@@ -30,9 +30,9 @@ function cookieValue(res: LightMyRequestResponse, name: string): string | null {
 
 describe('RBAC matrix', () => {
   const matrix: Record<Role, Record<keyof typeof PERMISSIONS, boolean>> = {
-    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': true },
-    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'admins:manage': false },
-    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': false, 'audit:read': true, 'policy:read': true, 'policy:write': false, 'admins:manage': false },
+    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'devices:write': true, 'admins:manage': true },
+    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'devices:write': true, 'admins:manage': false },
+    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': false, 'audit:read': true, 'policy:read': true, 'policy:write': false, 'devices:write': false, 'admins:manage': false },
   };
   it.each(Object.entries(matrix))('%s', (role, perms) => {
     for (const [perm, allowed] of Object.entries(perms)) expect(can(role as Role, perm as keyof typeof PERMISSIONS), perm).toBe(allowed);
@@ -734,6 +734,135 @@ describe('console API', () => {
       expect((await app.inject({ method: 'GET', url: `${URL_}?tenantId=${B}`, headers: asAdmin(await sessionFor('owner')) })).statusCode).toBe(400);
       expect((await app.inject({ method: 'GET', url: URL_ })).statusCode).toBe(401);
       expect(store.complianceCalls.map((c) => c.tenantId)).toEqual([A]);
+    });
+  });
+
+  describe('plans and device revoke (ADR-0014)', () => {
+    const DAY = 24 * 60 * 60_000;
+    function device(tenantId: string, lastSeenAgoMs: number, revoked = false): string {
+      const id = randomUUID();
+      store.devices.push({
+        tenantId,
+        id,
+        userEmail: null,
+        browser: 'edge',
+        browserVersion: '142',
+        extensionVersion: '0.1.0',
+        os: 'win',
+        enrolledAt: new Date(now - 60 * DAY),
+        lastSeenAt: new Date(now - lastSeenAgoMs),
+        revokedAt: revoked ? new Date(now - DAY) : null,
+      });
+      return id;
+    }
+    const plan = (endsInMs: number, seatLimit = 10) => ({
+      name: 'standard' as const,
+      seatLimit,
+      startsAt: new Date(now - 100 * DAY),
+      endsAt: new Date(now + endsInMs),
+    });
+    const getPlan = async (session: string) => app.inject({ method: 'GET', url: '/api/v1/console/plan', headers: asAdmin(session) });
+
+    it('a tenant without a plan is unlimited; seats count devices seen in the last 30 days, not revoked', async () => {
+      device(A, DAY);
+      device(A, 29 * DAY);
+      device(A, 31 * DAY);
+      device(A, DAY, true);
+      device(B, DAY);
+      const res = await getPlan(await sessionFor('viewer'));
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        state: 'unlimited',
+        plan: null,
+        seatLimit: null,
+        seatAllowance: null,
+        activeSeats: 2,
+        startsAt: null,
+        endsAt: null,
+        graceEndsAt: null,
+      });
+    });
+
+    it('reports an active plan with its allowance, then grace, then expired', async () => {
+      store.plans.set(A, plan(10 * DAY, 250));
+      const session = await sessionFor('viewer');
+      expect((await getPlan(session)).json()).toMatchObject({ state: 'active', plan: 'standard', seatLimit: 250, seatAllowance: 275 });
+      store.plans.set(A, plan(-DAY));
+      expect((await getPlan(session)).json()).toMatchObject({ state: 'grace' });
+      const expired = plan(-15 * DAY);
+      store.plans.set(A, expired);
+      const body = (await getPlan(session)).json<{ state: string; graceEndsAt: string }>();
+      expect(body.state).toBe('expired');
+      expect(Date.parse(body.graceEndsAt)).toBe(expired.endsAt.getTime() + 14 * DAY);
+      expect((await app.inject({ method: 'GET', url: '/api/v1/console/plan' })).statusCode).toBe(401);
+      expect((await app.inject({ method: 'GET', url: `/api/v1/console/plan?tenantId=${B}`, headers: asAdmin(session) })).statusCode).toBe(400);
+    });
+
+    it('after the grace period policy saves and report downloads are refused; reads keep working', async () => {
+      store.plans.set(A, plan(-15 * DAY));
+      const owner = await sessionFor('owner', { mfa: true });
+      const save = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/console/policy',
+        headers: asAdmin(owner, { origin: ORIGIN }),
+        payload: { expectedVersion: 0, policy: DEFAULT_POLICY },
+      });
+      expect(save.statusCode).toBe(403);
+      expect(save.json()).toMatchObject({ error: 'plan_expired' });
+      expect(store.policies.size).toBe(0);
+      for (const url of ['/api/v1/console/reports/shadow-ai.pdf', '/api/v1/console/reports/kvkk.pdf']) {
+        const res = await app.inject({ method: 'GET', url, headers: asAdmin(owner) });
+        expect(res.statusCode, url).toBe(403);
+        expect(res.json(), url).toMatchObject({ error: 'plan_expired' });
+      }
+      expect(store.reportCalls).toHaveLength(0);
+      expect(store.complianceCalls).toHaveLength(0);
+      for (const url of ['/api/v1/console/events', '/api/v1/console/devices', '/api/v1/console/policy', '/api/v1/console/audit']) {
+        expect((await app.inject({ method: 'GET', url, headers: asAdmin(owner) })).statusCode, url).toBe(200);
+      }
+      // Other tenants are not affected.
+      const other = await sessionFor('owner', { mfa: true, tenant: B });
+      const saveB = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/console/policy',
+        headers: asAdmin(other, { origin: ORIGIN }),
+        payload: { expectedVersion: 0, policy: DEFAULT_POLICY },
+      });
+      expect(saveB.statusCode).toBe(200);
+    });
+
+    it('admin with MFA revokes a device of its own tenant, audited; it then counts as revoked and frees the seat', async () => {
+      const id = device(A, DAY);
+      const session = await sessionFor('admin', { mfa: true });
+      const revoke = (devId: string, s = session, extra: Record<string, string> = { origin: ORIGIN }) =>
+        app.inject({ method: 'POST', url: `/api/v1/console/devices/${devId}/revoke`, headers: asAdmin(s, extra) });
+      const res = await revoke(id);
+      expect(res.statusCode).toBe(204);
+      expect(store.auditLog.at(-1)).toMatchObject({ tenantId: A, action: 'device.revoke', target: id });
+      expect((await getPlan(session)).json()).toMatchObject({ activeSeats: 0 });
+      const list = await app.inject({ method: 'GET', url: '/api/v1/console/devices', headers: asAdmin(session) });
+      expect(list.json<{ devices: { id: string; health: string }[] }>().devices.find((d) => d.id === id)?.health).toBe('revoked');
+      // Already revoked, unknown, other tenant -> 404; bad id -> 400.
+      expect((await revoke(id)).statusCode).toBe(404);
+      expect((await revoke(randomUUID())).statusCode).toBe(404);
+      const other = device(B, DAY);
+      expect((await revoke(other)).statusCode).toBe(404);
+      expect(store.devices.find((d) => d.id === other)?.revokedAt).toBeNull();
+      expect((await revoke('not-a-uuid')).statusCode).toBe(400);
+    });
+
+    it('revoke needs devices:write, MFA and the console origin; it stays allowed after expiry', async () => {
+      const id = device(A, DAY);
+      const call = (s: string, extra: Record<string, string>) =>
+        app.inject({ method: 'POST', url: `/api/v1/console/devices/${id}/revoke`, headers: asAdmin(s, extra) });
+      expect((await call(await sessionFor('viewer', { mfa: true }), { origin: ORIGIN })).statusCode).toBe(403);
+      const noMfa = await call(await sessionFor('admin'), { origin: ORIGIN });
+      expect(noMfa.json()).toMatchObject({ error: 'mfa_required' });
+      const owner = await sessionFor('owner', { mfa: true });
+      expect((await call(owner, { origin: 'https://evil.example.test' })).statusCode).toBe(403);
+      expect(store.devices.find((d) => d.id === id)?.revokedAt).toBeNull();
+      store.plans.set(A, plan(-30 * DAY));
+      expect((await call(owner, { origin: ORIGIN })).statusCode).toBe(204);
     });
   });
 

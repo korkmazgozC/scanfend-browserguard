@@ -55,3 +55,13 @@ export function formatTime(lang: Lang, iso: string): string {
     timeZone: 'Europe/Istanbul',
   }).format(new Date(iso));
 }
+
+/**
+ * Last calendar day (Istanbul) of a period that ends at `iso` (exclusive): a plan set "until
+ * 2027-12-01" ends at 2027-12-02 00:00 Istanbul and reads as 01.12.2027.
+ */
+export function formatLastDay(lang: Lang, iso: string): string {
+  return new Intl.DateTimeFormat(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeZone: 'Europe/Istanbul' }).format(
+    new Date(Date.parse(iso) - 1),
+  );
+}

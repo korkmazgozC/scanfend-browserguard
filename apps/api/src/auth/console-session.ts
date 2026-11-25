@@ -5,6 +5,7 @@
 // OIDC state cookie: __Host-sbg_oidc, AES-256-GCM sealed, SameSite=Lax (it must survive the
 // top-level redirect back from the IdP), 10 minutes.
 import { createHash, hkdfSync, randomBytes } from 'node:crypto';
+import { planState } from '@sbg/contracts';
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type { ConsoleSession, ConsoleStore } from '../db/console-store.js';
 import { sendError } from '../lib/errors.js';
@@ -100,6 +101,19 @@ export function requirePermission(permission: Permission): preHandlerAsyncHookHa
       return sendError(request, reply, 403, 'forbidden');
     }
     if (MFA_REQUIRED.has(permission) && !admin.mfa) return sendError(request, reply, 403, 'mfa_required');
+    return undefined;
+  };
+}
+
+/**
+ * ADR-0014: once the plan and its grace period are over the console is read-only. Put after the
+ * RBAC gate on routes that change tenant state or produce reports (policy save, PDF downloads).
+ */
+export function requireWritablePlan(store: Pick<ConsoleStore, 'planInfo'>): preHandlerAsyncHookHandler {
+  return async function writablePlan(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+    const admin = requireAdmin(request);
+    const info = await store.planInfo(admin.tenantId);
+    if (planState(info.plan, info.now.getTime()) === 'expired') return sendError(request, reply, 403, 'plan_expired');
     return undefined;
   };
 }

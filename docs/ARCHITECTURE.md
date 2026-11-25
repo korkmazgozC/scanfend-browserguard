@@ -132,7 +132,7 @@ sayfa başlığı, DOM parçası.
 
 | Uç | Kimlik | Açıklama |
 | --- | --- | --- |
-| `POST /api/v1/enroll` | enrollmentToken | `{tenantId, enrollmentToken, deviceInfo}` → `{deviceId, deviceSecret}` |
+| `POST /api/v1/enroll` | enrollmentToken | `{tenantId, enrollmentToken, deviceInfo}` → `{deviceId, deviceSecret}`; plan reddederse 403 `seat_limit_reached` / `plan_expired` (ADR-0014) |
 | `GET /api/v1/policy` | cihaz | Güncel politika + `etag`; `If-None-Match` destekler |
 | `POST /api/v1/events` | cihaz | `EventBatch`; 200 olaya kadar; cihaz başı 60 istek/dk |
 | `GET /api/v1/intel/blocklist` | cihaz | Kiracıya özel + genel engel listesi, sürümlü |
@@ -142,9 +142,14 @@ sayfa başlığı, DOM parçası.
 | `GET /api/v1/console/reports/shadow-ai.pdf?from=&to=&lang=` | `reports:read` | Gölge AI Raporu PDF (sunucuda pdfkit + DejaVu Sans), İstanbul günleri, en fazla 90 gün, yönetici başına hız sınırı, `report.download` denetim kaydı; yalnızca sayılar |
 | `GET /api/v1/console/mfa`, `POST …/mfa/setup\|confirm\|verify\|reset` | oturum (tüm roller) | TOTP iki adımlı doğrulama: kurulum (girişten sonra 15 dk), onay + 10 kurtarma kodu, oturumu MFA'ya yükseltme, sıfırlama (MFA gerekli) — ADR-0007 |
 | `GET /api/v1/console/drills` | `reports:read` | Tatbikat sonuçları (ADR-0013): kampanya ve senaryo başına cihaz sayısı (gösterildi, düştü, fark etti), son 90 gün; kimin düştüğü yok. `drill` olayları `GET /console/events` listesinde hiç dönmez |
+| `GET /api/v1/console/plan` | `devices:read` | Plan (ADR-0014): durum (`unlimited`, `active`, `grace`, `expired`), plan adı, cihaz sınırı, tolerans dahil üst sınır, etkin cihaz sayısı, tarihler |
+| `POST /api/v1/console/devices/:id/revoke` | `devices:write` (owner, admin) + MFA | Cihazı iptal eder, koltuğu boşaltır; `device.revoke` denetim kaydı. Süre bitince de çalışır |
 | `GET /api/v1/console/extensions` | `devices:read` | Eklenti envanteri, eklenti kimliği başına bir satır: en yüksek risk puanı, cihaz sayısı, son görülen ad/sürüm/izinler; en riskli önce, en fazla 500 |
 | `GET /api/v1/console/audit?limit=&beforeSeq=` | `audit:read` (tüm roller) | Denetim kaydı, en yeni önce (`chain_seq` ile sayfalama, en fazla 200); yapan e-postası aynı kiracının `admins` tablosundan; `chainBrokenAt` = `audit_log_verify()` |
 | `GET/PUT /api/v1/console/policy`, `GET /api/v1/console/policy/history` | `policy:read` / `policy:write` + MFA | Sürümlü politika (iyimser eşzamanlılık, 409), denetim kaydından değişiklik geçmişi |
+
+Plan süresi ve 14 günlük ek süre bitince (ADR-0014) `PUT /console/policy` ve iki PDF ucu 403
+`plan_expired` döner; okuma uçları, cihaz iptali ve cihaz uçları çalışmaya devam eder.
 
 Cihaz kimlik doğrulaması: `Authorization: Device <deviceId>.<HMAC-SHA256(deviceSecret, method|path|ts|sha256(body))>`
 ve `X-Ts` başlığı; ±5 dakika saat toleransı; `deviceSecret` sunucuda Argon2id özeti olarak saklanır.
@@ -167,6 +172,7 @@ console_sessions(id_hash, tenant_id, admin_id, mfa, created_at, expires_at, revo
 admin_totp(admin_id, tenant_id, secret_enc, confirmed_at, last_step)   -- AES-256-GCM, ADR-0007
 admin_recovery_codes(admin_id, tenant_id, code_hash, used_at)   -- sadece SHA-256 özeti
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
+tenant_plans(tenant_id, plan, seat_limit, starts_at, ends_at, updated_at)   -- ADR-0014; sbg_app yalnızca SELECT, satır yoksa sınırsız
 ```
 
 Uygulama kullanıcısı tablo sahibi değildir (RLS atlanamaz). `with-tenant.ts` her istekte

@@ -1,7 +1,20 @@
 // Data access for the admin console. Like Store, routes depend on the interface only.
 // Every tenant-scoped method takes the tenant id from the authenticated SESSION (never from the
 // request) and runs inside withTenant, so RLS applies to every statement.
-import { DataType, DEFAULT_POLICY, DrillScenario, DEVICE_ACTIVE_MS, DEVICE_STALE_MS, DeviceHealth, Event, Policy, PolicySection, changedSections } from '@sbg/contracts';
+import {
+  DataType,
+  DEFAULT_POLICY,
+  DrillScenario,
+  DEVICE_ACTIVE_MS,
+  DEVICE_STALE_MS,
+  DeviceHealth,
+  Event,
+  PlanName,
+  Policy,
+  PolicySection,
+  SEAT_WINDOW_MS,
+  changedSections,
+} from '@sbg/contracts';
 import type { ComplianceRaw, PolicyChange } from '../compliance/model.js';
 import type pg from 'pg';
 import type { Role } from '../auth/rbac.js';
@@ -105,6 +118,12 @@ export interface DrillResultRow {
   closed: number;
 }
 
+export interface PlanInfo {
+  plan: { name: PlanName; seatLimit: number; startsAt: Date; endsAt: Date } | null;
+  activeSeats: number;
+  now: Date;
+}
+
 export interface StoredPolicy {
   version: number;
   body: unknown;
@@ -180,6 +199,13 @@ export interface ConsoleStore {
   complianceData(tenantId: string, range: ReportRange): Promise<ComplianceRaw>;
   /** ADR-0013: drill campaigns of the last 90 days, newest first. */
   drillResults(tenantId: string): Promise<DrillResultRow[]>;
+  /** ADR-0014: the tenant's plan (null = unlimited), active seats and the database clock. */
+  planInfo(tenantId: string): Promise<PlanInfo>;
+  /**
+   * ADR-0014: revokes a device of the tenant and writes `device.revoke` to the audit log in the
+   * same transaction. False if no such non-revoked device exists in this tenant.
+   */
+  revokeDevice(tenantId: string, deviceId: string, actor: string): Promise<boolean>;
   getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null>;
   /** Stores a pending (unconfirmed) secret, replacing an earlier pending one; false if a confirmed one exists. */
   startTotp(tenantId: string, adminId: string, secretEnc: Buffer): Promise<boolean>;
@@ -613,6 +639,35 @@ export class PgConsoleStore implements ConsoleStore {
         rows.push({ campaign: r.campaign, scenario: scenario.data, firstSeen: r.first_seen, shown: r.shown, failed: r.failed, closed: r.closed });
       }
       return rows;
+    });
+  }
+
+  async planInfo(tenantId: string): Promise<PlanInfo> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query<{ plan: string | null; seat_limit: number | null; starts_at: Date | null; ends_at: Date | null; seats: number; now: Date }>(
+        `SELECT p.plan, p.seat_limit, p.starts_at, p.ends_at, now() AS now,
+                (SELECT count(*)::int FROM devices d WHERE d.tenant_id = $1 AND d.revoked_at IS NULL
+                   AND coalesce(d.last_seen_at, d.enrolled_at) > now() - make_interval(secs => $2)) AS seats
+         FROM (SELECT 1) one LEFT JOIN tenant_plans p ON p.tenant_id = $1`,
+        [tenantId, SEAT_WINDOW_MS / 1000],
+      );
+      const r = res.rows[0];
+      if (r === undefined) throw new Error('planInfo: no row');
+      const name = PlanName.safeParse(r.plan);
+      const plan =
+        name.success && r.seat_limit !== null && r.starts_at !== null && r.ends_at !== null
+          ? { name: name.data, seatLimit: r.seat_limit, startsAt: r.starts_at, endsAt: r.ends_at }
+          : null;
+      return { plan, activeSeats: r.seats, now: r.now };
+    });
+  }
+
+  async revokeDevice(tenantId: string, deviceId: string, actor: string): Promise<boolean> {
+    return this.withTenant(tenantId, async (c) => {
+      const res = await c.query('UPDATE devices SET revoked_at = now() WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL', [tenantId, deviceId]);
+      if (res.rowCount !== 1) return false;
+      await c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, $2, 'device.revoke', $3)", [tenantId, actor, deviceId]);
+      return true;
     });
   }
 

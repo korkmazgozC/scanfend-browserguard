@@ -38,13 +38,18 @@ export function registerEnroll(app: FastifyInstance, deps: EnrollDeps): void {
 
     const deviceId = randomUUID();
     const deviceSecret = randomBytes(32).toString('base64url');
-    await deps.store.createDevice({
+    const outcome = await deps.store.createDevice({
       id: deviceId,
       tenantId: match.tenantId,
       enrollmentTokenId: match.tokenId,
       secretEnc: sealSecret(deps.secretKey, deviceId, deviceSecret),
       info: deviceInfo,
     });
+    // ADR-0014: refused devices keep protecting locally with the default policy and retry later.
+    if (!outcome.ok) {
+      request.log.info({ enrollRefused: outcome.reason }, 'enroll refused by plan');
+      return sendError(request, reply, 403, outcome.reason);
+    }
 
     const body: EnrollResponse = { deviceId, deviceSecret };
     return reply.code(201).send(body);

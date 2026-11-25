@@ -34,10 +34,17 @@ Yeni tablo `tenant_plans` (kiracı başına tek satır, RLS'li):
 | `starts_at`, `ends_at` | timestamptz | `ends_at` dahil değil |
 | `updated_at` | timestamptz | |
 
-Uygulama rolü (`sbg_app`) bu tabloyu **yalnızca okur**. Yazma, sahip rolüyle çalışan bir
-operatör komutuyla yapılır: `pnpm --filter @sbg/api run tenant:plan -- --tenant <id> --plan
-standard --seats 250 --until 2027-12-01`. Konsolda veya API'de plan değiştiren uç yoktur. Her
-değişiklik `plan.update` denetim kaydı olarak yazılır (aktör: `operator`).
+Uygulama rolü (`sbg_app`) bu tabloyu **yalnızca okur**. Yazma, sahip bağlantısıyla çalışan
+operatör komutlarıyla yapılır (`dist/admin.js`):
+
+- `tenant:create "<ad>"`: kiracıyı deneme planıyla açar.
+- `plan:set <tenantId> <trial|standard|enterprise> <cihaz> <YYYY-AA-GG>`: plan verilen günün
+  sonunda (İstanbul saati) biter.
+- `plan:clear <tenantId>`: planı kaldırır (sınırsız). `plan:show <tenantId>`: durum ve etkin
+  cihaz sayısı.
+
+Konsolda veya API'de plan değiştiren uç yoktur. Her değişiklik `plan.update` denetim kaydı olarak
+yazılır (aktör: `operator`; hedef `standard:250:2027-12-01`, `trial:25` veya `unlimited`).
 
 Planı olmayan kiracı (mevcut kurulumlar, kendi sunucusunda çalışanlar) **sınırsız** sayılır;
 böylece bu değişiklik mevcut kurulumları bozmaz.
@@ -50,13 +57,14 @@ düşer. Sayım `deviceHealth` ile aynı yerde, `@sbg/contracts` içinde tek sab
 
 Konsola **cihaz iptali** eklenir (Cihazlar sekmesi, `devices:write`, yalnızca `owner`/`admin`,
 MFA, `device.revoke` denetim kaydı). İptal edilen cihazın imzası artık kabul edilmez (401);
-eklenti cihazda varsayılan korumaya döner.
+eklenti cihazda son aldığı politikayla korumaya devam eder ama raporlamaz. Yeniden kaydolması için
+eklentinin yeniden kurulması gerekir (kayıt anahtarı sızdıysa `token:revoke`).
 
 ### 3. Sınırın uygulanması: yalnızca kayıt anında
 
 - `POST /api/v1/enroll`: etkin cihaz sayısı `seat_limit` değerine ulaştıysa **403
   `seat_limit_reached`**. Sayım ve ekleme aynı işlemde, kiracı satırı kilitlenerek yapılır
-  (eşzamanlı kayıtlarda sınır aşılmasın).
+  (eşzamanlı kayıtlarda sınır aşılmasın; `pg_advisory_xact_lock`).
 - Zaten kayıtlı cihazlar hiçbir durumda kesilmez: politika, olay ve kalp atışı uçları sınıra
   bakmaz.
 - Reddedilen eklenti cihazda varsayılan politikayla korumaya devam eder ve mevcut geri çekilme
@@ -112,5 +120,5 @@ API'ye yeni bir dış ağ çağrısı ve webhook ekler; ayrı bir ADR gerektirir
   konsol ucu (`GET /console/plan`, cihaz iptali) ve rol matrisinde `devices:write`.
 - Testler: sınır ve tolerans, eşzamanlı kayıt yarışı, ek süre ve süre bitimi geçişleri, planı
   olmayan kiracının sınırsız kalması, `sbg_app` rolünün plan yazamaması (PostgreSQL), konsolun
-  salt okunur modda yazma uçlarına 402/403 dönmesi.
+  salt okunur modda politika kaydı ve rapor indirmeye 403 `plan_expired` dönmesi.
 - PRD'ye "Planlar ve lisans" bölümü, ROADMAP'e yeni madde eklenir (kabul sonrası).

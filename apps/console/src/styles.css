@@ -128,3 +128,8 @@ tr[data-health="stale"] td:first-child { box-shadow: inset 3px 0 0 var(--danger)
 .qr { width: 200px; height: 200px; display: block; margin: 8px 0; border-radius: 6px; }
 .secret { display: inline-block; font-size: 15px; letter-spacing: 1px; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 6px; user-select: all; }
 .recovery-codes { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 24px; list-style: none; padding: 0; margin: 12px 0; font-size: 16px; }
+
+/* ADR-0014: plan line and inline revoke confirmation on the devices page. */
+.plan-line { margin: 0 0 8px; }
+.confirm { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; white-space: normal; max-width: 420px; }
+button.danger { color: var(--danger); border-color: var(--danger); }

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../App.js';
 import type { ConsoleMe } from '@sbg/contracts';
 import type { Lang } from '../i18n.js';
+import { isReadOnly } from '../plan.js';
 
 export const MAX_DAYS = 90;
 export const DEFAULT_DAYS = 14;
@@ -57,7 +58,8 @@ const KINDS = {
 } as const;
 
 function ReportCard({ kind, now }: { kind: ReportKind; now: number }) {
-  const { lang, t } = useApp();
+  const { lang, t, plan } = useApp();
+  const readOnly = isReadOnly(plan);
   const k = KINDS[kind];
   const today = useMemo(() => istanbulToday(now), [now]);
   const [from, setFrom] = useState(addDays(today, -(k.days - 1)));
@@ -100,7 +102,8 @@ function ReportCard({ kind, now }: { kind: ReportKind; now: number }) {
           {t(`report_range_${error}`, MAX_DAYS)}
         </p>
       )}
-      {error === null ? (
+      {readOnly && <p className="note warn-text">{t('plan_readonly')}</p>}
+      {error === null && !readOnly ? (
         <a className="button primary" href={reportUrl(from, to, reportLang, kind)} download>
           {t('report_download')}
         </a>

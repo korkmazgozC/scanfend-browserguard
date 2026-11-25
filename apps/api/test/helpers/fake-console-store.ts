@@ -2,9 +2,10 @@
 // rows of the tenant they are given; session lookup returns the admin's CURRENT role.
 import type { ComplianceRaw } from '../../src/compliance/model.js';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_POLICY, Policy as PolicySchema, changedSections, deviceHealth, type DeviceHealth, type Event, type Policy } from '@sbg/contracts';
+import { DEFAULT_POLICY, Policy as PolicySchema, SEAT_WINDOW_MS, changedSections, deviceHealth, type DeviceHealth, type Event, type Policy } from '@sbg/contracts';
 import type { Role } from '../../src/auth/rbac.js';
 import type {
+  PlanInfo,
   AdminIdentity,
   AuditRow,
   DrillResultRow,
@@ -52,6 +53,7 @@ export class FakeConsoleStore implements ConsoleStore {
   readonly reportCalls: { tenantId: string; range: ReportRange }[] = [];
   readonly compliance = new Map<string, ComplianceRaw>();
   readonly drills = new Map<string, DrillResultRow[]>();
+  readonly plans = new Map<string, NonNullable<PlanInfo['plan']>>();
   readonly complianceCalls: { tenantId: string; range: ReportRange }[] = [];
 
   invite(tenantId: string, issuer: string, email: string, role: Role, sub: string | null = null): FakeAdmin {
@@ -181,6 +183,22 @@ export class FakeConsoleStore implements ConsoleStore {
 
   async drillResults(tenantId: string): Promise<DrillResultRow[]> {
     return this.drills.get(tenantId) ?? [];
+  }
+
+  async planInfo(tenantId: string): Promise<PlanInfo> {
+    const now = this.now();
+    const activeSeats = this.devices.filter(
+      (d) => d.tenantId === tenantId && d.revokedAt === null && now - (d.lastSeenAt ?? d.enrolledAt).getTime() < SEAT_WINDOW_MS,
+    ).length;
+    return { plan: this.plans.get(tenantId) ?? null, activeSeats, now: new Date(now) };
+  }
+
+  async revokeDevice(tenantId: string, deviceId: string, actor: string): Promise<boolean> {
+    const d = this.devices.find((x) => x.tenantId === tenantId && x.id === deviceId && x.revokedAt === null);
+    if (d === undefined) return false;
+    d.revokedAt = new Date(this.now());
+    this.pushAudit(tenantId, actor, 'device.revoke', deviceId);
+    return true;
   }
 
   async getTotp(tenantId: string, adminId: string): Promise<TotpRecord | null> {

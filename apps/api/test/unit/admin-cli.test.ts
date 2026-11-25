@@ -18,6 +18,12 @@ describe('admin CLI parseCommand', () => {
     expect(parseCommand(['token:create', T])).toEqual({ ok: true, cmd: { kind: 'token:create', tenantId: T, days: 90 } });
     expect(parseCommand(['token:create', T, '30'])).toEqual({ ok: true, cmd: { kind: 'token:create', tenantId: T, days: 30 } });
     expect(parseCommand(['token:revoke', T])).toEqual({ ok: true, cmd: { kind: 'token:revoke', tokenId: T } });
+    expect(parseCommand(['plan:set', T, 'standard', '250', '2027-12-01'])).toEqual({
+      ok: true,
+      cmd: { kind: 'plan:set', tenantId: T, plan: 'standard', seats: 250, until: '2027-12-01' },
+    });
+    expect(parseCommand(['plan:clear', T])).toEqual({ ok: true, cmd: { kind: 'plan:clear', tenantId: T } });
+    expect(parseCommand(['plan:show', T])).toEqual({ ok: true, cmd: { kind: 'plan:show', tenantId: T } });
   });
 
   it('rejects bad input with the usage text', () => {
@@ -36,6 +42,14 @@ describe('admin CLI parseCommand', () => {
       ['token:create', T, '366'],
       ['token:create', T, '1.5'],
       ['tenant:list', 'extra'],
+      ['plan:set', T, 'gold', '10', '2027-12-01'],
+      ['plan:set', T, 'standard', '0', '2027-12-01'],
+      ['plan:set', T, 'standard', '100001', '2027-12-01'],
+      ['plan:set', T, 'standard', '1e3', '2027-12-01'],
+      ['plan:set', T, 'standard', '10', '2027-02-30'],
+      ['plan:set', T, 'standard', '10', '01.12.2027'],
+      ['plan:set', T, 'standard', '10'],
+      ['plan:clear', 'not-a-uuid'],
     ]) {
       const r = parseCommand(argv);
       expect(r.ok, argv.join(' ')).toBe(false);

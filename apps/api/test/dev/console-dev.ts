@@ -37,6 +37,8 @@ const idp = await startFakeIdp({
 // Demo seed (idempotent per run: a fresh tenant each start).
 const tenantId = randomUUID();
 await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [tenantId, 'Demo A.S.']);
+// ADR-0014: a small trial so the plan line and the "near the limit" band are visible.
+await owner.query("INSERT INTO tenant_plans (tenant_id, plan, seat_limit, ends_at) VALUES ($1, 'trial', 4, now() + interval '20 days')", [tenantId]);
 await owner.query("DELETE FROM admins WHERE oidc_issuer = $1", [idp.issuer]);
 for (const [email, role] of [['owner@demo.example.test', 'owner'], ['admin@gmail.example.test', 'admin'], ['viewer@demo.example.test', 'viewer']] as const) {
   await owner.query('INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, $3, $4)', [tenantId, idp.issuer, email, role]);

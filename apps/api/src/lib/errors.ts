@@ -12,6 +12,8 @@ export type ErrorCode =
   | 'payload_too_large'
   | 'unsupported_media_type'
   | 'rate_limited'
+  | 'seat_limit_reached'
+  | 'plan_expired'
   | 'internal_error';
 
 /** Generic error body: a stable code and the correlation id; details only go to the log. */

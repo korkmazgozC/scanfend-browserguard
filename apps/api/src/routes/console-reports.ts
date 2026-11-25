@@ -2,7 +2,7 @@
 // each download is written to the audit log. Tenant from the session; RLS applies.
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';
-import { requireAdmin, requirePermission } from '../auth/console-session.js';
+import { requireAdmin, requirePermission, requireWritablePlan } from '../auth/console-session.js';
 import type { ConsoleStore } from '../db/console-store.js';
 import { sendError } from '../lib/errors.js';
 import type { RateLimiter } from '../lib/rate-limit.js';
@@ -30,9 +30,11 @@ const ReportQuery = z
   .strict();
 
 export function registerConsoleReports(app: FastifyInstance, deps: ReportDeps): void {
+  // ADR-0014: report downloads stop when the plan is expired past its grace period.
+  const writablePlan = requireWritablePlan(deps.store);
   app.get(
     '/api/v1/console/reports/shadow-ai.pdf',
-    { preHandler: [deps.sessionAuth, requirePermission('reports:read')] },
+    { preHandler: [deps.sessionAuth, requirePermission('reports:read'), writablePlan] },
     async (request, reply) => {
       const admin = requireAdmin(request);
       const q = ReportQuery.safeParse(request.query);
@@ -66,7 +68,7 @@ export function registerConsoleReports(app: FastifyInstance, deps: ReportDeps): 
   // KVKK evidence pack (ADR-0012): owner and admin only (it names the admins who changed the policy).
   app.get(
     '/api/v1/console/reports/kvkk.pdf',
-    { preHandler: [deps.sessionAuth, requirePermission('compliance:read')] },
+    { preHandler: [deps.sessionAuth, requirePermission('compliance:read'), writablePlan] },
     async (request, reply) => {
       const admin = requireAdmin(request);
       const q = ReportQuery.safeParse(request.query);

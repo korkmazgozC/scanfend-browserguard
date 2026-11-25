@@ -19,6 +19,7 @@ import { ApiFailure } from '../api.js';
 import { useApp } from '../App.js';
 import { formatTime } from '../format.js';
 import type { MessageKey } from '../i18n.js';
+import { isReadOnly } from '../plan.js';
 
 interface Draft {
   policy: Policy;
@@ -93,7 +94,7 @@ export function validateDraft(d: Draft, t: (k: MessageKey, ...s: (string | numbe
 }
 
 export function PolicyPage({ me }: { me: ConsoleMe }) {
-  const { api, lang, t } = useApp();
+  const { api, lang, t, plan } = useApp();
   const [loaded, setLoaded] = useState<ConsolePolicyResponse | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [history, setHistory] = useState<ConsolePolicyHistory['entries']>([]);
@@ -104,7 +105,8 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
   const [drillDays, setDrillDays] = useState<number>(7);
 
   const canWrite = me.permissions.includes('policy:write');
-  const editable = canWrite && me.mfa;
+  const readOnly = isReadOnly(plan);
+  const editable = canWrite && me.mfa && !readOnly;
 
   const load = useCallback(async () => {
     const [p, h] = await Promise.all([api.policy(), api.policyHistory()]);
@@ -192,6 +194,7 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
         </div>
         {!canWrite && <p className="note">{t('policy_readonly_role')}</p>}
         {canWrite && !me.mfa && <p className="note warn-text">{t('policy_readonly_mfa')}</p>}
+        {canWrite && readOnly && <p className="note warn-text">{t('plan_readonly')}</p>}
 
         <fieldset disabled={disabled}>
           <legend>{t('policy_mode')}</legend>

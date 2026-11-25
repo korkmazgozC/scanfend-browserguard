@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 // Console SPA: hostile event data renders as text only; API responses are contract-checked.
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_POLICY, type ConsoleEventsResponse, type ConsoleMe, type ConsolePolicyResponse } from '@sbg/contracts';
+import { DEFAULT_POLICY, type ConsoleEventsResponse, type ConsoleMe, type ConsolePlan, type ConsolePolicyResponse } from '@sbg/contracts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiFailure, createApi } from '../src/api.js';
 import { App } from '../src/App.js';
-import { detailOf, formatRelative, siteOf } from '../src/format.js';
+import { detailOf, formatLastDay, formatRelative, siteOf } from '../src/format.js';
+import { isReadOnly, planBanner } from '../src/plan.js';
 import { fromDraft, validateDraft } from '../src/pages/Policy.js';
 import { addDays, istanbulToday, rangeError, reportUrl } from '../src/pages/Report.js';
 import { groupSecret } from '../src/pages/Security.js';
@@ -664,5 +665,149 @@ describe('security page: two-step verification (ADR-0007)', () => {
     const api = createApi(async () => json(200, { ...SETUP, secret: 'not-base32!' }));
     await expect(api.mfaSetup()).rejects.toBeInstanceOf(ApiFailure);
     expect(groupSecret('ABCDEFGH')).toBe('ABCD EFGH');
+  });
+});
+
+describe('plans and device revoke (ADR-0014)', () => {
+  const PLAN: ConsolePlan = {
+    state: 'active',
+    plan: 'trial',
+    seatLimit: 25,
+    seatAllowance: 28,
+    activeSeats: 12,
+    startsAt: '2026-11-01T09:00:00.000Z',
+    endsAt: '2026-12-01T21:00:00.000Z',
+    graceEndsAt: '2026-12-15T21:00:00.000Z',
+  };
+  const OWNER: ConsoleMe = {
+    email: 'owner@corp.example.test',
+    role: 'owner',
+    mfa: true,
+    permissions: ['events:read', 'devices:read', 'reports:read', 'compliance:read', 'audit:read', 'policy:read', 'policy:write', 'devices:write', 'admins:manage'],
+  };
+  const DEV = {
+    id: randomUUID(),
+    userEmail: 'user@corp.example.test',
+    browser: 'chrome',
+    browserVersion: '142',
+    extensionVersion: '0.1.0',
+    os: 'win',
+    enrolledAt: '2026-10-01T10:00:00.000Z',
+    lastSeenAt: new Date().toISOString(),
+    health: 'active',
+  };
+  const LIST = { devices: [DEV], summary: { active: 1 }, truncated: false };
+
+  it('picks the banner: nothing below 90 %, then near, over the limit, at the allowance, grace and expired', () => {
+    expect(planBanner(null)).toBeNull();
+    expect(planBanner({ ...PLAN, state: 'unlimited', plan: null, seatLimit: null, seatAllowance: null })).toBeNull();
+    expect(planBanner({ ...PLAN, activeSeats: 22 })).toBeNull();
+    expect(planBanner({ ...PLAN, activeSeats: 23 })).toEqual({ kind: 'near' });
+    expect(planBanner({ ...PLAN, activeSeats: 25 })).toEqual({ kind: 'near' });
+    expect(planBanner({ ...PLAN, activeSeats: 26 })).toEqual({ kind: 'over' });
+    expect(planBanner({ ...PLAN, activeSeats: 28 })).toEqual({ kind: 'full' });
+    expect(planBanner({ ...PLAN, state: 'grace' })).toEqual({ kind: 'grace' });
+    expect(planBanner({ ...PLAN, state: 'expired' })).toEqual({ kind: 'expired' });
+    expect(isReadOnly({ ...PLAN, state: 'grace' })).toBe(false);
+    expect(isReadOnly({ ...PLAN, state: 'expired' })).toBe(true);
+    // The plan ends at the start of the next Istanbul day; the last valid day is shown.
+    expect(formatLastDay('tr', '2026-12-01T21:00:00.000Z')).toBe('1 Ara 2026');
+    expect(formatLastDay('en', '2026-12-01T21:00:00.000Z')).toBe('1 Dec 2026');
+  });
+
+  it('devices page shows the plan line; an owner revokes a device after confirming, then the list and plan reload', async () => {
+    let planCalls = 0;
+    const { host, calls } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, OWNER),
+        'GET /api/v1/console/plan': () => {
+          planCalls += 1;
+          return json(200, PLAN);
+        },
+        'GET /api/v1/console/devices': () => json(200, LIST),
+        [`POST /api/v1/console/devices/${DEV.id}/revoke`]: () => new Response(null, { status: 204 }),
+      },
+      '/devices',
+    );
+    expect(host.querySelector('.plan-line')?.textContent).toContain('Plan: Deneme · 12 / 25 etkin cihaz · 1 Ara 2026 tarihine kadar geçerli.');
+    expect(host.querySelector('[data-plan-banner]')).toBeNull();
+    const ask = host.querySelector<HTMLButtonElement>(`[data-revoke="${DEV.id}"]`);
+    expect(ask?.textContent).toBe('İptal et');
+    await act(async () => ask?.click());
+    expect(calls.filter((c) => c.startsWith('POST'))).toEqual([]);
+    expect(host.textContent).toContain('Bu cihaz iptal edilsin mi?');
+    await act(async () => host.querySelector<HTMLButtonElement>(`[data-revoke-confirm="${DEV.id}"]`)?.click());
+    await settle();
+    expect(calls).toContain(`POST /api/v1/console/devices/${DEV.id}/revoke`);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Cihaz iptal edildi.');
+    expect(calls.filter((c) => c === 'GET /api/v1/console/devices')).toHaveLength(2);
+    expect(planCalls).toBe(2);
+  });
+
+  it('viewers see the plan but no revoke column; an unlimited tenant reads as unlimited', async () => {
+    const viewer: ConsoleMe = { ...ME, permissions: ['events:read', 'devices:read', 'policy:read'] };
+    const { host } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, viewer),
+        'GET /api/v1/console/plan': () => json(200, { ...PLAN, state: 'unlimited', plan: null, seatLimit: null, seatAllowance: null, endsAt: null, startsAt: null, graceEndsAt: null }),
+        'GET /api/v1/console/devices': () => json(200, LIST),
+      },
+      '/devices',
+    );
+    expect(host.querySelector('.plan-line')?.textContent).toContain('Plan: Sınırsız · 12 etkin cihaz.');
+    expect(host.querySelector('[data-revoke]')).toBeNull();
+    expect(host.textContent).not.toContain('İşlem');
+  });
+
+  it('near the limit and over it, every tab shows the seat banner', async () => {
+    const { host } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, OWNER),
+        'GET /api/v1/console/plan': () => json(200, { ...PLAN, activeSeats: 26 }),
+        'GET /api/v1/console/events': () => json(200, { events: [], next: null }),
+      },
+      '/',
+    );
+    const banner = host.querySelector('[data-plan-banner]');
+    expect(banner?.getAttribute('data-plan-banner')).toBe('over');
+    expect(banner?.className).toContain('danger');
+    expect(banner?.textContent).toContain('Cihaz sınırı aşıldı: 26 / 25 etkin cihaz. 28 cihaza ulaşınca');
+  });
+
+  it('expired: red banner, the policy form is locked and report downloads are gone', async () => {
+    const expired = { ...PLAN, state: 'expired' as const };
+    const routes = { ...policyRoutes(OWNER), 'GET /api/v1/console/plan': () => json(200, expired) };
+    const policy = await render(routes, '/policy');
+    expect(policy.host.querySelector('[data-plan-banner="expired"]')?.textContent).toContain('Planınızın süresi doldu (son gün 1 Ara 2026). Konsol salt okunur');
+    expect(policy.host.textContent).toContain('Planınızın süresi dolduğu için konsol salt okunur.');
+    const fieldsets = [...policy.host.querySelectorAll('fieldset')];
+    expect(fieldsets.length).toBeGreaterThan(0);
+    expect(fieldsets.every((f) => f.disabled)).toBe(true);
+    document.body.replaceChildren();
+
+    const report = await render(routes, '/report');
+    expect(report.host.querySelectorAll('a.button.primary')).toHaveLength(0);
+    expect(report.host.querySelectorAll('button.primary[disabled]')).toHaveLength(2);
+  });
+
+  it('a 403 on revoke explains the two-step verification requirement', async () => {
+    const { host } = await render(
+      {
+        'GET /api/v1/console/me': () => json(200, { ...OWNER, mfa: false }),
+        'GET /api/v1/console/plan': () => json(200, PLAN),
+        'GET /api/v1/console/devices': () => json(200, LIST),
+        [`POST /api/v1/console/devices/${DEV.id}/revoke`]: () => json(403, { error: 'mfa_required', requestId: 'r' }),
+      },
+      '/devices',
+    );
+    await act(async () => host.querySelector<HTMLButtonElement>(`[data-revoke="${DEV.id}"]`)?.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(`[data-revoke-confirm="${DEV.id}"]`)?.click());
+    await settle();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Cihaz iptali için Güvenlik sekmesinden iki adımlı doğrulamayı tamamlayın.');
+  });
+
+  it('rejects a plan response outside the contract', async () => {
+    const api = createApi(async () => json(200, { ...PLAN, tenantId: randomUUID() }));
+    await expect(api.plan()).rejects.toBeInstanceOf(ApiFailure);
   });
 });

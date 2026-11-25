@@ -12,6 +12,10 @@ import {
   DeviceHealth,
   ConsolePolicyHistory,
   ConsoleMe,
+  ConsolePlan,
+  PLAN_GRACE_MS,
+  planState,
+  seatAllowance,
   ConsolePolicyResponse,
   ConsolePolicySaved,
   ConsolePolicyUpdate,
@@ -23,7 +27,7 @@ import {
 } from '@sbg/contracts';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';
-import { requireAdmin, requirePermission } from '../auth/console-session.js';
+import { requireAdmin, requirePermission, requireWritablePlan } from '../auth/console-session.js';
 import { permissionsOf } from '../auth/rbac.js';
 import type { ConsoleStore, EventRow } from '../db/console-store.js';
 import { sendError } from '../lib/errors.js';
@@ -56,6 +60,7 @@ const AuditQuery = z
   .strict();
 
 const NoQuery = z.object({}).strict();
+const DeviceParams = z.object({ id: z.string().uuid() }).strict();
 
 /** Kind of an audit actor: "admin:<id>" (console), "operator" (server CLI) or anything else. */
 export function auditActorKind(actor: string): 'admin' | 'operator' | 'other' {
@@ -72,6 +77,7 @@ export function toConsoleEvent(row: EventRow): ConsoleEvent {
 
 export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
   const auth = deps.sessionAuth;
+  const writablePlan = requireWritablePlan(deps.store);
 
   app.get('/api/v1/console/me', { preHandler: auth }, async (request) => {
     const admin = requireAdmin(request);
@@ -110,6 +116,38 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
       truncated: list.devices.length > DEVICES_PAGE_MAX,
     });
   });
+
+  // ADR-0014: plan, seat limit and the device count it is measured against.
+  app.get('/api/v1/console/plan', { preHandler: [auth, requirePermission('devices:read')] }, async (request, reply) => {
+    const admin = requireAdmin(request);
+    if (!NoQuery.safeParse(request.query).success) return sendError(request, reply, 400, 'invalid_request');
+    const { plan, activeSeats, now } = await deps.store.planInfo(admin.tenantId);
+    return ConsolePlan.parse({
+      state: planState(plan, now.getTime()),
+      plan: plan?.name ?? null,
+      seatLimit: plan?.seatLimit ?? null,
+      seatAllowance: plan === null ? null : seatAllowance(plan.seatLimit),
+      activeSeats,
+      startsAt: plan?.startsAt.toISOString() ?? null,
+      endsAt: plan?.endsAt.toISOString() ?? null,
+      graceEndsAt: plan === null ? null : new Date(plan.endsAt.getTime() + PLAN_GRACE_MS).toISOString(),
+    });
+  });
+
+  // ADR-0014: revoking frees the seat; the device's signature is refused from now on (401) and
+  // the extension falls back to local protection with its last policy. Allowed after expiry too.
+  app.post(
+    '/api/v1/console/devices/:id/revoke',
+    { preHandler: [deps.sameOrigin, auth, requirePermission('devices:write')] },
+    async (request, reply) => {
+      const admin = requireAdmin(request);
+      const params = DeviceParams.safeParse(request.params);
+      if (!params.success) return sendError(request, reply, 400, 'invalid_request');
+      const ok = await deps.store.revokeDevice(admin.tenantId, params.data.id, `admin:${admin.adminId}`);
+      if (!ok) return sendError(request, reply, 404, 'not_found');
+      return reply.code(204).send();
+    },
+  );
 
   app.get('/api/v1/console/audit', { preHandler: [auth, requirePermission('audit:read')] }, async (request, reply) => {
     const admin = requireAdmin(request);
@@ -177,7 +215,7 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
 
   app.put(
     '/api/v1/console/policy',
-    { preHandler: [deps.sameOrigin, auth, requirePermission('policy:write')] },
+    { preHandler: [deps.sameOrigin, auth, requirePermission('policy:write'), writablePlan] },
     async (request, reply) => {
       const admin = requireAdmin(request);
       const body = ConsolePolicyUpdate.safeParse(request.body);
