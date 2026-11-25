@@ -1,0 +1,120 @@
+# ADR-0014: Planlar, cihaz sınırı ve deneme süresi
+
+- Durum: Önerildi (taslak; açık sorular kullanıcı kararı bekliyor)
+- Tarih: 2026-11-25
+
+## Bağlam
+
+Ürün satışa çıkacak. Chrome Web Store ve Edge Add-ons ödeme almıyor (Chrome Web Store ödemeleri
+2020–2021'de kaldırıldı), bu yüzden eklenti mağazada ücretsiz yayınlanır ve ücret konsol/API
+hizmeti için kurum başına abonelikle alınır. Eklenti kayıt anahtarı olmadan sunucuya olay
+gönderemez ve politika alamaz; yine de cihazda `DEFAULT_POLICY` ile korur (fail-open).
+
+Şu an API bir kiracıya sınırsız cihaz kaydettiriyor, kiracının planı veya bitiş tarihi yok ve
+konsolda cihaz iptali (revoke) yok. Satış için kiracı başına bir plan, cihaz sınırı ve süre
+gerekir.
+
+Kısıtlar:
+- Fail-open: sınır hiçbir zaman çalışan bir cihazın korumasını kapatmaz.
+- Eklentiye yeni izin, yeni ağ çağrısı veya yeni olay alanı eklenmez.
+- Plan bilgisi kiracı yöneticisinin değiştirebileceği bir yerde durmaz (kendi kendine sınır
+  yükseltme olmasın).
+
+## Karar (önerilen)
+
+### 1. Veri modeli
+
+Yeni tablo `tenant_plans` (kiracı başına tek satır, RLS'li):
+
+| Alan | Tür | Not |
+| --- | --- | --- |
+| `tenant_id` | uuid PK | `tenants.id` |
+| `plan` | `'trial' \| 'standard' \| 'enterprise'` | |
+| `seat_limit` | int, 1–100000 | etkin cihaz sınırı |
+| `starts_at`, `ends_at` | timestamptz | `ends_at` dahil değil |
+| `updated_at` | timestamptz | |
+
+Uygulama rolü (`sbg_app`) bu tabloyu **yalnızca okur**. Yazma, sahip rolüyle çalışan bir
+operatör komutuyla yapılır: `pnpm --filter @sbg/api run tenant:plan -- --tenant <id> --plan
+standard --seats 250 --until 2027-12-01`. Konsolda veya API'de plan değiştiren uç yoktur. Her
+değişiklik `plan.update` denetim kaydı olarak yazılır (aktör: `operator`).
+
+Planı olmayan kiracı (mevcut kurulumlar, kendi sunucusunda çalışanlar) **sınırsız** sayılır;
+böylece bu değişiklik mevcut kurulumları bozmaz.
+
+### 2. Etkin cihaz sayımı
+
+Etkin cihaz = iptal edilmemiş ve son 30 gün içinde görülmüş cihaz (hiç görülmediyse kayıt
+zamanı). Böylece yeniden kurulan tarayıcılar ve emekli bilgisayarlar zamanla kendiliğinden
+düşer. Sayım `deviceHealth` ile aynı yerde, `@sbg/contracts` içinde tek sabitle tanımlanır.
+
+Konsola **cihaz iptali** eklenir (Cihazlar sekmesi, `devices:write`, yalnızca `owner`/`admin`,
+MFA, `device.revoke` denetim kaydı). İptal edilen cihazın imzası artık kabul edilmez (401);
+eklenti cihazda varsayılan korumaya döner.
+
+### 3. Sınırın uygulanması: yalnızca kayıt anında
+
+- `POST /api/v1/enroll`: etkin cihaz sayısı `seat_limit` değerine ulaştıysa **403
+  `seat_limit_reached`**. Sayım ve ekleme aynı işlemde, kiracı satırı kilitlenerek yapılır
+  (eşzamanlı kayıtlarda sınır aşılmasın).
+- Zaten kayıtlı cihazlar hiçbir durumda kesilmez: politika, olay ve kalp atışı uçları sınıra
+  bakmaz.
+- Reddedilen eklenti cihazda varsayılan politikayla korumaya devam eder ve mevcut geri çekilme
+  aralığıyla yeniden dener. Yer açılınca (iptal veya 30 gün) kendiliğinden kaydolur.
+- **Tolerans:** sınırın %10 üstüne kadar (en az 2 cihaz) kayıt kabul edilir, konsolda uyarı
+  gösterilir. Toplu dağıtımda birkaç fazla cihazın korumasız kalmasını önler. *(Açık soru 3)*
+
+### 4. Deneme süresi ve sürenin bitmesi
+
+- Yeni kiracı **deneme** planıyla başlar: **30 gün, 25 cihaz**. *(Açık soru 1)*
+- `ends_at` geçtikten sonra **14 gün ek süre**: her şey çalışır, konsolda kırmızı bant.
+- Ek süre de bitince:
+  - Yeni kayıt reddedilir (403 `plan_expired`).
+  - Konsol **salt okunur** olur: politika kaydı, rapor ve KVKK paketi indirme kapanır; olaylar,
+    cihazlar ve denetim kaydı görülebilir.
+  - Kayıtlı cihazlar **son politikayla korumaya devam eder** ve olay göndermeye devam eder
+    (veri kaybı olmasın, yenileme anında rapor eksiksiz olsun). 90 günlük saklama süresi aynen
+    işler.
+  - Hiçbir veri silinmez. Kiracı silme ayrı, açık bir talep işidir.
+
+### 5. Özellik kısıtlaması yok (v1)
+
+Planlar yalnızca cihaz sayısı ve süre ile ayrılır; tüm korumalar her planda açıktır. Koruma
+kapatmak güvenlik ürünü için kötü bir satış sinyalidir ve test yüzeyini büyütür.
+*(Açık soru 2)*
+
+### 6. Konsol
+
+- Cihazlar sekmesinin üstünde: "Plan: Standart · 212 / 250 etkin cihaz · Bitiş 01.12.2027".
+- %90'da sarı, sınırda ve süre bitince kırmızı bant (tüm sekmelerde). Metinler TR/EN.
+- Yeni uç `GET /api/v1/console/plan` (`devices:read`, tüm roller): plan, sınır, etkin sayı,
+  tarihler, durum (`active` | `grace` | `expired` | `unlimited`).
+
+### 7. Ödeme ve faturalama: bu ADR'nin dışında
+
+v1'de satış ve tahsilat elle yapılır (teklif, fatura, havale veya ödeme bağlantısı); plan,
+operatör komutuyla güncellenir. Yerel ödeme sağlayıcısıyla (iyzico/PayTR) otomatik abonelik,
+API'ye yeni bir dış ağ çağrısı ve webhook ekler; ayrı bir ADR gerektirir.
+
+## Açık sorular (kullanıcı kararı)
+
+1. **Deneme:** 30 gün / 25 cihaz uygun mu? Kredi kartı istenmeden mi başlatılsın?
+2. **Planlar:** yalnızca cihaz sayısıyla mı ayrılsın, yoksa bazı özellikler (KVKK paketi,
+   tatbikat, mesajlaşma DLP) üst plana mı ayrılsın?
+3. **Tolerans:** sınırın %10 üstüne izin verilsin mi, yoksa sınır kesin mi olsun?
+4. **Kendi sunucusunda kurulum:** müşteri API'yi kendi sunucusunda çalıştırabilecek mi? Öyleyse
+   plan, internet gerektirmeyen imzalı bir lisans dosyasıyla (Ed25519; kiracı, cihaz sınırı,
+   bitiş) verilir ve API açılışta doğrular. Bu, bu ADR'ye bir bölüm olarak eklenir.
+5. **Süre bitince:** önerilen davranış (konsol salt okunur, cihazlar korumaya ve raporlamaya
+   devam) uygun mu?
+
+## Sonuçlar
+
+- Eklentide değişiklik yok: yeni izin, ağ çağrısı veya olay alanı yok. Yalnızca kayıt hatası
+  kodları (`seat_limit_reached`, `plan_expired`) loglanır, kullanıcıya kart gösterilmez.
+- Yeni migrasyon (`tenant_plans`, cihaz iptal sütunu kullanımı), yeni operatör komutu, iki yeni
+  konsol ucu (`GET /console/plan`, cihaz iptali) ve rol matrisinde `devices:write`.
+- Testler: sınır ve tolerans, eşzamanlı kayıt yarışı, ek süre ve süre bitimi geçişleri, planı
+  olmayan kiracının sınırsız kalması, `sbg_app` rolünün plan yazamaması (PostgreSQL), konsolun
+  salt okunur modda yazma uçlarına 402/403 dönmesi.
+- PRD'ye "Planlar ve lisans" bölümü, ROADMAP'e yeni madde eklenir (kabul sonrası).
