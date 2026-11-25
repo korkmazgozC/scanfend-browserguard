@@ -15,7 +15,7 @@ th,td{border:1px solid #dde1e7;padding:8px 10px;text-align:left;vertical-align:t
 </head>
 <body><main>
 <h1>Scanfend Browser Guard Privacy Policy</h1>
-<p class="meta">Effective date: <span class="ph">[YYYY-MM-DD]</span> · Version 1.0</p>
+<p class="meta">Effective date: <span class="ph">[YYYY-MM-DD]</span> · Version 1.1</p>
 
 <h2>1. Scope and roles</h2>
 <p>This policy covers the Scanfend Browser Guard extension for Chrome and Microsoft Edge (the
@@ -35,6 +35,11 @@ logged:</p>
 <li>Passwords and password hashes</li>
 <li>Full web addresses (path and query) and browsing history</li>
 <li>The detected national ID, tax ID, IBAN or card number itself</li>
+<li>Your messages, chats and contacts in WhatsApp Web and Telegram Web</li>
+<li>The content and sender addresses of emails in web mail. For the IBAN-change warning, the sender
+domains you correspond with are kept only in your browser, as one-way digests.</li>
+<li>Anything typed during a security drill: the drill window's fields cannot be typed into, and
+nothing is copied to the clipboard.</li>
 </ul>
 
 <h2>3. Data we collect</h2>
@@ -44,11 +49,12 @@ configured it through managed policy. Unconfigured, it makes no network calls.</
 <tr><th>Data</th><th>When</th><th>Purpose</th></tr>
 <tr><td>Work email address of the browser profile</td><td>Once, at enrolment</td><td>Lets administrators tell devices apart</td></tr>
 <tr><td>Browser type and version, operating system, Extension version</td><td>Enrolment and heartbeat</td><td>Device inventory, update tracking</td></tr>
-<tr><td>Security events: event type, time, registrable domain of the site (e.g. <code>example.com</code>), action taken (monitor, warn, mask, block), <i>counts</i> of detected data types</td><td>When the event happens</td><td>The organisation's security monitoring and reporting</td></tr>
+<tr><td>Security events: event type, time, registrable domain of the site (e.g. <code>example.com</code>) or the address of the messaging app (e.g. <code>web.whatsapp.com</code>), action taken (monitor, warn, mask, block), <i>counts</i> of detected data types</td><td>When the event happens</td><td>The organisation's security monitoring and reporting</td></tr>
 <tr><td>The reason you type when overriding a warning (max. 200 characters)</td><td>When you override</td><td>Organisational audit</td></tr>
 <tr><td>Extension and size of an uploaded file (not its content)</td><td>On a file upload event</td><td>Security monitoring</td></tr>
 <tr><td>AI tool usage counts (tool name, uses per day)</td><td>Daily</td><td>Shadow AI report</td></tr>
 <tr><td>Installed browser extensions (id, name, version, permissions, install type)</td><td>Periodically</td><td>Finding risky extensions</td></tr>
+<tr><td>Security drill result: campaign id, scenario (fake sign-in window or fake CAPTCHA) and outcome (shown, fell for it, noticed). No site address is sent.</td><td>If your organisation started a drill, when the drill is shown (at most once per campaign)</td><td>Phishing awareness training. The organisation sees totals only; who fell for a drill is not shown in the admin console.</td></tr>
 </table>
 
 <h2>4. Legal basis</h2>
