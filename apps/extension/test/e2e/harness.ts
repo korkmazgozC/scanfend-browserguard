@@ -1,6 +1,7 @@
 // Shared Playwright harness: the built extension loaded into Chromium, real hostnames routed to
 // local fixtures (content scripts run on the real hostnames), a default test policy.
 import { chromium, expect, test as base, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { build } from 'esbuild';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,44 @@ function chromiumPath(): string | undefined {
   }
   return undefined;
 }
+
+/**
+ * Realistic site fixtures (test/e2e/sites/*.ts): each live site's composer with its real editor
+ * library, served at https://<host>/sbg-fixture so the content script sees the real hostname.
+ */
+export const SITE_HOSTS = {
+  chatgpt: 'chatgpt.com',
+  gemini: 'gemini.google.com',
+  claude: 'claude.ai',
+  copilot: 'copilot.com',
+  perplexity: 'www.perplexity.ai',
+  deepseek: 'chat.deepseek.com',
+} as const;
+export type SiteKey = keyof typeof SITE_HOSTS;
+export const siteUrl = (key: SiteKey) => `https://${SITE_HOSTS[key]}/sbg-fixture`;
+
+let bundles: Promise<Map<string, string>> | undefined;
+function siteBundles(): Promise<Map<string, string>> {
+  bundles ??= Promise.all(
+    Object.keys(SITE_HOSTS).map(async (key) => {
+      const out = await build({
+        entryPoints: [join(here, 'sites', `${key}.ts`)],
+        bundle: true,
+        write: false,
+        format: 'iife',
+        platform: 'browser',
+        target: 'chrome120',
+        define: { 'process.env.NODE_ENV': '"production"' },
+        logLevel: 'silent',
+      });
+      return [key, out.outputFiles[0]?.text ?? ''] as const;
+    }),
+  ).then((entries) => new Map(entries));
+  return bundles;
+}
+
+const sitePage = (key: string) =>
+  `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${key} (site fixture)</title></head><body><script src="/sbg-fixture.js"></script></body></html>`;
 
 export const DEFAULT_TEST_POLICY = {
   version: 1,
@@ -72,6 +111,15 @@ export const test = base.extend<{ context: BrowserContext; sw: Worker; page: Pag
     await route('https://haber.sbg-test.com/**', fixture(join(malicious, 'bank-news.html')));
     await route('https://phish.sbg-blocked.com/**', '<h1>phish</h1>');
     await route('https://safe.sbg-test.com/**', '<h1>safe</h1><textarea></textarea>');
+    // Registered last so they win over the host-wide routes above.
+    const js = await siteBundles();
+    for (const [key, host] of Object.entries(SITE_HOSTS)) {
+      await context.route(`https://${host}/sbg-fixture*`, (r) =>
+        r.request().url().endsWith('.js')
+          ? r.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: js.get(key) ?? '' })
+          : r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: sitePage(key) }),
+      );
+    }
     await use(context);
     await context.close();
   },

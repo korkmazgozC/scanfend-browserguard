@@ -13,6 +13,14 @@ describe('ai-catalog', () => {
     expect(findAiTool('CLAUDE.AI.')?.key).toBe('claude');
     expect(catalogDomain('www.perplexity.ai')).toBe('perplexity.ai');
   });
+  it('follows site moves seen on the live sites (2026-11)', () => {
+    expect(findAiTool('copilot.com')?.key).toBe('copilot');
+    const chatgpt = findAiTool('chatgpt.com');
+    expect(chatgpt?.inputSelectors).toContain('#mobile-composer-prompt');
+    expect(chatgpt?.sendSelectors).toContain('button[data-composer-submit]');
+    expect(findAiTool('gemini.google.com')?.sendSelectors).toContain('.send-button button');
+    expect(findAiTool('perplexity.ai')?.inputSelectors).toContain('div[data-lexical-editor="true"]');
+  });
   it('messaging apps (ADR-0011) are a separate catalog', () => {
     expect(MESSAGING_CATALOG.map((t) => t.key)).toEqual(['whatsapp', 'telegram']);
     expect(findMessagingApp('web.whatsapp.com')?.key).toBe('whatsapp');
