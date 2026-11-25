@@ -46,11 +46,15 @@ Eklenti kurum yöneticisi tarafından grup ilkesi (GPO), Intune veya Google Yön
 | Koruma | Açıklama |
 | --- | --- |
 | **Yapay zekaya veri sızıntısı (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer araçlara TC kimlik no, vergi kimlik no, TR IBAN, kart numarası, toplu e-posta veya telefon yapıştırılması, sürüklenmesi, gönderilmesi ya da metin dosyası olarak yüklenmesi. Veri türü başına eylem seçilir: **izle, uyar** (gerekçe ister), **maskele** veya **engelle**. 5 MB'a kadar metnin tamamı taranır. Daha büyük metne politika karar verir (varsayılan: engelle). |
-| **Kimlik avı** | Kurumsal oturum açma sayfanızı (Microsoft, Google) taklit eden siteler işaretlenir. Engel listesindeki alan adları açılmadan eklentinin engelleme sayfasına yönlendirilir. |
+| **Mesajlaşmada veri sızıntısı** | Aynı kurallar **WhatsApp Web** ve **Telegram Web** mesaj kutusunda da uygulanır (yalnızca mesaj kutusu; arama kutusu ve sohbet içeriği okunmaz). Politikadan ayrıca kapatılabilir. Olaylar yapay zeka kullanımına sayılmaz. |
+| **Kimlik avı** | Kurumsal oturum açma sayfanızı (Microsoft, Google) taklit eden siteler işaretlenir. **Türkiye paketi:** e-Devlet ve kamu siteleri, bankalar, kargo ve e-ticaret firmalarını taklit edip şifre, T.C. kimlik no, kart veya SMS kodu isteyen sayfalar markanın adıyla uyarılır. Engel listesindeki alan adları açılmadan eklentinin engelleme sayfasına yönlendirilir. |
+| **IBAN değişikliği dolandırıcılığı** | Gmail ve Outlook web postasında "hesap numaramız değişti" diyen ve yeni bir IBAN veren e-posta açıldığında uyarı çıkar; gönderen alan adı daha önce yazıştığınız bir alan adına benziyorsa (ör. `tedarikcii.com.tr`) ayrıca uyarır. IBAN'ı kopyalarken bir kez daha hatırlatır. Gönderen alan adları yalnızca cihazda, özet olarak tutulur. |
 | **Şifre yeniden kullanımı** | Kurumsal şifre kurum dışı bir sitede yazılırsa alan temizlenir ve gönderim durdurulur. Şifre yalnızca bellekte, tek yönlü özet (PBKDF2) olarak karşılaştırılır, hiçbir yere gönderilmez. |
 | **ClickFix** | "Robot olmadığınızı doğrulayın: Win+R'ye basın, yapıştırın" tuzağı. Sayfa panoya komut yazmaya çalıştığı anda engellenir. Sayfadaki bu tür yönergeler ayrıca uyarılır. |
 | **Gölge yapay zeka görünürlüğü** | Hangi yapay zeka araçlarının kaç kez kullanıldığı günlük sayı olarak raporlanır (PDF). |
 | **Eklenti envanteri** | Cihazlardaki diğer tarayıcı eklentileri ve izinleri toplanır. En riskli 10 eklenti raporda listelenir. |
+| **Kimlik avı ve ClickFix tatbikatı** | Konsoldan başlatılan zararsız tatbikat: her cihaz kampanya süresinde bir kez sahte bir oturum açma penceresi veya sahte CAPTCHA görür, ardından Türkçe kısa bir açıklama alır. Sonuçlar yalnızca toplam sayıdır. |
+| **KVKK uyum kanıt paketi** | KVKK m.12 kapsamındaki teknik tedbirlerin, politika geçmişinin ve olay sayılarının yer aldığı PDF (yalnızca sahip ve yönetici). |
 
 **İzleme modu (`monitor_only`):** Deneme döneminde DLP yalnızca kaydeder, engellemez. Kimlik avı
 engel listesi ve ClickFix yine engeller.
@@ -69,7 +73,8 @@ engel listesi ve ClickFix yine engeller.
 - algılanan veri türlerinin **sayısı**;
 - kullanıcının yazdığı gerekçe (en fazla 200 karakter);
 - dosya uzantısı ve boyutu;
-- eklenti envanteri.
+- eklenti envanteri;
+- tatbikat: kampanya kimliği, senaryo ve sonuç (alan adı yok).
 
 **Diğer kurallar:**
 
@@ -175,7 +180,7 @@ Konsol adresi `https://<alan-adınız>/`.
 | --- | --- | --- |
 | **Sahip** (owner) | Her şey | Politika, yöneticiler |
 | **Yönetici** (admin) | Her şey | Politika |
-| **İzleyici** (viewer) | Her şey | Hiçbir şey |
+| **İzleyici** (viewer) | KVKK kanıt paketi dışında her şey | Hiçbir şey |
 
 Yönetici ekleme şimdilik operatör komutuyla yapılır (`admin:invite`).
 
@@ -195,8 +200,10 @@ kodu kullanın. Hepsi kaybolduysa operatör sıfırlama adımı `infra/README.md
 #### 8.3 Olaylar
 
 Son olaylar: DLP (izlendi, uyarıldı, uyarı aşıldı, maskelendi, engellendi), kimlik avı, şifre
-yeniden kullanımı, ClickFix, eklenti envanteri, hatalar. Olay türüne göre süzülebilir. Uyarıyı aşan kullanıcının
-yazdığı gerekçe burada görünür. İçerik hiçbir zaman görünmez, çünkü sunucuya hiç gelmez.
+yeniden kullanımı, ClickFix, IBAN dolandırıcılığı uyarısı, eklenti envanteri, hatalar. Olay türüne
+göre süzülebilir. Uyarıyı aşan kullanıcının yazdığı gerekçe burada görünür. Mesajlaşma olaylarında
+"Site" sütununda uygulamanın alan adı (ör. `web.whatsapp.com`) görünür. İçerik hiçbir zaman
+görünmez, çünkü sunucuya hiç gelmez. Tatbikat olayları bu listede gösterilmez (bkz. 8.10).
 
 #### 8.4 Cihazlar
 
@@ -223,10 +230,13 @@ türüne göre sunucuda hesaplanır: **70 ve üstü Yüksek** (kırmızı), **40
 | **Mod** | `Uygula` (normal) veya `Yalnızca izle` (deneme: DLP engellemez, yalnızca kaydeder) |
 | **DLP: veri türüne göre eylem** | TCKN, VKN, IBAN, kart, toplu e-posta, toplu telefon için ayrı ayrı: İzle / Uyar / Maskele / Engelle |
 | **DLP: 5 MB üstü metin** | Tam taranamayan büyük metin: Engelle (önerilen) veya Uyar |
+| **DLP: mesajlaşma uygulamaları** | Aynı kuralları WhatsApp Web ve Telegram Web'de de uygula (varsayılan açık) |
 | **İzinli yapay zeka araçları** | Kurumun onayladığı araçlar. DLP yine çalışır, raporda "izinli" görünür. |
 | **Şifre koruması** | Kurumsal oturum açma alan adları (IdP) ve şifrenin girilebileceği ek alan adları |
 | **Kimlik avı** | Engel listesi açık/kapalı |
 | **ClickFix** | Açık/kapalı; Uyar veya Engelle |
+| **IBAN değişikliği dolandırıcılığı** | Web postada uyarı açık/kapalı |
+| **Kimlik avı ve ClickFix tatbikatı** | Senaryolar ve süre (1–14 gün) seçilip **Kampanya başlat**; etkin kampanya **Kampanyayı durdur** ile bitirilir (bkz. 8.10) |
 
 Kaydedince yeni sürüm oluşur. Eklentiler birkaç dakika içinde alır. Aynı anda iki yönetici
 değiştirirse ikincisi uyarılır ve güncel sürüm yeniden yüklenir. Her değişiklik değiştirilemez
@@ -245,13 +255,41 @@ Tarih aralığı seçin (en fazla 90 gün) ve Türkçe ya da İngilizce PDF indi
 Yalnızca sayılar vardır, içerik yoktur. Deneme döneminde `Yalnızca izle` moduyla birlikte
 kullanılması önerilir.
 
-#### 8.8 Denetim kaydı
+#### 8.8 KVKK uyum kanıt paketi
+
+Rapor sekmesindeki ikinci kart; yalnızca **sahip** ve **yönetici** görür. Dönem varsayılan olarak
+son 30 gündür (en fazla 90). Türkçe veya İngilizce PDF'te:
+
+1. **Teknik tedbirler:** her koruma, desteklediği KVKK tedbir alanı, dönem sonundaki durumu ve
+   dönemdeki olay sayısı;
+2. **Politika geçmişi:** dönemdeki değişiklikler (sürüm, tarih, değişen bölümler, değiştiren
+   yöneticinin e-postası) ve denetim kaydı hash zincirinin doğrulama sonucu;
+3. **Olay özetleri:** veri türü × eylem ve diğer korumaların toplamları (yalnızca sayılar);
+4. **Kapsama ve veri minimizasyonu:** cihaz durumu ve ürünün neyi toplamadığına dair beyan.
+
+Belge hukuki görüş değildir. Her indirme denetim kaydına yazılır.
+
+#### 8.9 Denetim kaydı
 
 Konsol ve sunucu operatörü işlemlerinin değiştirilemez kaydı: girişler, iki adımlı doğrulama,
 politika değişiklikleri, rapor indirmeleri, davet ve kayıt anahtarı işlemleri. Her kayıtta zaman,
 yapan kişi, işlem ve kısa ayrıntı vardır. Kayıtlar birbirine hash zinciriyle bağlıdır ve sayfa her
 açıldığında sunucuda doğrulanır. Zincir bozulursa (kayıt veritabanında değiştirilmişse) kırmızı
 uyarı çıkar. Bütün roller görebilir.
+
+#### 8.10 Tatbikat
+
+1. **Politika** → **Kimlik avı ve ClickFix tatbikatı**: senaryoları (sahte oturum açma penceresi,
+   ClickFix sahte CAPTCHA) ve süreyi seçip **Kampanya başlat**, ardından **Kaydet** (iki adımlı
+   doğrulama gerekir).
+2. Her cihaz kampanya süresinde rastgele bir anda, sıradan bir sitede tatbikatı **bir kez** görür.
+   Yapay zeka araçları, mesajlaşma, web posta, kimlik sağlayıcı sayfaları ve bankalar/e-Devlet
+   gibi güvenilir sitelerde gösterilmez.
+3. Tatbikat zararsızdır: giriş alanları salt okunurdur (yazılan hiçbir şey yoktur), panoya bir şey
+   kopyalanmaz. Alana tıklamak, "Doğrula" düğmesi veya Windows tuşu "tuzağa düştü"; kapatma veya
+   Esc "fark etti" sayılır.
+4. **Tatbikat** sekmesi kampanya ve senaryo başına cihaz sayılarını ve oranları gösterir:
+   gösterildi, tuzağa düştü, fark etti, tepki yok. Kimin düştüğü kaydedilmez ve gösterilmez.
 
 ### 9. Çalışanın gördükleri
 
@@ -260,8 +298,13 @@ uyarı çıkar. Bütün roller görebilir.
 - **Engelle:** "Hassas veri engellendi" kartı. İçerik yapıştırılmaz veya gönderilmez.
 - **Uyar:** Kart gerekçe ister. Gerekçe yazılıp "Devam" denirse içerik gider ve işlem kaydedilir.
 - **Maskele:** Kişisel veriler `*` ile değiştirilerek yapıştırılır.
-- **Kimlik avı / engel listesi:** Sayfa yerine eklentinin engelleme sayfası açılır.
+- **Kimlik avı / engel listesi:** Sayfa yerine eklentinin engelleme sayfası açılır. Türk marka
+  taklitlerinde kart, taklit edilen markayı ve sayfa türünü söyler (ör. "Olası sahte kargo sayfası").
 - **ClickFix:** "Şüpheli komut engellendi" kartı. Komut panoya ulaşmaz.
+- **IBAN değişikliği:** Açılan e-postada uyarı kartı; IBAN kopyalanırken bir hatırlatma daha.
+- **Mesajlaşma:** WhatsApp/Telegram mesaj kutusunda DLP kartları ("… WhatsApp üzerinden
+  gönderilemez").
+- **Tatbikat:** Bir kez sahte bir pencere, ardından "Bu bir güvenlik tatbikatıydı" açıklaması.
 
 Kartlar sayfadan yalıtılmış bir katmanda gösterilir. Sayfa kartı okuyamaz veya değiştiremez.
 
@@ -300,6 +343,7 @@ test/malicious-pages  Saldırgan test sayfaları
 | `docs/DETECTORS.md` | Dedektörler ve test vektörleri |
 | `docs/ROADMAP.md` | Yol haritası ve kabul kriterleri |
 | `docs/DEPLOYMENT.md` | Dağıtım kılavuzu |
+| `docs/MANUAL-TEST.md` | Kurulu eklentiyi elle deneme senaryoları |
 | `docs/adr/` | Mimari kararlar |
 | `docs/store/` | Mağaza metinleri, gizlilik politikası, ekran görüntüleri |
 | `infra/README.md` | Sunucu kurulumu, bakım, yedekleme |
@@ -340,11 +384,15 @@ Admin console. Users cannot remove or disable it.
 | Protection | Description |
 | --- | --- |
 | **Data leaks to AI tools (DLP)** | Turkish national ID numbers, tax IDs, TR IBANs, card numbers, and bulk email addresses or phone numbers pasted, dropped, submitted or uploaded as text files to ChatGPT, Gemini, Copilot, Claude and the other catalogued tools. The action is set per data type: **monitor, warn** (asks for a reason), **mask** or **block**. Text up to 5 MB is scanned in full. For larger text the policy decides (default: block). |
-| **Phishing** | Sites imitating your corporate sign-in page (Microsoft, Google) are flagged. Blocklisted domains are redirected to the extension's block page before they load. |
+| **Data leaks in messaging** | The same rules apply in the **WhatsApp Web** and **Telegram Web** message box (the message box only; the search box and chats are not read). It can be turned off separately in the policy. These events do not count as AI usage. |
+| **Phishing** | Sites imitating your corporate sign-in page (Microsoft, Google) are flagged. **Turkey pack:** pages that imitate e-Devlet and other government sites, banks, delivery and e-commerce companies and ask for a password, national ID, card or SMS code are flagged with the brand's name. Blocklisted domains are redirected to the extension's block page before they load. |
+| **IBAN-change fraud** | In Gmail and Outlook on the web, opening an email that says "our account number has changed" and gives a new IBAN shows a warning; it warns again if the sender's domain looks like one you have corresponded with (e.g. `tedarikcii.com.tr`). Copying the IBAN shows one more reminder. Sender domains are kept only on the device, as digests. |
 | **Password reuse** | If the corporate password is typed on an outside site, the field is cleared and the submission stopped. The password is compared only in memory as a one-way hash (PBKDF2) and is never sent anywhere. |
 | **ClickFix** | The "verify you are human: press Win+R and paste" trap. Blocked the moment a page tries to write a command to the clipboard. Such instructions on a page are also flagged. |
 | **Shadow AI visibility** | Which AI tools are used, and how often, reported as daily counts (PDF). |
 | **Extension inventory** | Other browser extensions on devices and their permissions are collected. The 10 riskiest appear in the report. |
+| **Phishing and ClickFix drills** | A harmless drill started from the console: during the campaign each device sees a fake sign-in window or a fake CAPTCHA once, followed by a short explanation. Results are totals only. |
+| **KVKK compliance evidence pack** | A PDF with the technical measures under KVKK Article 12, the policy history and event counts (owners and admins only). |
 
 **Monitor-only mode:** During a trial, DLP only records and never blocks. The phishing blocklist and
 ClickFix protection still block.
@@ -363,7 +411,8 @@ password hashes, full web addresses, browsing history, the detected value itself
 - **counts** of the detected data types;
 - the reason a user typed (max. 200 characters);
 - file extension and size;
-- the extension inventory.
+- the extension inventory;
+- drills: campaign id, scenario and outcome (no domain).
 
 **Other rules:**
 
@@ -470,7 +519,7 @@ The console is at `https://<your-domain>/`.
 | --- | --- | --- |
 | **Owner** | Everything | Policy, administrators |
 | **Admin** | Everything | Policy |
-| **Viewer** | Everything | Nothing |
+| **Viewer** | Everything except the KVKK evidence pack | Nothing |
 
 Administrators are currently added with the operator CLI (`admin:invite`).
 
@@ -490,8 +539,10 @@ a recovery code. If all are lost, the operator reset procedure is in `infra/READ
 #### 8.3 Events
 
 Recent events: DLP (monitored, warned, warning overridden, masked, blocked), phishing, password
-reuse, ClickFix, extension inventory and errors. You can filter by event type. The reason typed by a user who
-overrode a warning appears here. Content never appears, because it never reaches the server.
+reuse, ClickFix, IBAN fraud warnings, extension inventory and errors. You can filter by event type.
+The reason typed by a user who overrode a warning appears here. For messaging events the "Site"
+column shows the app's domain (e.g. `web.whatsapp.com`). Content never appears, because it never
+reaches the server. Drill events are not listed here (see 8.10).
 
 #### 8.4 Devices
 
@@ -518,10 +569,13 @@ above Medium**. The riskiest are listed first. No extension content or browsing 
 | **Mode** | `Enforce` (normal) or `Monitor only` (trial: DLP records but does not block) |
 | **DLP: action per data type** | Separately for national ID, tax ID, IBAN, card, bulk email, bulk phone: Monitor / Warn / Mask / Block |
 | **DLP: text over 5 MB** | Large text that cannot be fully scanned: Block (recommended) or Warn |
+| **DLP: messaging apps** | Apply the same rules in WhatsApp Web and Telegram Web (on by default) |
 | **Allowed AI tools** | Tools your organisation has approved. DLP still runs; they show as "allowed" in the report. |
 | **Password protection** | Corporate sign-in (IdP) domains and extra domains where the password may be used |
 | **Phishing** | Blocklist on/off |
 | **ClickFix** | On/off; Warn or Block |
+| **IBAN-change fraud** | Web mail warning on/off |
+| **Phishing and ClickFix drill** | Choose scenarios and a duration (1–14 days), then **Start campaign**; end an active one with **Stop campaign** (see 8.10) |
 
 Saving creates a new version, and extensions pick it up within minutes. If two administrators edit
 at the same time, the second one is warned and the latest version is reloaded. Every change is
@@ -540,13 +594,42 @@ Choose a date range (up to 90 days) and download a PDF in Turkish or English. Th
 It contains numbers only, no content. It works well together with `Monitor only` mode during a
 trial.
 
-#### 8.8 Audit log
+#### 8.8 KVKK compliance evidence pack
+
+The second card on the Report tab; only **owners** and **admins** see it. The period defaults to
+the last 30 days (up to 90). The Turkish or English PDF contains:
+
+1. **Technical measures:** each protection, the KVKK measure area it supports, its state at the end
+   of the period and its event count;
+2. **Policy history:** changes in the period (version, date, changed sections, email of the admin
+   who made it) and the audit log hash chain verification result;
+3. **Event summary:** data type × action and totals for the other protections (counts only);
+4. **Coverage and data minimisation:** device health and a statement of what the product never
+   collects.
+
+It is not legal advice. Every download is written to the audit log.
+
+#### 8.9 Audit log
 
 A tamper-evident record of console and server operator actions: sign-ins, two-step verification,
 policy changes, report downloads, invitations and enrollment token actions. Each entry shows the
 time, who did it, the action and a short detail. Entries are linked by a hash chain that the
 server verifies every time the page opens. If the chain is broken (an entry was altered in the
 database) a red alert is shown. All roles can view it.
+
+#### 8.10 Drills
+
+1. **Policy** → **Phishing and ClickFix drill**: choose the scenarios (fake sign-in window, ClickFix
+   fake CAPTCHA) and the duration, click **Start campaign**, then **Save** (two-step verification
+   required).
+2. During the campaign each device sees the drill **once**, at a random moment on an ordinary site.
+   It never appears on AI tools, messaging, web mail, identity provider pages or trusted sites such
+   as banks and e-Devlet.
+3. The drill is harmless: the sign-in fields are read-only (nothing typed exists) and nothing is
+   copied to the clipboard. Clicking a field, the "Verify" button or the Windows key counts as
+   "fell for it"; closing or Esc counts as "noticed".
+4. The **Drills** tab shows device counts and shares per campaign and scenario: shown, fell for it,
+   noticed, no reaction. Who fell for it is neither recorded nor shown.
 
 ### 9. What employees see
 
@@ -556,8 +639,13 @@ database) a red alert is shown. All roles can view it.
 - **Warn:** the card asks for a reason. If the user enters one and clicks "Continue", the content
   goes through and the action is recorded.
 - **Mask:** personal data is pasted with `*` in its place.
-- **Phishing / blocklist:** the extension's block page opens instead of the site.
+- **Phishing / blocklist:** the extension's block page opens instead of the site. For Turkish
+  brand look-alikes the card names the brand and the kind of page (e.g. "Possible fake delivery
+  page").
 - **ClickFix:** a "Suspicious command blocked" card. The command never reaches the clipboard.
+- **IBAN change:** a warning card on the opened email, and one more reminder when the IBAN is copied.
+- **Messaging:** DLP cards in the WhatsApp/Telegram message box ("… cannot be sent via WhatsApp").
+- **Drill:** a fake window once, then a "This was a security drill" explanation.
 
 Cards are shown in a layer isolated from the page. The page cannot read or change them.
 
@@ -596,6 +684,7 @@ test/malicious-pages  Hostile test pages
 | `docs/DETECTORS.md` | Detectors and test vectors |
 | `docs/ROADMAP.md` | Roadmap and acceptance criteria |
 | `docs/DEPLOYMENT.md` | Deployment guide |
+| `docs/MANUAL-TEST.md` | Manual test scenarios for the installed extension (in Turkish) |
 | `docs/adr/` | Architecture decisions |
 | `docs/store/` | Store texts, privacy policy, screenshots |
 | `infra/README.md` | Server installation, maintenance, backups |
