@@ -50,9 +50,23 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
 - [x] **S2-01 `packages/detectors-tr`** (`docs/DETECTORS.md`): TCKN, VKN (bağlamlı), IBAN, kart, toplu e-posta/telefon, `scan`, `mask`
   - Kabul: tüm vektör testleri, property-based testler, ReDoS testi, %100 dal kapsamı
 - [x] **S2-02 `packages/ai-catalog`**: ChatGPT, Gemini, Copilot, Claude, DeepSeek, Perplexity, Grok, Mistral; alan adı → anahtar, giriş alanı seçicileri
-- [ ] **S2-03 DLP içerik betiği**: paste, submit (Enter + gönder butonu), dosya seçimi, drop
+- [x] **S2-03 DLP içerik betiği**: paste, submit (Enter + gönder butonu), dosya seçimi, drop
   - Kabul: 5 ana AI sitesinde Playwright testleri (gerçek site yerine kaydedilmiş DOM kopyaları)
   - Durum (2026-11-24): paste/submit/dosya/drop çalışıyor, tek genel AI fixture ile e2e yeşil; 5 sitenin kayıtlı DOM kopyaları henüz yok.
+  - Bitti (2026-11-25): 6 site (`apps/extension/test/e2e/sites/`, `sites.spec.ts`, 37 test): ChatGPT,
+    Gemini, Claude, Copilot, Perplexity, DeepSeek. Her biri sitenin gerçek editör kütüphanesiyle
+    (ProseMirror, Quill 2, Lexical, React 19 kontrollü alan); gönderilen metin editörün kendi
+    durumundan okunur; yapıştırma gerçek pano (Ctrl+V), yazma klavyeyle. Her sitede: temiz metin
+    Enter ve butonla gider, kart engellenir (olayda değer yok), IBAN maskelenir, TCKN uyarısı iptal /
+    gerekçeyle devam, butonla gönderimde engel, dosyada engel / temiz dosya geçer.
+  - ChatGPT, Gemini, Copilot ve Perplexity'nin yapısı canlı sitelerden (oturumsuz, 2026-11-25)
+    alındı; Claude ve DeepSeek giriş istediği için katalog seçicileriyle kuruldu. Canlı sitede
+    bulunanlar: ChatGPT oturumsuz yazı alanı `textarea#mobile-composer-prompt`, Gemini gönder butonu
+    `.send-button button`, Copilot `copilot.com`'a taşınmış (katalogda yoktu, DLP çalışmıyordu),
+    Perplexity Lexical editörü (`#ask-input` kalkmış); katalog güncellendi.
+  - Testlerin bulduğu iki hata düzeltildi: uyarıda "Devam" sonrası Enter yeniden gönderilirken odak
+    yazı alanına dönmüyordu (Quill/Gemini mesajı göndermiyordu); başka bir forma ait submit butonu
+    (ChatGPT'deki "Kapat") gönder butonu sanılıyordu.
 - [x] **S2-04 Uyarı arayüzü**: kapalı Shadow DOM, Preact, TR/EN, `warn` için gerekçe alanı (≤200 karakter)
 - [x] **S2-05 Eylemler**: monitor / warn / mask / block
   - Kabul: `mask` sonrası sitede yapıştırılan metinde değer yok; `block`'ta hiçbir şey yapıştırılmıyor

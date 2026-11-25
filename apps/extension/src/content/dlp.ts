@@ -148,9 +148,11 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
     if (bypass.submit || e.key !== 'Enter' || e.shiftKey || e.isComposing || isOwnUiEvent(e)) return;
     const el = editableFrom(e.target);
     if (!el || !inScope(el)) return;
-    trySubmit(e, el, () =>
-      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true })),
-    );
+    trySubmit(e, el, () => {
+      // Editors such as Quill ignore keys unless they have focus; the card had it until now.
+      el.focus();
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    });
   }
 
   const sendSelector = tool.sendSelectors.join(',');
@@ -160,6 +162,8 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
     if (!(btn instanceof HTMLElement)) return;
     const el = findComposer();
     if (!el) return;
+    // A submit button of another form (a site dialog's "Close") does not send the composer.
+    if (btn instanceof HTMLButtonElement && btn.form !== null && !btn.form.contains(el)) return;
     trySubmit(e, el, () => btn.click());
   }
 

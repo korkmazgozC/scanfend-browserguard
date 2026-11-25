@@ -22,20 +22,23 @@ export const AI_CATALOG: readonly AiTool[] = [
     key: 'chatgpt',
     name: 'ChatGPT',
     domains: ['chatgpt.com', 'chat.openai.com'],
-    inputSelectors: ['#prompt-textarea', ...GENERIC_INPUTS],
-    sendSelectors: ['button[data-testid="send-button"]', '#composer-submit-button', ...GENERIC_SEND],
+    // Logged-in: ProseMirror #prompt-textarea; logged-out (2026-11): textarea#mobile-composer-prompt.
+    inputSelectors: ['#prompt-textarea', '#mobile-composer-prompt', 'textarea[name="prompt"]', ...GENERIC_INPUTS],
+    sendSelectors: ['button[data-composer-submit]', 'button[data-testid="send-button"]', '#composer-submit-button', ...GENERIC_SEND],
   },
   {
     key: 'gemini',
     name: 'Google Gemini',
     domains: ['gemini.google.com'],
     inputSelectors: ['rich-textarea .ql-editor', ...GENERIC_INPUTS],
-    sendSelectors: ['button.send-button', 'button[aria-label*="Send message" i]', ...GENERIC_SEND],
+    // 2026-11: <gem-icon-button class="send-button"><button aria-label="Send message">.
+    sendSelectors: ['.send-button button', 'button.send-button', 'button[aria-label*="Send message" i]', ...GENERIC_SEND],
   },
   {
     key: 'copilot',
     name: 'Microsoft Copilot',
-    domains: ['copilot.microsoft.com', 'm365.cloud.microsoft', 'copilot.cloud.microsoft'],
+    // copilot.microsoft.com redirects to copilot.com (2026-11).
+    domains: ['copilot.microsoft.com', 'copilot.com', 'm365.cloud.microsoft', 'copilot.cloud.microsoft'],
     inputSelectors: ['#userInput', 'textarea[data-testid="composer-input"]', ...GENERIC_INPUTS],
     sendSelectors: ['button[data-testid="submit-button"]', ...GENERIC_SEND],
   },
@@ -57,7 +60,8 @@ export const AI_CATALOG: readonly AiTool[] = [
     key: 'perplexity',
     name: 'Perplexity',
     domains: ['perplexity.ai'],
-    inputSelectors: ['#ask-input', ...GENERIC_INPUTS],
+    // 2026-11: Lexical editor without an id.
+    inputSelectors: ['#ask-input', 'div[data-lexical-editor="true"]', ...GENERIC_INPUTS],
     sendSelectors: ['button[aria-label="Submit"]', ...GENERIC_SEND],
   },
   {
