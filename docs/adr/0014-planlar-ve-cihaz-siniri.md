@@ -1,6 +1,6 @@
 # ADR-0014: Planlar, cihaz sınırı ve deneme süresi
 
-- Durum: Önerildi (taslak; açık sorular kullanıcı kararı bekliyor)
+- Durum: Kabul edildi (kullanıcı kararı, 2026-11-25)
 - Tarih: 2026-11-25
 
 ## Bağlam
@@ -20,7 +20,7 @@ Kısıtlar:
 - Plan bilgisi kiracı yöneticisinin değiştirebileceği bir yerde durmaz (kendi kendine sınır
   yükseltme olmasın).
 
-## Karar (önerilen)
+## Karar
 
 ### 1. Veri modeli
 
@@ -62,11 +62,11 @@ eklenti cihazda varsayılan korumaya döner.
 - Reddedilen eklenti cihazda varsayılan politikayla korumaya devam eder ve mevcut geri çekilme
   aralığıyla yeniden dener. Yer açılınca (iptal veya 30 gün) kendiliğinden kaydolur.
 - **Tolerans:** sınırın %10 üstüne kadar (en az 2 cihaz) kayıt kabul edilir, konsolda uyarı
-  gösterilir. Toplu dağıtımda birkaç fazla cihazın korumasız kalmasını önler. *(Açık soru 3)*
+  gösterilir. Toplu dağıtımda birkaç fazla cihazın korumasız kalmasını önler.
 
 ### 4. Deneme süresi ve sürenin bitmesi
 
-- Yeni kiracı **deneme** planıyla başlar: **30 gün, 25 cihaz**. *(Açık soru 1)*
+- Yeni kiracı **deneme** planıyla başlar: **30 gün, 25 cihaz**.
 - `ends_at` geçtikten sonra **14 gün ek süre**: her şey çalışır, konsolda kırmızı bant.
 - Ek süre de bitince:
   - Yeni kayıt reddedilir (403 `plan_expired`).
@@ -81,7 +81,6 @@ eklenti cihazda varsayılan korumaya döner.
 
 Planlar yalnızca cihaz sayısı ve süre ile ayrılır; tüm korumalar her planda açıktır. Koruma
 kapatmak güvenlik ürünü için kötü bir satış sinyalidir ve test yüzeyini büyütür.
-*(Açık soru 2)*
 
 ### 6. Konsol
 
@@ -96,17 +95,14 @@ v1'de satış ve tahsilat elle yapılır (teklif, fatura, havale veya ödeme ba�
 operatör komutuyla güncellenir. Yerel ödeme sağlayıcısıyla (iyzico/PayTR) otomatik abonelik,
 API'ye yeni bir dış ağ çağrısı ve webhook ekler; ayrı bir ADR gerektirir.
 
-## Açık sorular (kullanıcı kararı)
+## Kullanıcı kararları (2026-11-25)
 
-1. **Deneme:** 30 gün / 25 cihaz uygun mu? Kredi kartı istenmeden mi başlatılsın?
-2. **Planlar:** yalnızca cihaz sayısıyla mı ayrılsın, yoksa bazı özellikler (KVKK paketi,
-   tatbikat, mesajlaşma DLP) üst plana mı ayrılsın?
-3. **Tolerans:** sınırın %10 üstüne izin verilsin mi, yoksa sınır kesin mi olsun?
-4. **Kendi sunucusunda kurulum:** müşteri API'yi kendi sunucusunda çalıştırabilecek mi? Öyleyse
-   plan, internet gerektirmeyen imzalı bir lisans dosyasıyla (Ed25519; kiracı, cihaz sınırı,
-   bitiş) verilir ve API açılışta doğrular. Bu, bu ADR'ye bir bölüm olarak eklenir.
-5. **Süre bitince:** önerilen davranış (konsol salt okunur, cihazlar korumaya ve raporlamaya
-   devam) uygun mu?
+1. Deneme: 30 gün, 25 cihaz; kredi kartı istenmez, operatör kiracıyı oluşturunca başlar.
+2. Planlar yalnızca cihaz sayısı ve süreyle ayrılır; özellik kısıtlaması yok.
+3. Sınırın %10 üstüne (en az 2 cihaz) tolerans.
+4. Şimdilik yalnızca barındırılan hizmet (SaaS). Müşterinin kendi sunucusunda kurulum ve imzalı
+   lisans dosyası, gerekirse ayrı bir ADR ile gelir.
+5. Süre ve ek süre bitince konsol salt okunur; cihazlar korumaya ve olay göndermeye devam eder.
 
 ## Sonuçlar
 

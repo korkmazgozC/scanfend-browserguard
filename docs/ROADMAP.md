@@ -145,6 +145,12 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
   - Durum (2026-11-25): sözleşme, hizmet çalışanı (kampanya başına tek gösterim, uygun site,
     tek sonuç), e2e (sahte giriş, ClickFix, sayfanın sahte tuş olayı, AI aracında gösterilmeme),
     API (yetki, kiracı ayrımı, olay listesinden çıkarma, PostgreSQL) ve konsol testleri geçiyor.
+- [ ] **F2-06 Planlar, cihaz sınırı ve deneme süresi** (ADR-0014)
+  - Kabul: `tenant_plans` (uygulama rolü yalnızca okur, operatör komutuyla yazılır, `plan.update`
+    denetim kaydı); etkin cihaz = iptal edilmemiş ve son 30 günde görülmüş; kayıtta sınır + %10
+    tolerans (en az 2), eşzamanlı kayıtta aşım yok; kayıtlı cihazlar hiç kesilmez; deneme 30 gün /
+    25 cihaz; bitiş + 14 gün ek süre sonrası yeni kayıt 403 `plan_expired` ve konsol salt okunur;
+    planı olmayan kiracı sınırsız; konsolda plan bandı ve cihaz iptali (`devices:write`, MFA).
 
 Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
 bağımsız pentest, AiTM tespiti.
