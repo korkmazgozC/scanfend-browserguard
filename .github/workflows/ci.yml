@@ -100,8 +100,8 @@ jobs:
         with:
           languages: javascript-typescript
           queries: security-extended
-      # Private repo without GitHub Code Security: results are not uploaded to code scanning;
-      # the SARIF is gated below and kept as an artifact instead.
+      # Results are not uploaded to code scanning (not enabled on the repository); the SARIF is
+      # gated below and kept as an artifact instead.
       - uses: github/codeql-action/analyze@v3
         with:
           upload: never
@@ -200,8 +200,12 @@ jobs:
     # SECURITY.md §1 two-person rule: add required reviewers to the "release" environment in
     # GitHub (Settings → Environments); the job then waits for a second person's approval.
     environment: release
+    permissions:
+      contents: write # create the GitHub Release
     steps:
       - uses: actions/checkout@v7
+      - name: Release notes exist for this tag
+        run: test -s "docs/releases/${GITHUB_REF_NAME}.md"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -222,3 +226,15 @@ jobs:
         with:
           name: extension-${{ github.ref_name }}
           path: scanfend-browser-guard-*.zip
+      - uses: actions/download-artifact@v7
+        with:
+          name: sbom
+      - name: Checksums
+        run: sha256sum scanfend-browser-guard-*.zip sbom-*.cdx.json > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: GitHub Release (v0.x and -suffixed tags are pre-releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in v0.*|*-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag $pre             --title "Scanfend Browser Guard $GITHUB_REF_NAME"             --notes-file "docs/releases/${GITHUB_REF_NAME}.md"             scanfend-browser-guard-*.zip sbom-*.cdx.json SHA256SUMS.txt
