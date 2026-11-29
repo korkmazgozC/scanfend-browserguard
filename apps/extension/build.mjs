@@ -2,6 +2,7 @@
 // config (S1-06); `--watch` rebuilds on change. Release builds never contain dev code paths.
 import { context, build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dev = process.argv.includes('--dev');
@@ -9,7 +10,9 @@ const watch = process.argv.includes('--watch');
 // Manual testing only (docs/MANUAL-TEST.md §10): a drill is due as soon as the campaign starts.
 const drillNow = process.argv.includes('--drill-now');
 const root = fileURLToPath(new URL('.', import.meta.url));
-const out = `${root}dist`;
+// `--out=<dir>` builds elsewhere (the e2e tests use a dev build in dist-e2e next to the release dist).
+const outArg = process.argv.find((a) => a.startsWith('--out='));
+const out = outArg ? resolve(root, outArg.slice('--out='.length)) : `${root}dist`;
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/pages`, { recursive: true });
@@ -32,6 +35,7 @@ const entries = [
   { entryPoints: [`${root}src/main-world/clipboard-hook.ts`], outfile: `${out}/clipboard-hook.js`, format: 'iife' },
   { entryPoints: [`${root}src/pages/blocked.ts`], outfile: `${out}/pages/blocked.js`, format: 'iife' },
   { entryPoints: [`${root}src/pages/welcome.ts`], outfile: `${out}/pages/welcome.js`, format: 'iife' },
+  { entryPoints: [`${root}src/pages/options.ts`], outfile: `${out}/pages/options.js`, format: 'iife' },
 ];
 
 function copyStatic() {
@@ -41,6 +45,7 @@ function copyStatic() {
   cpSync(`${root}managed_schema.json`, `${out}/managed_schema.json`);
   cpSync(`${root}src/pages/blocked.html`, `${out}/pages/blocked.html`);
   cpSync(`${root}src/pages/welcome.html`, `${out}/pages/welcome.html`);
+  cpSync(`${root}src/pages/options.html`, `${out}/pages/options.html`);
   cpSync(`${root}src/pages/page.css`, `${out}/pages/page.css`);
   mkdirSync(`${out}/icons`, { recursive: true });
   for (const size of [16, 32, 48, 128]) cpSync(`${root}icons/icon-${size}.png`, `${out}/icons/icon-${size}.png`);

@@ -39,6 +39,10 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   // ADR-0013: top frame only; the service worker decides whether and which drill to show.
   z.object({ kind: z.literal('drillClaim') }).strict(),
   z.object({ kind: z.literal('drillOutcome'), outcome: z.enum(['failed', 'closed']) }).strict(),
+  // ADR-0015: options page only (checked against sender.url); saving is refused while managed.
+  z.object({ kind: z.literal('getSettings') }).strict(),
+  z.object({ kind: z.literal('saveSettings'), policy: Policy }).strict(),
+  z.object({ kind: z.literal('resetSettings') }).strict(),
 ]);
 export type ContentMessage = z.infer<typeof ContentMessage>;
 
@@ -50,5 +54,9 @@ export const BecCheckReply = z.object({ known: z.boolean(), lookalike: z.boolean
 export type BecCheckReply = z.infer<typeof BecCheckReply>;
 export const DrillClaimReply = z.object({ scenario: DrillScenario.nullable() }).strict();
 export type DrillClaimReply = z.infer<typeof DrillClaimReply>;
-export const WelcomeInfoReply = z.object({ privacyNoticeUrl: z.string().url().optional() }).strict();
+export const WelcomeInfoReply = z.object({ privacyNoticeUrl: z.string().url().optional(), managed: z.boolean().optional() }).strict();
 export type WelcomeInfoReply = z.infer<typeof WelcomeInfoReply>;
+export const SettingsReply = z.object({ managed: z.boolean(), policy: Policy }).strict();
+export type SettingsReply = z.infer<typeof SettingsReply>;
+export const SaveReply = z.object({ ok: z.boolean() }).strict();
+export type SaveReply = z.infer<typeof SaveReply>;

@@ -1,7 +1,7 @@
 // Managed configuration pushed by GPO / Intune / Google Admin (storage.managed).
 // Dev builds may fall back to storage.local `devManagedConfig` (ROADMAP S1-06).
 import { z } from 'zod';
-import { getItem } from '../shared/storage.js';
+import { getItem, setItem } from '../shared/storage.js';
 
 declare const __DEV__: boolean;
 
@@ -39,4 +39,22 @@ export async function readManagedConfig(): Promise<ManagedConfig | undefined> {
     if (dev.success) return dev.data;
   }
   return undefined;
+}
+
+/**
+ * Re-reads storage.managed and remembers whether this browser is managed. Called on every boot
+ * (install, startup, storage.managed change) and by the options page.
+ */
+export async function refreshManagedMode(): Promise<boolean> {
+  const managed = (await readManagedConfig()) !== undefined;
+  await setItem('managedMode', managed);
+  return managed;
+}
+
+/**
+ * Managed or personal (ADR-0015), from the remembered flag. The first storage.managed read of a
+ * browser session can take seconds, and pages ask for the policy as they load.
+ */
+export async function isManaged(): Promise<boolean> {
+  return (await getItem('managedMode')) ?? refreshManagedMode();
 }

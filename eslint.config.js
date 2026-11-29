@@ -21,7 +21,7 @@ const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].m
 }));
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/test-results/**', '**/playwright-report/**', '**/*.d.ts'] },
+  { ignores: ['**/dist/**', '**/dist-e2e/**', '**/node_modules/**', '**/coverage/**', '**/test-results/**', '**/playwright-report/**', '**/*.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   security.configs.recommended,

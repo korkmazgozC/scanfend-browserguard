@@ -8,26 +8,27 @@
     <link rel="icon" href="../icons/icon-32.png" />
     <link rel="stylesheet" href="page.css" />
   </head>
-  <body>
+  <body class="mono">
     <main class="panel">
       <div class="brand-row"><img class="logo" src="../icons/icon-48.png" alt="" width="24" height="24" /><div class="brand" data-i18n="brand"></div></div>
       <h1 data-i18n="welcome_title"></h1>
-      <p data-i18n="welcome_intro"></p>
+      <p id="intro" data-i18n="welcome_intro"></p>
       <h2 data-i18n="welcome_does_title"></h2>
       <ul>
         <li data-i18n="welcome_does_1"></li>
         <li data-i18n="welcome_does_2"></li>
         <li data-i18n="welcome_does_3"></li>
-        <li data-i18n="welcome_does_4"></li>
+        <li id="does4" data-i18n="welcome_does_4"></li>
       </ul>
       <h2 data-i18n="welcome_not_title"></h2>
       <ul>
         <li data-i18n="welcome_not_1"></li>
-        <li data-i18n="welcome_not_2"></li>
-        <li data-i18n="welcome_not_3"></li>
+        <li id="not2" data-i18n="welcome_not_2"></li>
+        <li id="not3" data-i18n="welcome_not_3"></li>
       </ul>
       <p><a id="notice" hidden target="_blank" rel="noopener noreferrer" data-i18n="welcome_notice_link"></a></p>
       <button id="ok" type="button" data-i18n="welcome_ok"></button>
+      <button id="settings" type="button" class="secondary" data-i18n="welcome_settings" hidden></button>
     </main>
     <script src="welcome.js"></script>
   </body>

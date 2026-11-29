@@ -7,7 +7,19 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const here = fileURLToPath(new URL('.', import.meta.url));
-const dist = join(here, '../../dist');
+/**
+ * Managed mode needs storage.managed, which only the OS policy store can provide; the dev build
+ * (dist-e2e) also reads `devManagedConfig` from storage.local, so most specs run on it. Personal
+ * mode (ADR-0015) runs on the release build (dist) with nothing configured.
+ */
+const builds = { managed: join(here, '../../dist-e2e'), personal: join(here, '../../dist') } as const;
+export type Mode = keyof typeof builds;
+const TEST_MANAGED_CONFIG = {
+  tenantId: '6f1d2b7e-8c1a-4b9e-9d2f-1a2b3c4d5e6f',
+  enrollmentToken: 'e2e-enrollment-token-not-real',
+  // Nothing listens there: enrollment fails fast and the events stay in the queue for the asserts.
+  apiBaseUrl: 'https://127.0.0.1:9',
+};
 const malicious = join(here, '../../../../test/malicious-pages');
 const fixture = (p: string) => readFileSync(p, 'utf8');
 
@@ -74,9 +86,10 @@ export const DEFAULT_TEST_POLICY = {
   clickfix: { enabled: true, action: 'block' },
 };
 
-export const test = base.extend<{ context: BrowserContext; sw: Worker; page: Page }>({
-  // eslint-disable-next-line no-empty-pattern
-  context: async ({}, use) => {
+export const test = base.extend<{ mode: Mode; context: BrowserContext; sw: Worker; page: Page }>({
+  mode: ['managed', { option: true }],
+  context: async ({ mode }, use) => {
+    const dist = builds[mode];
     const executablePath = chromiumPath();
     const context = await chromium.launchPersistentContext('', {
       // Without an explicit binary, 'chromium' picks the full browser in new headless mode; the
@@ -123,11 +136,21 @@ export const test = base.extend<{ context: BrowserContext; sw: Worker; page: Pag
     await use(context);
     await context.close();
   },
-  sw: async ({ context }, use) => {
+  sw: async ({ context, mode }, use) => {
     const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    await sw.evaluate(async (policy) => {
-      await chrome.storage.local.set({ policy: { policy, etag: 'test' }, blocklist: { version: 'test', domains: ['sbg-blocked.com'] } });
-    }, DEFAULT_TEST_POLICY);
+    if (mode === 'managed') {
+      await sw.evaluate(
+        async ([policy, cfg]) => {
+          await chrome.storage.local.set({
+            devManagedConfig: cfg,
+            managedMode: true,
+            policy: { policy, etag: 'test' },
+            blocklist: { version: 'test', domains: ['sbg-blocked.com'] },
+          });
+        },
+        [DEFAULT_TEST_POLICY, TEST_MANAGED_CONFIG] as const,
+      );
+    }
     await use(sw);
   },
   page: async ({ context, sw }, use) => {

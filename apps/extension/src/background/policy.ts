@@ -1,11 +1,17 @@
 import { DEFAULT_POLICY, type Policy } from '@sbg/contracts';
 import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
+import { isManaged } from './config.js';
 import { applyBlocklist } from './dnr.js';
 import { fetchBlocklist, fetchPolicy } from './transport.js';
 
-/** Last known policy; defaults until the first successful fetch (works offline). */
+/**
+ * The policy in force. Managed: the last policy from the server, defaults until the first
+ * successful fetch (works offline). Personal (ADR-0015): the options-page policy or defaults; a
+ * server policy left over from an earlier managed configuration no longer applies.
+ */
 export async function currentPolicy(): Promise<Policy> {
-  return (await getItem('policy'))?.policy ?? DEFAULT_POLICY;
+  if (await isManaged()) return (await getItem('policy'))?.policy ?? DEFAULT_POLICY;
+  return (await getItem('localPolicy')) ?? DEFAULT_POLICY;
 }
 
 export async function refreshPolicy(creds: DeviceCreds): Promise<void> {

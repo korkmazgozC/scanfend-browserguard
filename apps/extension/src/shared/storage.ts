@@ -48,6 +48,10 @@ const SCHEMAS = {
   /** ADR-0009: per-device HMAC key and digests of remembered web mail sender domains. */
   becKey: B64,
   becKnown: z.array(z.object({ e: z.string().max(24), n: z.array(z.string().max(24)).max(200) }).strict()).max(1000),
+  /** Personal mode (ADR-0015): policy chosen on the options page; ignored while managed. */
+  localPolicy: Policy,
+  /** Whether managed configuration was present at the last check (storage.managed is slow when cold). */
+  managedMode: z.boolean(),
   /** Dev builds only: stands in for storage.managed (ROADMAP S1-06). */
   devManagedConfig: z.unknown(),
 } as const;

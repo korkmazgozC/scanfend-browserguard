@@ -18,13 +18,14 @@ export interface FakeChrome {
   dynamicRules: unknown[];
   tabsUpdated: { tabId: number; url: string }[];
   alarms: Map<string, unknown>;
+  optionsOpened: number;
   api: unknown;
 }
 
 export const EXT_ID = 'abcdefghijklmnopabcdefghijklmnop';
 
 export function installFakeChrome(): FakeChrome {
-  const fake: FakeChrome = { store: {}, managed: {}, events: {}, dynamicRules: [], tabsUpdated: [], alarms: new Map(), api: undefined };
+  const fake: FakeChrome = { store: {}, managed: {}, events: {}, dynamicRules: [], tabsUpdated: [], alarms: new Map(), optionsOpened: 0, api: undefined };
   const ev = (name: string) => (fake.events[name] ??= new FakeEvent());
   const pick = (src: Record<string, unknown>, keys: string | string[] | null) => {
     if (keys === null) return { ...src };
@@ -42,7 +43,9 @@ export function installFakeChrome(): FakeChrome {
       onMessage: ev('onMessage'),
       OnInstalledReason: { INSTALL: 'install', UPDATE: 'update' },
       sendMessage: async () => undefined,
+      openOptionsPage: async () => void fake.optionsOpened++,
     },
+    action: { onClicked: ev('actionClicked') },
     storage: {
       local: {
         get: async (keys: string | string[] | null) => pick(fake.store, keys),

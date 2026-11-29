@@ -18,17 +18,17 @@
 
   "dlp_block_title": { "message": "Sensitive data blocked" },
   "dlp_block_body": {
-    "message": "Company policy does not allow this content to be sent to $TOOL$. Detected: $TYPES$.",
+    "message": "Your protection settings do not allow this content to be sent to $TOOL$. Detected: $TYPES$.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
   "dlp_warn_title": { "message": "Personal data warning" },
   "dlp_warn_body": {
-    "message": "This content is about to be sent to $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; the action is recorded.",
+    "message": "This content is about to be sent to $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; if your organisation manages this browser, the action is recorded.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
   "dlp_oversize_title": {"message": "Text too large to check"},
-  "dlp_oversize_block_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. Your organisation's policy does not allow sending it to $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}}},
-  "dlp_oversize_warn_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. If you are sure it contains no personal data, enter a reason to send it to $TOOL$; this is recorded.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_oversize_block_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. Your protection settings do not allow sending it to $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_oversize_warn_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. If you are sure it contains no personal data, enter a reason to send it to $TOOL$; if your organisation manages this browser, this is recorded.", "placeholders": {"tool": {"content": "$1"}}},
   "dlp_mask_title": { "message": "Personal data masked" },
   "dlp_mask_body": {
     "message": "Personal data in the content for $TOOL$ was replaced with (*): $TYPES$. Review the text before sending.",
@@ -39,9 +39,9 @@
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
 
-  "pw_reuse_title": { "message": "Your company password cannot be used here" },
+  "pw_reuse_title": { "message": "This password cannot be used here" },
   "pw_reuse_body": {
-    "message": "$DOMAIN$ is not your company sign-in page and you typed your company password here. Submission was blocked. If this was a mistake, change your password and tell your IT team.",
+    "message": "$DOMAIN$ is not the sign-in page this password belongs to, and you typed your sign-in password here. Submission was blocked. If this was a mistake, change your password; if it is a work account, also tell your IT team.",
     "placeholders": { "domain": { "content": "$1" } }
   },
 
@@ -85,7 +85,7 @@
   "welcome_intro": { "message": "Your company installed Scanfend Browser Guard in this browser. This page is shown only once." },
   "welcome_does_title": { "message": "What does it do?" },
   "welcome_does_1": { "message": "Warns or blocks when personal data such as Turkish ID numbers, IBANs or card numbers is pasted into AI tools (ChatGPT, Gemini, Copilot, etc.)." },
-  "welcome_does_2": { "message": "Detects your company password being typed on another site and fake sign-in pages." },
+  "welcome_does_2": { "message": "Detects your sign-in password being typed on another site and fake sign-in pages." },
   "welcome_does_3": { "message": "Stops pages from copying malicious commands to your clipboard (ClickFix)." },
   "welcome_does_4": { "message": "Reports which AI tools are used how often, and the installed extensions, to your company." },
   "welcome_not_title": { "message": "What does it NOT collect?" },
@@ -115,15 +115,54 @@
   "drill_clickfix_failed_body": { "message": "Your organisation showed this check for training. Nothing was copied to the clipboard and nothing ran.\n\nIn a real attack, the page secretly puts a command on your clipboard; with Win+R, Ctrl+V and Enter you run it yourself and install malware (ClickFix). No real verification ever asks you to use Win+R, Ctrl+V or a terminal. If you see such instructions, close the page and tell your IT team." },
   "drill_clickfix_closed_body": { "message": "Your organisation showed this check for training, and you did not follow the instructions.\n\nRemember: no real verification ever asks you to use Win+R, Ctrl+V or a terminal. This is a known attack technique (ClickFix)." },
 
-  "dlp_block_body_msg": { "message": "Company policy does not allow this content to be sent via $TOOL$. Detected: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_warn_body_msg": { "message": "This content is about to be sent via $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; the action is recorded.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_oversize_block_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. Your organisation's policy does not allow sending it via $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}} },
-  "dlp_oversize_warn_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. If you are sure it contains no personal data, enter a reason to send it via $TOOL$; this is recorded.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_block_body_msg": { "message": "Your protection settings do not allow this content to be sent via $TOOL$. Detected: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_warn_body_msg": { "message": "This content is about to be sent via $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; if your organisation manages this browser, the action is recorded.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_oversize_block_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. Your protection settings do not allow sending it via $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_oversize_warn_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. If you are sure it contains no personal data, enter a reason to send it via $TOOL$; if your organisation manages this browser, this is recorded.", "placeholders": {"tool": {"content": "$1"}} },
   "dlp_mask_body_msg": { "message": "Personal data in your $TOOL$ message was replaced with (*): $TYPES$. Review the text before sending.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
   "dlp_file_mask_body_msg": { "message": "The file was attached to your $TOOL$ message with personal data replaced by (*): $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
 
   "phish_tr_title_gov": { "message": "Possible fake government site" },
   "phish_tr_title_bank": { "message": "Possible fake bank page" },
   "phish_tr_title_cargo": { "message": "Possible fake delivery page" },
-  "phish_tr_title_ecommerce": { "message": "Possible fake shopping page" }
+  "phish_tr_title_ecommerce": { "message": "Possible fake shopping page" },
+
+  "opt_title": {"message": "Protection settings"},
+  "opt_personal_intro": {"message": "These settings are kept in this browser only and are never sent anywhere. Changes apply to pages you open or reload."},
+  "opt_managed_intro": {"message": "Your organisation manages protection in this browser; the settings come from the admin console and cannot be changed here."},
+  "opt_dlp_title": {"message": "Personal data (AI tools and messaging)"},
+  "opt_dlp_enabled": {"message": "Check text and files sent to AI tools"},
+  "opt_dlp_help": {"message": "Monitor: only notices. Warn: asks for a reason. Mask: replaces the value with asterisks. Block: does not send."},
+  "opt_type_tckn": {"message": "Turkish ID number"},
+  "opt_type_vkn": {"message": "Tax ID number"},
+  "opt_type_iban": {"message": "TR IBAN"},
+  "opt_type_card": {"message": "Card number"},
+  "opt_type_email_bulk": {"message": "Bulk e-mail list"},
+  "opt_type_phone_bulk": {"message": "Bulk phone list"},
+  "opt_monitor": {"message": "Monitor"},
+  "opt_warn": {"message": "Warn"},
+  "opt_mask": {"message": "Mask"},
+  "opt_block": {"message": "Block"},
+  "opt_oversize": {"message": "Text over 5 MB that cannot be checked"},
+  "opt_messaging": {"message": "Apply the same rules in WhatsApp Web and Telegram Web"},
+  "opt_pw_title": {"message": "Password protection"},
+  "opt_pw_enabled": {"message": "Block when my sign-in password is typed on another site"},
+  "opt_pw_idp": {"message": "Sign-in pages whose password is protected (one domain per line)"},
+  "opt_pw_allow": {"message": "Other sites where this password may be typed (one domain per line)"},
+  "opt_other_title": {"message": "Other protection"},
+  "opt_phishing": {"message": "Warn on fake sign-in, e-Devlet, bank and delivery pages"},
+  "opt_bec": {"message": "Warn on IBAN-change fraud in web mail"},
+  "opt_clickfix": {"message": "Check pages that write commands to the clipboard (ClickFix)"},
+  "opt_clickfix_action": {"message": "On a ClickFix page"},
+  "opt_save": {"message": "Save"},
+  "opt_reset": {"message": "Restore defaults"},
+  "opt_saved": {"message": "Saved. Reload open pages to apply."},
+  "opt_error": {"message": "The settings could not be saved. Reload the page and try again."},
+  "opt_bad_domains": {"message": "Invalid domain: $LIST$. Enter domain names only (e.g. login.example.com).", "placeholders": {"list": {"content": "$1"}}},
+  "opt_privacy": {"message": "Scanfend Browser Guard never sends your text, passwords or browsing history off your device."},
+  "welcome_intro_personal": {"message": "Scanfend Browser Guard now protects this browser. No account or server is needed; this page is shown only once."},
+  "welcome_does_4_personal": {"message": "To change what is warned about or blocked, click the toolbar icon to open the settings."},
+  "welcome_not_2_personal": {"message": "Your browsing history is not collected."},
+  "welcome_not_3_personal": {"message": "Nothing is sent anywhere: there is no server, account or sign-up."},
+  "welcome_settings": {"message": "Open settings"}
 }

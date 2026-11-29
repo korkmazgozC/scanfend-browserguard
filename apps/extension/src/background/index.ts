@@ -2,10 +2,20 @@
 // chrome.storage.local and driven by chrome.alarms (ARCHITECTURE "Service worker uykusu").
 import type { Event } from '@sbg/contracts';
 import { isWebmailHost } from '../shared/bec.js';
-import { ContentMessage, type BecCheckReply, type DrillClaimReply, type PolicyReply, type PwCheckReply, type WelcomeInfoReply } from '../shared/messages.js';
+import {
+  ContentMessage,
+  type BecCheckReply,
+  type DrillClaimReply,
+  type PolicyReply,
+  type PwCheckReply,
+  type SaveReply,
+  type SettingsReply,
+  type WelcomeInfoReply,
+} from '../shared/messages.js';
+import { PersonalPolicy } from '../shared/settings.js';
 import { errorCode, logCode } from '../shared/logger.js';
-import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
-import { readManagedConfig } from './config.js';
+import { getItem, removeItem, setItem, type DeviceCreds } from '../shared/storage.js';
+import { isManaged, readManagedConfig, refreshManagedMode } from './config.js';
 import { checkSenderDomain, learnSenderDomains } from './bec.js';
 import { blockedDomainFor } from './dnr.js';
 import { claimDrill, drillOutcome } from './drill.js';
@@ -48,7 +58,9 @@ async function credsOrUndefined(): Promise<DeviceCreds | undefined> {
 }
 
 async function record(event: Event | undefined): Promise<void> {
-  if (!event) return;
+  // Personal mode (ADR-0015): nothing is reported, so nothing is kept. This also keeps events from
+  // before a later enrollment from ever reaching an organisation.
+  if (!event || !(await isManaged())) return;
   const len = await enqueue(event);
   if (len >= FLUSH_THRESHOLD) void flush(credsOrUndefined);
 }
@@ -89,6 +101,7 @@ async function inventory(): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  await guarded('managed', async () => void (await refreshManagedMode()));
   await guarded('alarms', ensureAlarms);
   await guarded('policy', syncPolicy);
   if (await firstWithin('lastBootAt', BOOT_DEDUPE_MS)) await record(systemEvent('heartbeat'));
@@ -110,6 +123,8 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 
 chrome.runtime.onStartup.addListener(() => void boot());
+
+chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage().catch(() => undefined));
 
 chrome.storage.managed.onChanged.addListener(() => void boot());
 
@@ -172,7 +187,7 @@ async function aiVisitAllowed(senderUrl: string | undefined): Promise<boolean> {
   return true;
 }
 
-type Reply = PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | WelcomeInfoReply | undefined;
+type Reply = PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | WelcomeInfoReply | SettingsReply | SaveReply | undefined;
 
 async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const policy = await currentPolicy();
@@ -182,9 +197,25 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       return { policy };
     case 'getWelcomeInfo': {
       if (!isOwnPage(sender)) return undefined;
+      if (!(await isManaged())) return { managed: false };
       const url = policy.privacyNoticeUrl ?? (await readManagedConfig())?.privacyNoticeUrl;
-      return url ? { privacyNoticeUrl: url } : {};
+      return url ? { privacyNoticeUrl: url, managed: true } : { managed: true };
     }
+    // ADR-0015: the options page. An organisation's policy can never be changed from here.
+    case 'getSettings':
+      return isOwnPage(sender) ? { managed: await isManaged(), policy } : undefined;
+    case 'saveSettings': {
+      if (!isOwnPage(sender)) return undefined;
+      const parsed = PersonalPolicy.safeParse(msg.policy);
+      if (!parsed.success || (await refreshManagedMode())) return { ok: false };
+      await setItem('localPolicy', parsed.data);
+      return { ok: true };
+    }
+    case 'resetSettings':
+      if (!isOwnPage(sender)) return undefined;
+      if (await refreshManagedMode()) return { ok: false };
+      await removeItem('localPolicy');
+      return { ok: true };
     case 'event':
       if (msg.event.type === 'ai_usage' && !(await aiVisitAllowed(sender.url))) return undefined;
       await record(buildEvent(msg.event, sender.url));

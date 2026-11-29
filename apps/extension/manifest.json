@@ -9,6 +9,8 @@
   "permissions": ["storage", "alarms", "management", "declarativeNetRequest", "identity", "identity.email"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "__MSG_appName__", "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" } },
+  "options_ui": { "page": "pages/options.html", "open_in_tab": true },
   "storage": { "managed_schema": "managed_schema.json" },
   "content_scripts": [
     {

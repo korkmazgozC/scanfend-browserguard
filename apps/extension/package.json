@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "build:dev": "node build.mjs --dev",
     "dev": "node build.mjs --dev --watch",
-    "test:e2e": "playwright test"
+    "test:e2e": "node build.mjs && node build.mjs --dev --out=dist-e2e && playwright test"
   },
   "dependencies": {
     "@sbg/ai-catalog": "workspace:*",

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Scanfend Browser Guard</title>
+    <link rel="icon" href="../icons/icon-32.png" />
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body class="mono top">
+    <main class="panel wide">
+      <div class="brand-row"><img class="logo" src="../icons/icon-48.png" alt="" width="24" height="24" /><div class="brand" data-i18n="brand"></div></div>
+      <h1 data-i18n="opt_title"></h1>
+      <p id="mode-personal" class="muted" data-i18n="opt_personal_intro" hidden></p>
+      <p id="mode-managed" class="notice" data-i18n="opt_managed_intro" hidden></p>
+      <form id="settings" hidden>
+        <fieldset>
+          <legend data-i18n="opt_dlp_title"></legend>
+          <label class="check"><input type="checkbox" id="dlp-enabled" /> <span data-i18n="opt_dlp_enabled"></span></label>
+          <p class="muted" data-i18n="opt_dlp_help"></p>
+          <div id="actions" class="rows"></div>
+          <label class="row"><span data-i18n="opt_oversize"></span>
+            <select id="oversize"><option value="warn" data-i18n="opt_warn"></option><option value="block" data-i18n="opt_block"></option></select>
+          </label>
+          <label class="check"><input type="checkbox" id="messaging" /> <span data-i18n="opt_messaging"></span></label>
+        </fieldset>
+        <fieldset>
+          <legend data-i18n="opt_pw_title"></legend>
+          <label class="check"><input type="checkbox" id="pw-enabled" /> <span data-i18n="opt_pw_enabled"></span></label>
+          <label class="stack"><span data-i18n="opt_pw_idp"></span><textarea id="pw-idp" rows="3" spellcheck="false"></textarea></label>
+          <label class="stack"><span data-i18n="opt_pw_allow"></span><textarea id="pw-allow" rows="3" spellcheck="false"></textarea></label>
+        </fieldset>
+        <fieldset>
+          <legend data-i18n="opt_other_title"></legend>
+          <label class="check"><input type="checkbox" id="phishing-enabled" /> <span data-i18n="opt_phishing"></span></label>
+          <label class="check"><input type="checkbox" id="bec-enabled" /> <span data-i18n="opt_bec"></span></label>
+          <label class="check"><input type="checkbox" id="clickfix-enabled" /> <span data-i18n="opt_clickfix"></span></label>
+          <label class="row"><span data-i18n="opt_clickfix_action"></span>
+            <select id="clickfix-action"><option value="warn" data-i18n="opt_warn"></option><option value="block" data-i18n="opt_block"></option></select>
+          </label>
+        </fieldset>
+        <div class="buttons">
+          <button id="save" type="submit" data-i18n="opt_save"></button>
+          <button id="reset" type="button" class="secondary" data-i18n="opt_reset"></button>
+        </div>
+        <p id="status" class="muted" role="status" aria-live="polite"></p>
+      </form>
+      <p class="muted" data-i18n="opt_privacy"></p>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>
