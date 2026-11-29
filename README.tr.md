@@ -5,10 +5,11 @@
 
 [English](README.md) · **Türkçe**
 
-Kurumlar için ücretsiz, açık kaynak tarayıcı koruması; Türkiye için tasarlandı. Chrome ve Edge
-eklentisi, yapay zeka araçlarına kişisel veri sızıntısını, kimlik avını ve ClickFix saldırılarını
-**tarayıcıda, cihazda** durdurur. Kendi sunucunuzda çalışan küçük bir sunucu politikayı dağıtır ve
-olay sayılarını toplar; içeriği hiçbir zaman görmez.
+Bireyler ve kurumlar için ücretsiz, açık kaynak tarayıcı koruması; Türkiye için tasarlandı. Chrome
+ve Edge eklentisi, yapay zeka araçlarına kişisel veri ve gizli anahtar sızıntısını (yapıştırılan
+metin ve yüklenen Office dosyaları), kimlik avını ve ClickFix saldırılarını **tarayıcıda, cihazda**
+durdurur. Tek kişi için tek başına çalışır; kurumlar, politikayı dağıtan ve olay sayılarını toplayan
+küçük bir sunucuyu kendileri kurar. Sunucu içeriği hiçbir zaman görmez.
 
 <p>
   <img src="docs/store/screenshots/tr/01-dlp-block.png" alt="Yapay zeka sohbetine yapıştırılan kart numarası engellendi" width="49%">

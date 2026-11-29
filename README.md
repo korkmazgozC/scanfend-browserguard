@@ -5,10 +5,11 @@
 
 **English** · [Türkçe](README.tr.md)
 
-Free, open-source browser protection for organisations, built for Turkey. A Chrome and Edge
-extension stops personal-data leaks to AI tools, phishing and ClickFix attacks **in the browser, on
-the device**; a small self-hosted server distributes the policy and collects event counts, never
-content.
+Free, open-source browser protection for individuals and organisations, built for Turkey. A Chrome
+and Edge extension stops leaks of personal data and secret keys to AI tools (pasted text and
+uploaded Office files), phishing and ClickFix attacks **in the browser, on the device**. It works on
+its own for one person; organisations add a small self-hosted server that distributes the policy
+and collects event counts, never content.
 
 <p>
   <img src="docs/store/screenshots/en/01-dlp-block.png" alt="A card number pasted into an AI chat is blocked" width="49%">
