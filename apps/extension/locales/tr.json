@@ -9,6 +9,7 @@
   "type_card": { "message": "kart numarası" },
   "type_email_bulk": { "message": "toplu e-posta listesi" },
   "type_phone_bulk": { "message": "toplu telefon listesi" },
+  "type_secret": { "message": "gizli anahtar veya token" },
 
   "btn_ok": { "message": "Tamam" },
   "btn_cancel": { "message": "Vazgeç" },
@@ -21,21 +22,21 @@
     "message": "Koruma ayarları gereği bu içerik $TOOL$ aracına gönderilemez. Tespit edilen: $TYPES$.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
-  "dlp_warn_title": { "message": "Kişisel veri uyarısı" },
+  "dlp_warn_title": { "message": "Hassas veri uyarısı" },
   "dlp_warn_body": {
-    "message": "Bu içerik $TOOL$ aracına gönderilmek üzere ve kişisel veri içeriyor: $TYPES$. Gerçekten gerekliyse gerekçenizi yazarak devam edebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.",
+    "message": "Bu içerik $TOOL$ aracına gönderilmek üzere ve hassas veri içeriyor: $TYPES$. Gerçekten gerekliyse gerekçenizi yazarak devam edebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
   "dlp_oversize_title": {"message": "Metin denetlenemeyecek kadar büyük"},
-  "dlp_oversize_block_body": {"message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Koruma ayarları gereği $TOOL$ aracına gönderilemez. Metni bölerek deneyebilirsiniz.", "placeholders": {"tool": {"content": "$1"}}},
-  "dlp_oversize_warn_body": {"message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Kişisel veri içermediğinden eminseniz gerekçenizi yazarak $TOOL$ aracına gönderebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}}},
-  "dlp_mask_title": { "message": "Kişisel veriler maskelendi" },
+  "dlp_oversize_block_body": {"message": "Bu metin 5 MB sınırını aşıyor ve tamamı hassas veri açısından denetlenemiyor. Koruma ayarları gereği $TOOL$ aracına gönderilemez. Metni bölerek deneyebilirsiniz.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_oversize_warn_body": {"message": "Bu metin 5 MB sınırını aşıyor ve tamamı hassas veri açısından denetlenemiyor. Hassas veri içermediğinden eminseniz gerekçenizi yazarak $TOOL$ aracına gönderebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_mask_title": { "message": "Hassas veriler maskelendi" },
   "dlp_mask_body": {
-    "message": "$TOOL$ aracına giden içerikteki kişisel veriler (*) ile gizlendi: $TYPES$. Göndermeden önce metni kontrol edin.",
+    "message": "$TOOL$ aracına giden içerikteki hassas veriler (*) ile gizlendi: $TYPES$. Göndermeden önce metni kontrol edin.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
   "dlp_file_mask_body": {
-    "message": "Dosyadaki kişisel veriler (*) ile gizlenerek $TOOL$ aracına eklendi: $TYPES$.",
+    "message": "Dosyadaki hassas veriler (*) ile gizlenerek $TOOL$ aracına eklendi: $TYPES$.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
 
@@ -84,7 +85,7 @@
   "welcome_title": { "message": "Tarayıcınız artık korunuyor" },
   "welcome_intro": { "message": "Şirketiniz bu tarayıcıya Scanfend Browser Guard kurdu. Bu sayfa yalnızca bir kez gösterilir." },
   "welcome_does_title": { "message": "Ne yapar?" },
-  "welcome_does_1": { "message": "Yapay zeka araçlarına (ChatGPT, Gemini, Copilot vb.) TC kimlik no, IBAN, kart numarası gibi kişisel veriler yapıştırıldığında uyarır veya engeller." },
+  "welcome_does_1": { "message": "Yapay zeka araçlarına (ChatGPT, Gemini, Copilot vb.) TC kimlik no, IBAN, kart numarası gibi kişisel veriler veya SSH özel anahtarı, API anahtarı gibi gizli bilgiler yapıştırıldığında uyarır veya engeller." },
   "welcome_does_2": { "message": "Giriş şifrenizin başka bir sitede yazılmasını ve sahte giriş sayfalarını tespit eder." },
   "welcome_does_3": { "message": "Sayfaların panonuza zararlı komut kopyalamasını (ClickFix) engeller." },
   "welcome_does_4": { "message": "Hangi yapay zeka araçlarının kaç kez kullanıldığını ve kurulu eklentileri kuruma raporlar." },
@@ -116,11 +117,11 @@
   "drill_clickfix_closed_body": { "message": "Bu doğrulama kutusunu kurumunuz eğitim amacıyla gösterdi ve siz talimatları uygulamadınız.\n\nUnutmayın: hiçbir gerçek doğrulama sizden Win+R, Ctrl+V veya Terminal kullanmanızı istemez. Bu bilinen bir saldırı yöntemidir (ClickFix)." },
 
   "dlp_block_body_msg": { "message": "Koruma ayarları gereği bu içerik $TOOL$ üzerinden gönderilemez. Tespit edilen: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_warn_body_msg": { "message": "Bu içerik $TOOL$ üzerinden gönderilmek üzere ve kişisel veri içeriyor: $TYPES$. Gerçekten gerekliyse gerekçenizi yazarak devam edebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_oversize_block_body_msg": { "message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Koruma ayarları gereği $TOOL$ üzerinden gönderilemez. Metni bölerek deneyebilirsiniz.", "placeholders": {"tool": {"content": "$1"}} },
-  "dlp_oversize_warn_body_msg": { "message": "Bu metin 5 MB sınırını aşıyor ve tamamı kişisel veri açısından denetlenemiyor. Kişisel veri içermediğinden eminseniz gerekçenizi yazarak $TOOL$ üzerinden gönderebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}} },
-  "dlp_mask_body_msg": { "message": "$TOOL$ mesajınızdaki kişisel veriler (*) ile gizlendi: $TYPES$. Göndermeden önce metni kontrol edin.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_file_mask_body_msg": { "message": "Dosyadaki kişisel veriler (*) ile gizlenerek $TOOL$ mesajınıza eklendi: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_warn_body_msg": { "message": "Bu içerik $TOOL$ üzerinden gönderilmek üzere ve hassas veri içeriyor: $TYPES$. Gerçekten gerekliyse gerekçenizi yazarak devam edebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_oversize_block_body_msg": { "message": "Bu metin 5 MB sınırını aşıyor ve tamamı hassas veri açısından denetlenemiyor. Koruma ayarları gereği $TOOL$ üzerinden gönderilemez. Metni bölerek deneyebilirsiniz.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_oversize_warn_body_msg": { "message": "Bu metin 5 MB sınırını aşıyor ve tamamı hassas veri açısından denetlenemiyor. Hassas veri içermediğinden eminseniz gerekçenizi yazarak $TOOL$ üzerinden gönderebilirsiniz; tarayıcınız kurumunuzca yönetiliyorsa işlem kaydedilir.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_mask_body_msg": { "message": "$TOOL$ mesajınızdaki hassas veriler (*) ile gizlendi: $TYPES$. Göndermeden önce metni kontrol edin.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_file_mask_body_msg": { "message": "Dosyadaki hassas veriler (*) ile gizlenerek $TOOL$ mesajınıza eklendi: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
 
   "phish_tr_title_gov": { "message": "Olası sahte kamu sitesi" },
   "phish_tr_title_bank": { "message": "Olası sahte banka sayfası" },
@@ -130,7 +131,7 @@
   "opt_title": {"message": "Koruma ayarları"},
   "opt_personal_intro": {"message": "Bu ayarlar yalnızca bu tarayıcıda saklanır ve hiçbir yere gönderilmez. Değişiklikler yeni açılan veya yenilenen sayfalarda geçerli olur."},
   "opt_managed_intro": {"message": "Bu tarayıcıdaki korumayı kurumunuz yönetiyor; ayarlar yönetim konsolundan gelir ve burada değiştirilemez."},
-  "opt_dlp_title": {"message": "Kişisel veri (yapay zeka araçları ve mesajlaşma)"},
+  "opt_dlp_title": {"message": "Hassas veri (yapay zeka araçları ve mesajlaşma)"},
   "opt_dlp_enabled": {"message": "Yapay zeka araçlarına gönderilen metni ve dosyaları denetle"},
   "opt_dlp_help": {"message": "İzle: yalnızca fark eder. Uyar: gerekçe ister. Maskele: değeri yıldızlarla değiştirir. Engelle: göndermez."},
   "opt_type_tckn": {"message": "TC kimlik no"},
@@ -139,6 +140,7 @@
   "opt_type_card": {"message": "Kart numarası"},
   "opt_type_email_bulk": {"message": "Toplu e-posta listesi"},
   "opt_type_phone_bulk": {"message": "Toplu telefon listesi"},
+  "opt_type_secret": {"message": "Gizli anahtar ve token (SSH özel anahtarı, API anahtarı)"},
   "opt_monitor": {"message": "İzle"},
   "opt_warn": {"message": "Uyar"},
   "opt_mask": {"message": "Maskele"},

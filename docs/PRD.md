@@ -32,7 +32,7 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 ### F2 — GenAI DLP
 - Katalogdaki AI sitelerinde: yapıştırma, yazılan metnin gönderimi (Enter / gönder butonu),
   dosya seçimi, sürükle-bırak.
-- Dedektörler: TCKN, VKN, TR IBAN, kart (Luhn), toplu e-posta (≥5), toplu telefon (≥5).
+- Dedektörler: TCKN, VKN, TR IBAN, kart (Luhn), toplu e-posta (≥5), toplu telefon (≥5), gizli anahtar ve token (ADR-0017).
 - Eylemler (politika ile, veri tipine göre): `monitor`, `warn` (gerekçe sorulur, devam
   edilebilir), `mask` (değerler `***` ile değiştirilerek yapıştırılır), `block`.
 - Dosyalar: MVP'de sadece metin tabanlı dosyalar (`.txt`, `.csv`, `.json`, `.md`) ≤ 2 MB

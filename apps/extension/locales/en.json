@@ -9,6 +9,7 @@
   "type_card": { "message": "card number" },
   "type_email_bulk": { "message": "bulk e-mail list" },
   "type_phone_bulk": { "message": "bulk phone list" },
+  "type_secret": { "message": "secret key or token" },
 
   "btn_ok": { "message": "OK" },
   "btn_cancel": { "message": "Cancel" },
@@ -21,21 +22,21 @@
     "message": "Your protection settings do not allow this content to be sent to $TOOL$. Detected: $TYPES$.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
-  "dlp_warn_title": { "message": "Personal data warning" },
+  "dlp_warn_title": { "message": "Sensitive data warning" },
   "dlp_warn_body": {
-    "message": "This content is about to be sent to $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; if your organisation manages this browser, the action is recorded.",
+    "message": "This content is about to be sent to $TOOL$ and contains sensitive data: $TYPES$. If it is really necessary, enter a reason to continue; if your organisation manages this browser, the action is recorded.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
   "dlp_oversize_title": {"message": "Text too large to check"},
-  "dlp_oversize_block_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. Your protection settings do not allow sending it to $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}}},
-  "dlp_oversize_warn_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. If you are sure it contains no personal data, enter a reason to send it to $TOOL$; if your organisation manages this browser, this is recorded.", "placeholders": {"tool": {"content": "$1"}}},
-  "dlp_mask_title": { "message": "Personal data masked" },
+  "dlp_oversize_block_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for sensitive data. Your protection settings do not allow sending it to $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_oversize_warn_body": {"message": "This text exceeds the 5 MB limit and cannot be fully checked for sensitive data. If you are sure it contains no sensitive data, enter a reason to send it to $TOOL$; if your organisation manages this browser, this is recorded.", "placeholders": {"tool": {"content": "$1"}}},
+  "dlp_mask_title": { "message": "Sensitive data masked" },
   "dlp_mask_body": {
-    "message": "Personal data in the content for $TOOL$ was replaced with (*): $TYPES$. Review the text before sending.",
+    "message": "Sensitive data in the content for $TOOL$ was replaced with (*): $TYPES$. Review the text before sending.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
   "dlp_file_mask_body": {
-    "message": "The file was attached to $TOOL$ with personal data replaced by (*): $TYPES$.",
+    "message": "The file was attached to $TOOL$ with sensitive data replaced by (*): $TYPES$.",
     "placeholders": { "tool": { "content": "$1" }, "types": { "content": "$2" } }
   },
 
@@ -84,7 +85,7 @@
   "welcome_title": { "message": "Your browser is now protected" },
   "welcome_intro": { "message": "Your company installed Scanfend Browser Guard in this browser. This page is shown only once." },
   "welcome_does_title": { "message": "What does it do?" },
-  "welcome_does_1": { "message": "Warns or blocks when personal data such as Turkish ID numbers, IBANs or card numbers is pasted into AI tools (ChatGPT, Gemini, Copilot, etc.)." },
+  "welcome_does_1": { "message": "Warns or blocks when personal data such as Turkish ID numbers, IBANs or card numbers, or secrets such as SSH private keys and API keys, are pasted into AI tools (ChatGPT, Gemini, Copilot, etc.)." },
   "welcome_does_2": { "message": "Detects your sign-in password being typed on another site and fake sign-in pages." },
   "welcome_does_3": { "message": "Stops pages from copying malicious commands to your clipboard (ClickFix)." },
   "welcome_does_4": { "message": "Reports which AI tools are used how often, and the installed extensions, to your company." },
@@ -116,11 +117,11 @@
   "drill_clickfix_closed_body": { "message": "Your organisation showed this check for training, and you did not follow the instructions.\n\nRemember: no real verification ever asks you to use Win+R, Ctrl+V or a terminal. This is a known attack technique (ClickFix)." },
 
   "dlp_block_body_msg": { "message": "Your protection settings do not allow this content to be sent via $TOOL$. Detected: $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_warn_body_msg": { "message": "This content is about to be sent via $TOOL$ and contains personal data: $TYPES$. If it is really necessary, enter a reason to continue; if your organisation manages this browser, the action is recorded.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_oversize_block_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. Your protection settings do not allow sending it via $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}} },
-  "dlp_oversize_warn_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for personal data. If you are sure it contains no personal data, enter a reason to send it via $TOOL$; if your organisation manages this browser, this is recorded.", "placeholders": {"tool": {"content": "$1"}} },
-  "dlp_mask_body_msg": { "message": "Personal data in your $TOOL$ message was replaced with (*): $TYPES$. Review the text before sending.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
-  "dlp_file_mask_body_msg": { "message": "The file was attached to your $TOOL$ message with personal data replaced by (*): $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_warn_body_msg": { "message": "This content is about to be sent via $TOOL$ and contains sensitive data: $TYPES$. If it is really necessary, enter a reason to continue; if your organisation manages this browser, the action is recorded.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_oversize_block_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for sensitive data. Your protection settings do not allow sending it via $TOOL$. Try splitting it up.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_oversize_warn_body_msg": { "message": "This text exceeds the 5 MB limit and cannot be fully checked for sensitive data. If you are sure it contains no sensitive data, enter a reason to send it via $TOOL$; if your organisation manages this browser, this is recorded.", "placeholders": {"tool": {"content": "$1"}} },
+  "dlp_mask_body_msg": { "message": "Sensitive data in your $TOOL$ message was replaced with (*): $TYPES$. Review the text before sending.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
+  "dlp_file_mask_body_msg": { "message": "The file was attached to your $TOOL$ message with sensitive data replaced by (*): $TYPES$.", "placeholders": {"tool": {"content": "$1"}, "types": {"content": "$2"}} },
 
   "phish_tr_title_gov": { "message": "Possible fake government site" },
   "phish_tr_title_bank": { "message": "Possible fake bank page" },
@@ -130,7 +131,7 @@
   "opt_title": {"message": "Protection settings"},
   "opt_personal_intro": {"message": "These settings are kept in this browser only and are never sent anywhere. Changes apply to pages you open or reload."},
   "opt_managed_intro": {"message": "Your organisation manages protection in this browser; the settings come from the admin console and cannot be changed here."},
-  "opt_dlp_title": {"message": "Personal data (AI tools and messaging)"},
+  "opt_dlp_title": {"message": "Sensitive data (AI tools and messaging)"},
   "opt_dlp_enabled": {"message": "Check text and files sent to AI tools"},
   "opt_dlp_help": {"message": "Monitor: only notices. Warn: asks for a reason. Mask: replaces the value with asterisks. Block: does not send."},
   "opt_type_tckn": {"message": "Turkish ID number"},
@@ -139,6 +140,7 @@
   "opt_type_card": {"message": "Card number"},
   "opt_type_email_bulk": {"message": "Bulk e-mail list"},
   "opt_type_phone_bulk": {"message": "Bulk phone list"},
+  "opt_type_secret": {"message": "Secret keys and tokens (SSH private key, API key)"},
   "opt_monitor": {"message": "Monitor"},
   "opt_warn": {"message": "Warn"},
   "opt_mask": {"message": "Mask"},

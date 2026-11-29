@@ -6,6 +6,7 @@ import {
   Action,
   DATA_TYPES,
   DrillScenario,
+  configuredAction,
   MAX_DRILL_DAYS,
   PolicyInput,
   type ConsoleMe,
@@ -219,7 +220,7 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
                 <span>{t(`data_${dt}`)}</span>
                 <select
                   name={`dlp.actions.${dt}`}
-                  value={p.dlp.actions[dt] ?? 'monitor'}
+                  value={configuredAction(p, dt)}
                   onChange={(e) => set({ ...p, dlp: { ...p.dlp, actions: { ...p.dlp.actions, [dt]: Action.parse(e.target.value) } } })}
                 >
                   {Action.options.map((a) => (

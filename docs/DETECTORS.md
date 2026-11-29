@@ -71,6 +71,24 @@ ile doğrulanmalı (fixture'a konmaz, tek seferlik manuel kontrol).
 - `phone_bulk`: ≥ 5 farklı TR cep telefonu: `(?:\+?90|0)?\s?5\d{2}\s?\d{3}\s?\d{2}\s?\d{2}`.
 - Sayım tek bir değer olarak (1) raporlanır; tek tek adres sayısı raporlanmaz.
 
+## Gizli anahtar ve token (`secret`, ADR-0017)
+
+`src/secrets.ts`. Değer değil yalnızca konum döner; sayım adet olarak raporlanır.
+
+- PEM özel anahtarı: `-----BEGIN (… ){0,3}PRIVATE KEY( BLOCK)?-----` başlığından bitiş satırına
+  kadar (en fazla 20.000 karakter); bitiş satırı yoksa başlığı izleyen base64 gövde.
+- PuTTY özel anahtar dosyası: `PuTTY-User-Key-File-N:` başlığından `Private-MAC` satırının sonuna.
+- Önekli tokenlar: `AKIA`/`ASIA` + 16, `gh[pousr]_` + 36+, `github_pat_`, `glpat-`,
+  `xox[abposr]-`, `AIza` + 35, `[sr]k_live_`, `sk-` + 20+, JWT (`eyJ….eyJ….…`).
+- Parolalı adres: `şema://kullanıcı:parola@…` (adresin tamamı).
+- Açık anahtar (`ssh-ed25519`, `ssh-rsa`, `BEGIN PUBLIC KEY`) ve sertifika **yakalanmaz**.
+- Gizli bilginin içindeki rakamlar ve e-posta biçimli parçalar diğer türlere sayılmaz.
+- Varsayılan eylem `warn`; bu türden önce kaydedilmiş politikalarda da `warn` (`configuredAction`).
+
+Test vektörleri kaynakta anahtar biçiminde yazılmaz; testler onları çalışma anında parçalardan
+ve dolgu gövdelerden birleştirir (gitleaks ve semgrep gizli bilgi taraması için). Hiçbiri gerçek
+bir anahtar değildir.
+
 ## Test vektörleri (kodla üretildi ve doğrulandı; gerçek kişi/hesap değildir)
 
 | Tip | Geçerli | Geçersiz (son hane değiştirildi) |

@@ -63,6 +63,7 @@
   "data_card": "Kart",
   "data_email_bulk": "Toplu e-posta",
   "data_phone_bulk": "Toplu telefon",
+  "data_secret": "Gizli anahtar / token",
   "action_monitor": "İzle",
   "action_warn": "Uyar",
   "action_warn_override": "Uyarı aşıldı",

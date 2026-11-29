@@ -63,6 +63,7 @@
   "data_card": "Card",
   "data_email_bulk": "Bulk e-mail",
   "data_phone_bulk": "Bulk phone",
+  "data_secret": "Secret key / token",
   "action_monitor": "Monitor",
   "action_warn": "Warn",
   "action_warn_override": "Warning overridden",

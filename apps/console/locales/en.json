@@ -59,6 +59,7 @@
   "data_card": "Card",
   "data_email_bulk": "Bulk e-mail",
   "data_phone_bulk": "Bulk phone",
+  "data_secret": "Secret key / token",
   "detail_reason": "Reason: {0}",
   "detail_file": "File: .{0}, {1} KB",
   "detail_extensions": "{0} extensions",

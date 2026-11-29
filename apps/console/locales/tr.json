@@ -59,6 +59,7 @@
   "data_card": "Kart",
   "data_email_bulk": "Toplu e-posta",
   "data_phone_bulk": "Toplu telefon",
+  "data_secret": "Gizli anahtar / token",
   "detail_reason": "Gerekçe: {0}",
   "detail_file": "Dosya: .{0}, {1} KB",
   "detail_extensions": "{0} eklenti",

@@ -4,6 +4,21 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [Unreleased]
+
+### Added
+
+- Secret detector (ADR-0017): SSH and other private keys, PuTTY key files, AWS, GitHub, GitLab,
+  Slack, Google, Stripe and `sk-` API keys, JWTs and URLs with a password pasted into AI tools.
+  Public keys and certificates are ignored. Default action: warn, also under policies saved before
+  this type existed.
+
+### Changed
+
+- Warning cards say "sensitive data" instead of "personal data".
+- Organisations: update the server before or together with the extension; an older server
+  rejects a whole event batch that counts secrets, and the extension drops such a batch.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

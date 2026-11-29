@@ -54,7 +54,7 @@ describe('buildReport', () => {
       ['chatgpt', 14],
       ['gemini', 3],
     ]);
-    expect(m.dlpTotals).toEqual({ tckn: 12, vkn: 0, iban: 3, card: 2, email_bulk: 0, phone_bulk: 0 });
+    expect(m.dlpTotals).toEqual({ tckn: 12, vkn: 0, iban: 3, card: 2, email_bulk: 0, phone_bulk: 0, secret: 0 });
   });
 
   it('lists messaging apps (ADR-0011) by name, marked as messaging, and never as AI tools', () => {

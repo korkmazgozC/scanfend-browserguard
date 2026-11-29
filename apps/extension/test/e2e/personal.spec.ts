@@ -48,3 +48,12 @@ test('a bad domain is named and nothing is saved', async ({ page, sw }) => {
   await expect(page.locator('#status')).toContainText('https://nope/');
   expect(await sw.evaluate(async () => (await chrome.storage.local.get('localPolicy')).localPolicy)).toBeUndefined();
 });
+
+test('a secret key pasted into an AI tool asks for a reason by default (ADR-0017)', async ({ page }) => {
+  await page.goto('https://chatgpt.com/');
+  // Assembled at run time so the source holds no token-shaped literal for secret scanners.
+  const token = ['gh', 'p_', 'AbCdEf0123'.repeat(4).slice(0, 36)].join('');
+  await pasteText(page, '#prompt-textarea', `deploy token: ${token}`);
+  await expect.poll(() => cardShown(page)).toBe(1);
+  await expect(page.locator('#prompt-textarea')).toHaveValue('');
+});

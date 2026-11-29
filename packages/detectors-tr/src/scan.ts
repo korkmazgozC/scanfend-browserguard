@@ -1,6 +1,7 @@
+import { findSecrets } from './secrets.js';
 import { isValidCard, isValidIban, isValidTckn, isValidVkn } from './validators.js';
 
-export type DataType = 'tckn' | 'vkn' | 'iban' | 'card' | 'email_bulk' | 'phone_bulk';
+export type DataType = 'tckn' | 'vkn' | 'iban' | 'card' | 'email_bulk' | 'phone_bulk' | 'secret';
 /** Position only — the matched value is never returned. */
 export interface Match {
   type: DataType;
@@ -56,7 +57,11 @@ export function scan(input: string, opts?: { maxChars?: number }): ScanResult {
   const text = truncated ? input.slice(0, maxChars) : input;
   const matches: Match[] = [];
   const counts: Counts = {};
+  // Digits inside a key or token are part of the secret, not a separate ID or card number.
+  const secrets = findSecrets(text);
+  const inSecret = (start: number, end: number) => secrets.some((s) => start >= s.start && end <= s.end);
   const add = (type: DataType, start: number, end: number) => {
+    if (type !== 'secret' && inSecret(start, end)) return;
     matches.push({ type, start, end });
     counts[type] = (counts[type] ?? 0) + 1;
   };
@@ -79,8 +84,10 @@ export function scan(input: string, opts?: { maxChars?: number }): ScanResult {
     cardRe.lastIndex = m.index + Math.max(len, 1);
   }
 
-  bulk(text, RE_EMAIL, 'email_bulk', (v) => (/\.[A-Za-z]{2,}$/.test(v) ? v.toLowerCase() : null), matches, counts);
-  bulk(text, RE_PHONE, 'phone_bulk', (v) => v.replace(/\D/g, '').slice(-10), matches, counts);
+  for (const s of secrets) add('secret', s.start, s.end);
+
+  bulk(text, RE_EMAIL, 'email_bulk', (v) => (/\.[A-Za-z]{2,}$/.test(v) ? v.toLowerCase() : null), matches, counts, inSecret);
+  bulk(text, RE_PHONE, 'phone_bulk', (v) => v.replace(/\D/g, '').slice(-10), matches, counts, inSecret);
 
   matches.sort((a, b) => a.start - b.start);
   return { counts, matches, truncated };
@@ -94,12 +101,13 @@ function bulk(
   key: (value: string) => string | null,
   matches: Match[],
   counts: Counts,
+  skip: (start: number, end: number) => boolean,
 ): void {
   const found: Match[] = [];
   const distinct = new Set<string>();
   for (const m of text.matchAll(re)) {
     const k = key(m[0]);
-    if (k === null) continue;
+    if (k === null || skip(m.index, m.index + m[0].length)) continue;
     distinct.add(k);
     found.push({ type, start: m.index, end: m.index + m[0].length });
   }

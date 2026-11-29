@@ -1,5 +1,5 @@
 // Options page form <-> policy (ADR-0015). Values are read and written only via .value / .checked.
-import { Action, DataType, isHostname, type Policy } from '@sbg/contracts';
+import { Action, DataType, configuredAction, isHostname, type Policy } from '@sbg/contracts';
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -18,7 +18,7 @@ export function parseDomains(text: string): { domains: string[]; invalid: string
 
 export function fillForm(doc: Document, policy: Policy, readOnly: boolean): void {
   checkbox(doc, 'dlp-enabled').checked = policy.dlp.enabled;
-  for (const type of DataType.options) field(doc, `act-${type}`).value = policy.dlp.actions[type] ?? 'monitor';
+  for (const type of DataType.options) field(doc, `act-${type}`).value = configuredAction(policy, type);
   field(doc, 'oversize').value = policy.dlp.oversize ?? 'block';
   checkbox(doc, 'messaging').checked = policy.dlp.messaging !== false;
   checkbox(doc, 'pw-enabled').checked = policy.password.enabled;

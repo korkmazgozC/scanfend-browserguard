@@ -81,7 +81,7 @@ Admin console. Users cannot remove or disable it.
 
 | Protection | Description |
 | --- | --- |
-| **Data leaks to AI tools (DLP)** | Turkish national ID numbers, tax IDs, TR IBANs, card numbers, and bulk email addresses or phone numbers pasted, dropped, submitted or uploaded as text files to ChatGPT, Gemini, Copilot, Claude and the other catalogued tools. The action is set per data type: **monitor, warn** (asks for a reason), **mask** or **block**. Text up to 5 MB is scanned in full. For larger text the policy decides (default: block). |
+| **Data leaks to AI tools (DLP)** | Turkish national ID numbers, tax IDs, TR IBANs, card numbers, bulk email addresses or phone numbers, and secrets (SSH private keys, API keys and tokens; public keys are ignored) pasted, dropped, submitted or uploaded as text files to ChatGPT, Gemini, Copilot, Claude and the other catalogued tools. The action is set per data type: **monitor, warn** (asks for a reason), **mask** or **block**. Text up to 5 MB is scanned in full. For larger text the policy decides (default: block). |
 | **Data leaks in messaging** | The same rules apply in the **WhatsApp Web** and **Telegram Web** message box (the message box only; the search box and chats are not read). It can be turned off separately in the policy. These events do not count as AI usage. |
 | **Phishing** | Sites imitating your corporate sign-in page (Microsoft, Google) are flagged. **Turkey pack:** pages that imitate e-Devlet and other government sites, banks, delivery and e-commerce companies and ask for a password, national ID, card or SMS code are flagged with the brand's name. Blocklisted domains are redirected to the extension's block page before they load. |
 | **IBAN-change fraud** | In Gmail and Outlook on the web, opening an email that says "our account number has changed" and gives a new IBAN shows a warning; it warns again if the sender's domain looks like one you have corresponded with (e.g. `tedarikcii.com.tr`). Copying the IBAN shows one more reminder. Sender domains are kept only on the device, as digests. |
@@ -289,7 +289,7 @@ above Medium**. The riskiest are listed first. No extension content or browsing 
 | Setting | Description |
 | --- | --- |
 | **Mode** | `Enforce` (normal) or `Monitor only` (trial: DLP records but does not block) |
-| **DLP: action per data type** | Separately for national ID, tax ID, IBAN, card, bulk email, bulk phone: Monitor / Warn / Mask / Block |
+| **DLP: action per data type** | Separately for national ID, tax ID, IBAN, card, bulk email, bulk phone, secret keys and tokens: Monitor / Warn / Mask / Block |
 | **DLP: text over 5 MB** | Large text that cannot be fully scanned: Block (recommended) or Warn |
 | **DLP: messaging apps** | Apply the same rules in WhatsApp Web and Telegram Web (on by default) |
 | **Allowed AI tools** | Tools your organisation has approved. DLP still runs; they show as "allowed" in the report. |

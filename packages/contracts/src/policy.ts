@@ -53,7 +53,7 @@ export const DEFAULT_POLICY: Policy = {
   mode: 'enforce',
   dlp: {
     enabled: true,
-    actions: { tckn: 'warn', vkn: 'warn', iban: 'warn', card: 'block', email_bulk: 'warn', phone_bulk: 'warn' },
+    actions: { tckn: 'warn', vkn: 'warn', iban: 'warn', card: 'block', email_bulk: 'warn', phone_bulk: 'warn', secret: 'warn' },
     allowedAiTools: [],
     oversize: 'block',
   },
@@ -66,10 +66,21 @@ export const DEFAULT_POLICY: Policy = {
   clickfix: { enabled: true, action: 'block' },
 };
 
+/**
+ * Action for data types added after a policy was saved (ADR-0017): a policy from an older console
+ * or options page has no entry for them, and a new protection should not start silent.
+ */
+const LATER_TYPE_DEFAULTS: Partial<Record<DataType, Action>> = { secret: 'warn' };
+
+/** The action configured for a type; a missing entry means `monitor`, except for later types. */
+export function configuredAction(policy: Policy, type: DataType): Action {
+  return policy.dlp.actions[type] ?? LATER_TYPE_DEFAULTS[type] ?? 'monitor';
+}
+
 /** In monitor_only mode every action degrades to `monitor`. */
 export function effectiveAction(policy: Policy, type: DataType): Action {
   if (policy.mode === 'monitor_only') return 'monitor';
-  return policy.dlp.actions[type] ?? 'monitor';
+  return configuredAction(policy, type);
 }
 
 const ACTION_RANK: Record<Action, number> = { monitor: 0, warn: 1, mask: 2, block: 3 };

@@ -1,6 +1,6 @@
 // Report model -> layout-independent blocks (headings, paragraphs, tables) in TR or EN.
 // Kept separate from the PDF renderer so the content can be tested as plain strings.
-import { DATA_TYPES, type Action, type DataType } from '@sbg/contracts';
+import { DATA_TYPES, configuredAction, type Action, type DataType } from '@sbg/contracts';
 import en from '../../locales/en.json';
 import tr from '../../locales/tr.json';
 import { topPermissions } from '../lib/extension-risk.js';
@@ -158,8 +158,8 @@ export function reportBlocks(m: ReportModel, lang: ReportLang): Block[] {
     [t('report_setting_mode'), t(`report_mode_${cur.mode}`), t(`report_mode_${sug.mode}`)],
     ...DATA_TYPES.map((d) => [
       `DLP: ${dataLabel(d)}`,
-      actionLabel(cur.dlp.actions[d] ?? 'monitor'),
-      actionLabel((sug.dlp.actions[d] ?? 'monitor') satisfies Action),
+      actionLabel(configuredAction(cur, d)),
+      actionLabel(configuredAction(sug, d) satisfies Action),
     ]),
     [t('report_setting_password'), onOff(cur.password.enabled), onOff(sug.password.enabled)],
     [t('report_setting_phishing'), onOff(cur.phishing.enabled), onOff(sug.phishing.enabled)],

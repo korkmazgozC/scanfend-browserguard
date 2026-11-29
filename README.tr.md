@@ -82,7 +82,7 @@ Eklenti kurum yöneticisi tarafından grup ilkesi (GPO), Intune veya Google Yön
 
 | Koruma | Açıklama |
 | --- | --- |
-| **Yapay zekaya veri sızıntısı (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer araçlara TC kimlik no, vergi kimlik no, TR IBAN, kart numarası, toplu e-posta veya telefon yapıştırılması, sürüklenmesi, gönderilmesi ya da metin dosyası olarak yüklenmesi. Veri türü başına eylem seçilir: **izle, uyar** (gerekçe ister), **maskele** veya **engelle**. 5 MB'a kadar metnin tamamı taranır. Daha büyük metne politika karar verir (varsayılan: engelle). |
+| **Yapay zekaya veri sızıntısı (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer araçlara TC kimlik no, vergi kimlik no, TR IBAN, kart numarası, toplu e-posta veya telefon ile gizli bilgilerin (SSH özel anahtarı, API anahtarı ve token; açık anahtarlar hariç) yapıştırılması, sürüklenmesi, gönderilmesi ya da metin dosyası olarak yüklenmesi. Veri türü başına eylem seçilir: **izle, uyar** (gerekçe ister), **maskele** veya **engelle**. 5 MB'a kadar metnin tamamı taranır. Daha büyük metne politika karar verir (varsayılan: engelle). |
 | **Mesajlaşmada veri sızıntısı** | Aynı kurallar **WhatsApp Web** ve **Telegram Web** mesaj kutusunda da uygulanır (yalnızca mesaj kutusu; arama kutusu ve sohbet içeriği okunmaz). Politikadan ayrıca kapatılabilir. Olaylar yapay zeka kullanımına sayılmaz. |
 | **Kimlik avı** | Kurumsal oturum açma sayfanızı (Microsoft, Google) taklit eden siteler işaretlenir. **Türkiye paketi:** e-Devlet ve kamu siteleri, bankalar, kargo ve e-ticaret firmalarını taklit edip şifre, T.C. kimlik no, kart veya SMS kodu isteyen sayfalar markanın adıyla uyarılır. Engel listesindeki alan adları açılmadan eklentinin engelleme sayfasına yönlendirilir. |
 | **IBAN değişikliği dolandırıcılığı** | Gmail ve Outlook web postasında "hesap numaramız değişti" diyen ve yeni bir IBAN veren e-posta açıldığında uyarı çıkar; gönderen alan adı daha önce yazıştığınız bir alan adına benziyorsa (ör. `tedarikcii.com.tr`) ayrıca uyarır. IBAN'ı kopyalarken bir kez daha hatırlatır. Gönderen alan adları yalnızca cihazda, özet olarak tutulur. |
@@ -289,7 +289,7 @@ türüne göre sunucuda hesaplanır: **70 ve üstü Yüksek** (kırmızı), **40
 | Ayar | Açıklama |
 | --- | --- |
 | **Mod** | `Uygula` (normal) veya `Yalnızca izle` (deneme: DLP engellemez, yalnızca kaydeder) |
-| **DLP: veri türüne göre eylem** | TCKN, VKN, IBAN, kart, toplu e-posta, toplu telefon için ayrı ayrı: İzle / Uyar / Maskele / Engelle |
+| **DLP: veri türüne göre eylem** | TCKN, VKN, IBAN, kart, toplu e-posta, toplu telefon, gizli anahtar ve token için ayrı ayrı: İzle / Uyar / Maskele / Engelle |
 | **DLP: 5 MB üstü metin** | Tam taranamayan büyük metin: Engelle (önerilen) veya Uyar |
 | **DLP: mesajlaşma uygulamaları** | Aynı kuralları WhatsApp Web ve Telegram Web'de de uygula (varsayılan açık) |
 | **İzinli yapay zeka araçları** | Kurumun onayladığı araçlar. DLP yine çalışır, raporda "izinli" görünür. |

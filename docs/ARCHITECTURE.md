@@ -109,7 +109,7 @@ export const Event = z.object({
   aiTool: z.string().max(64).optional(),  // katalog anahtarı
   action: z.enum(['monitor', 'warn', 'warn_override', 'mask', 'block']).optional(),
   channel: z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation', 'copy']).optional(),
-  counts: z.record(z.enum(['tckn', 'vkn', 'iban', 'card', 'email_bulk', 'phone_bulk']), z.number().int().min(0).max(10000)).optional(),
+  counts: z.record(z.enum(['tckn', 'vkn', 'iban', 'card', 'email_bulk', 'phone_bulk', 'secret']), z.number().int().min(0).max(10000)).optional(),
   overrideReason: z.string().max(200).optional(), // kullanıcının yazdığı gerekçe
   fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int() }).optional(),
   extensions: z.array(z.object({
@@ -188,7 +188,7 @@ export const Policy = z.object({
   mode: z.enum(['monitor_only', 'enforce']),   // Gölge AI Raporu = monitor_only
   dlp: z.object({
     enabled: z.boolean(),
-    actions: z.record(z.enum(['tckn','vkn','iban','card','email_bulk','phone_bulk']), Action),
+    actions: z.record(z.enum(['tckn','vkn','iban','card','email_bulk','phone_bulk','secret']), Action),
     allowedAiTools: z.array(z.string()),      // bu araçlarda DLP yine çalışır, sadece "izinli" raporlanır
     oversize: z.enum(['warn', 'block']).optional(), // 5 MB üstü metin (tam taranamaz); yoksa block
     messaging: z.boolean().optional(),        // ADR-0011: WhatsApp/Telegram Web'de de uygula; yoksa açık

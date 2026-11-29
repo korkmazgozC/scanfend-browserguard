@@ -78,7 +78,7 @@ export const DEFAULT_TEST_POLICY = {
   mode: 'enforce',
   dlp: {
     enabled: true,
-    actions: { tckn: 'warn', vkn: 'warn', iban: 'mask', card: 'block', email_bulk: 'warn', phone_bulk: 'warn' },
+    actions: { tckn: 'warn', vkn: 'warn', iban: 'mask', card: 'block', email_bulk: 'warn', phone_bulk: 'warn', secret: 'warn' },
     allowedAiTools: [],
   },
   password: { enabled: true, idpDomains: ['login.microsoftonline.com', 'accounts.google.com'], allowDomains: [] },

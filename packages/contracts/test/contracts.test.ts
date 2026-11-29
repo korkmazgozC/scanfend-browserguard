@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConsolePlan, DEFAULT_POLICY, activeSeats, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
+import { ConsolePlan, DEFAULT_POLICY, configuredAction, effectiveAction, activeSeats, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
 
 const base = { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', type: 'heartbeat', ts: '2026-11-24T10:00:00.000Z' };
 
@@ -44,6 +44,16 @@ describe('Policy', () => {
   it('picks strictest action, monitor_only downgrades', () => {
     expect(strictestAction(DEFAULT_POLICY, ['tckn', 'card'])).toBe('block');
     expect(strictestAction(DEFAULT_POLICY, [])).toBe('monitor');
+  });
+  it('warns on secrets by default, also under a policy saved before the type existed (ADR-0017)', () => {
+    expect(DEFAULT_POLICY.dlp.actions.secret).toBe('warn');
+    const older = { ...DEFAULT_POLICY.dlp.actions };
+    delete older.secret;
+    const policy = { ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, actions: older } };
+    expect(configuredAction(policy, 'secret')).toBe('warn');
+    expect(configuredAction({ ...policy, dlp: { ...policy.dlp, actions: {} } }, 'tckn')).toBe('monitor');
+    expect(effectiveAction({ ...policy, mode: 'monitor_only' }, 'secret')).toBe('monitor');
+    expect(Event.safeParse({ ...base, counts: { secret: 2 } }).success).toBe(true);
     expect(strictestAction({ ...DEFAULT_POLICY, mode: 'monitor_only' }, ['card'])).toBe('monitor');
   });
 });

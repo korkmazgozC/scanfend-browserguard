@@ -86,7 +86,7 @@ export const HIGH_RISK = EXTENSION_RISK_HIGH;
 
 const messagingApp = (key: string) => MESSAGING_CATALOG.find((t) => t.domains.includes(key));
 const toolName = (key: string): string => AI_CATALOG.find((t) => t.key === key)?.name ?? messagingApp(key)?.name ?? key;
-const zero = (): Record<DataType, number> => ({ tckn: 0, vkn: 0, iban: 0, card: 0, email_bulk: 0, phone_bulk: 0 });
+const zero = (): Record<DataType, number> => ({ tckn: 0, vkn: 0, iban: 0, card: 0, email_bulk: 0, phone_bulk: 0, secret: 0 });
 
 /** Strictest of two actions. */
 const RANK: Record<Action, number> = { monitor: 0, warn: 1, mask: 2, block: 3 };
@@ -100,6 +100,7 @@ const SUGGESTED_MIN: Record<DataType, Action> = {
   vkn: 'warn',
   email_bulk: 'warn',
   phone_bulk: 'warn',
+  secret: 'block',
 };
 
 export function buildReport(raw: ReportRaw, range: ReportRange, generatedAt: Date): ReportModel {

@@ -207,7 +207,7 @@ test.describe('Extension update / reload with tabs open', () => {
     const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as { nodes: Array<{ name?: { value?: unknown } }> };
     const names = nodes.map((n) => String(n.name?.value ?? '')).join(' | ');
     expect(names).not.toMatch(/dlp_warn_title|btn_continue|reason_label/);
-    expect(names).toMatch(/Kişisel veri uyarısı|Personal data warning/);
+    expect(names).toMatch(/Hassas veri uyarısı|Sensitive data warning/);
   });
 });
 

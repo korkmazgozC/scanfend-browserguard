@@ -28,7 +28,7 @@ describe('i18n fallback', () => {
   it('falls back to the bundled Turkish text in an orphaned content script', () => {
     orphaned();
     vi.stubGlobal('navigator', { language: 'tr-TR' });
-    expect(t('dlp_warn_title')).toBe('Kişisel veri uyarısı');
+    expect(t('dlp_warn_title')).toBe('Hassas veri uyarısı');
     expect(t('dlp_warn_body', ['Google Gemini', 'TC kimlik no (1)'])).toContain('Google Gemini aracına');
     expect(t('dlp_warn_body', ['Google Gemini', 'TC kimlik no (1)'])).toContain('TC kimlik no (1)');
     expect(t('dlp_warn_body', ['x', 'y'])).not.toMatch(/\$[A-Z0-9_]+\$/);
@@ -37,9 +37,9 @@ describe('i18n fallback', () => {
   it('uses English for an English browser and Turkish (default_locale) otherwise', () => {
     orphaned();
     vi.stubGlobal('navigator', { language: 'en-GB' });
-    expect(t('dlp_warn_title')).toBe('Personal data warning');
+    expect(t('dlp_warn_title')).toBe('Sensitive data warning');
     vi.stubGlobal('navigator', { language: 'de-DE' });
-    expect(t('dlp_warn_title')).toBe('Kişisel veri uyarısı');
+    expect(t('dlp_warn_title')).toBe('Hassas veri uyarısı');
   });
 
   it('every DLP card body has a messaging variant (ADR-0011) with the same placeholders', () => {
