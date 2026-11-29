@@ -1,12 +1,15 @@
 {
   "name": "@sbg/db",
   "version": "0.1.0",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "description": "PostgreSQL 16 migrations (plain SQL) and a tiny migration runner.",
   "main": "./src/migrate.ts",
   "types": "./src/migrate.ts",
-  "exports": { ".": "./src/migrate.ts" },
+  "exports": {
+    ".": "./src/migrate.ts"
+  },
   "scripts": {
     "migrate": "node src/migrate.ts"
   },

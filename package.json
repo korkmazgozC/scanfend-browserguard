@@ -1,6 +1,7 @@
 {
   "name": "scanfend-browser-guard",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@12.3.4",
   "engines": {
