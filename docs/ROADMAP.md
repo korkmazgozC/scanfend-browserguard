@@ -192,6 +192,18 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     Gerçek sunucu ve alan adıyla doğrulama S1-08'e bağlı.
 - [ ] **F2-10 Mağaza yayını** (Chrome Web Store, Edge Add-ons; `docs/store/README.md`)
   - Hesaplar ve gönderim bakımcıda; yayından sonra mağaza kimlikleri DEPLOYMENT.md'ye eklenir.
+- [x] **F2-11 Gizli anahtar ve token dedektörü** (ADR-0017)
+  - Kabul: özel anahtarlar ve önekli tokenlar yakalanır, açık anahtar yakalanmaz; varsayılan uyar,
+    eski politikalarda da uyar; test vektörleri gizli bilgi taramasına takılmaz; %100 dal kapsamı.
+  - Durum (2026-11-29): v0.3.0 ile yayında.
+- [x] **F2-12 Sunucuda olay bazlı doğrulama**
+  - Kabul: geçersiz tek olay paketi düşürmez; bilinmeyen sayım anahtarları atılıp olay saklanır;
+    yanıtta `rejected`.
+- [x] **F2-13 Office ve OpenDocument dosyalarının taranması** (ADR-0018)
+  - Kabul: `.docx/.xlsx/.pptx/.odt/.ods/.odp` cihazda okunur; zip bombası ve bozuk dosya
+    taranamadı sayılır; maskele → engelle; e2e testi.
+- [ ] **F2-14 Saha testi** (`docs/SAHA-TESTI.md`): gerçek sunucu + alan adı + yedekten geri
+  yükleme, yönetilen cihazda zorunlu kurulum ve otomatik güncelleme, imza anahtarı yedeği.
 
 Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
 bağımsız pentest, AiTM tespiti.
