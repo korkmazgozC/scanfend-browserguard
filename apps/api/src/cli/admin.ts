@@ -14,7 +14,7 @@ const ENTRA_ISSUER = /^https:\/\/login\.microsoftonline\.com\/[0-9a-f-]{36}\/v2\
 
 export const USAGE = `Scanfend Browser Guard - operator CLI
 
-  tenant:create "<company name>"                         create a tenant on a ${TRIAL_DAYS}-day, ${TRIAL_SEATS}-user trial, print its id
+  tenant:create "<company name>" [--trial]               create a tenant (unlimited; --trial: ${TRIAL_DAYS}-day, ${TRIAL_SEATS}-user trial), print its id
   tenant:list                                            list tenants
   admin:invite <tenantId> <google|issuer> <email> <role> invite a console admin (role: owner|admin|viewer)
   admin:list <tenantId>                                  list admins and whether 2FA is set up
@@ -60,7 +60,7 @@ const Seats = z
   .refine((n) => n >= 1 && n <= MAX_SEATS, `seats must be 1..${MAX_SEATS}`);
 
 export type Command =
-  | { kind: 'tenant:create'; name: string }
+  | { kind: 'tenant:create'; name: string; trial: boolean }
   | { kind: 'tenant:list' }
   | { kind: 'admin:invite'; tenantId: string; issuer: string; email: string; role: Role }
   | { kind: 'admin:list'; tenantId: string }
@@ -72,8 +72,12 @@ export type Command =
 
 export type Parsed = { ok: true; cmd: Command } | { ok: false; error: string };
 
+const TenantName = z.string().trim().min(1).max(200);
+
 const SCHEMAS = {
-  'tenant:create': z.tuple([z.string().trim().min(1).max(200)]).transform(([name]) => ({ kind: 'tenant:create' as const, name })),
+  'tenant:create': z
+    .union([z.tuple([TenantName]), z.tuple([TenantName, z.literal('--trial')])])
+    .transform(([name, flag]) => ({ kind: 'tenant:create' as const, name, trial: flag === '--trial' })),
   'tenant:list': z.tuple([]).transform(() => ({ kind: 'tenant:list' as const })),
   'admin:invite': z
     .tuple([Uuid, Issuer, Email, Role])
@@ -106,7 +110,12 @@ export async function runCommand(db: Query, cmd: Command, out: (line: string) =>
       const r = await db.query<{ id: string }>('INSERT INTO tenants (name) VALUES ($1) RETURNING id', [cmd.name]);
       const id = r.rows[0]?.id;
       await db.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'operator', 'tenant.create', '')", [id]);
-      // ADR-0014: every new tenant starts on the trial.
+      out(`tenantId: ${id ?? ''}`);
+      // ADR-0014 (2026-11-29): self-hosted tenants are unlimited; the hosted service opens trials.
+      if (!cmd.trial) {
+        out('plan: none (unlimited)');
+        return;
+      }
       const plan = await db.query<{ ends_at: Date }>(
         `INSERT INTO tenant_plans (tenant_id, plan, seat_limit, ends_at)
          VALUES ($1, 'trial', $2, now() + make_interval(days => $3)) RETURNING ends_at`,
@@ -116,7 +125,6 @@ export async function runCommand(db: Query, cmd: Command, out: (line: string) =>
         id,
         `trial:${TRIAL_SEATS}`,
       ]);
-      out(`tenantId: ${id ?? ''}`);
       out(`trial: ${TRIAL_SEATS} users until ${plan.rows[0]?.ends_at.toISOString() ?? ''}`);
       return;
     }

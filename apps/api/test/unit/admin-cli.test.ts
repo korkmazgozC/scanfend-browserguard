@@ -6,7 +6,8 @@ describe('admin CLI parseCommand', () => {
   const T = '7d3f2f43-5b52-4b38-9a4f-6a4e3d4b2c10';
 
   it('parses every command', () => {
-    expect(parseCommand(['tenant:create', 'Örnek A.Ş.'])).toEqual({ ok: true, cmd: { kind: 'tenant:create', name: 'Örnek A.Ş.' } });
+    expect(parseCommand(['tenant:create', 'Örnek A.Ş.'])).toEqual({ ok: true, cmd: { kind: 'tenant:create', name: 'Örnek A.Ş.', trial: false } });
+    expect(parseCommand(['tenant:create', 'Örnek A.Ş.', '--trial'])).toEqual({ ok: true, cmd: { kind: 'tenant:create', name: 'Örnek A.Ş.', trial: true } });
     expect(parseCommand(['tenant:list'])).toEqual({ ok: true, cmd: { kind: 'tenant:list' } });
     expect(parseCommand(['admin:invite', T, 'google', 'Owner@Gmail.com', 'owner'])).toEqual({
       ok: true,
@@ -33,6 +34,8 @@ describe('admin CLI parseCommand', () => {
       ['tenant:create'],
       ['tenant:create', ''],
       ['tenant:create', 'x'.repeat(201)],
+      ['tenant:create', 'x', '--trail'],
+      ['tenant:create', 'x', '--trial', 'y'],
       ['admin:invite', 'not-a-uuid', 'google', 'a@b.co', 'owner'],
       ['admin:invite', T, 'http://insecure.example', 'a@b.co', 'owner'],
       ['admin:invite', T, 'https://login.microsoftonline.com/common/v2.0', 'a@b.co', 'owner'],

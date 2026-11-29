@@ -37,7 +37,8 @@ Yeni tablo `tenant_plans` (kiracı başına tek satır, RLS'li):
 Uygulama rolü (`sbg_app`) bu tabloyu **yalnızca okur**. Yazma, sahip bağlantısıyla çalışan
 operatör komutlarıyla yapılır (`dist/admin.js`):
 
-- `tenant:create "<ad>"`: kiracıyı deneme planıyla açar.
+- `tenant:create "<ad>" [--trial]`: kiracıyı açar; plansız (sınırsız), `--trial` ile deneme planıyla
+  (2026-11-29 ekine bakın).
 - `plan:set <tenantId> <trial|standard|enterprise> <cihaz> <YYYY-AA-GG>`: plan verilen günün
   sonunda (İstanbul saati) biter.
 - `plan:clear <tenantId>`: planı kaldırır (sınırsız). `plan:show <tenantId>`: durum ve etkin
@@ -136,3 +137,13 @@ Kullanıcı kararıyla koltuk **cihaz değil kullanıcı** olarak sayılır (§2
   403 `seat_limit_reached` alır.
 - Konsol ve operatör komutu "etkin cihaz" yerine "kullanıcı" gösterir.
 
+
+## Ek (2026-11-29): açık kaynak, kendi kurulumu sınırsız
+
+Depo AGPL-3.0 ile herkese açılıyor (kullanıcı kararı). Kendi sunucusunu kuran kurum ücretsiz ve
+sınırsız kullanabilmeli:
+
+- `tenant:create "<ad>"` artık plan satırı yazmaz: kiracı sınırsızdır, süre ve kullanıcı sınırı yoktur.
+- Deneme yalnızca barındırılan hizmette, operatörün bilinçli seçimiyle açılır:
+  `tenant:create "<ad>" --trial` (30 gün, 25 kullanıcı; §1).
+- Plan, sınır ve salt okunur konsol mekanizması değişmedi; yalnızca varsayılan değişti.

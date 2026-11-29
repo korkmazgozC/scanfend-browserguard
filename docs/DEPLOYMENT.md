@@ -55,12 +55,14 @@ Scanfend sunucusunda (operatör) bir kez çalıştırılır:
 cd /opt/sbg
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
 
-sbg-admin tenant:create "Örnek A.Ş."                                # → tenantId, 30 günlük 25 kullanıcılık deneme
+sbg-admin tenant:create "Örnek A.Ş."                                # → tenantId (kendi kurulumu: sınırsız)
 sbg-admin admin:invite <tenantId> google it@ornek.com.tr owner      # veya Entra issuer adresi
 sbg-admin token:create <tenantId> 90                                # → enrollmentToken (bir kez gösterilir)
 ```
 
-Satın alınca planı güncelleyin (ADR-0014). Plan verilen günün sonunda (İstanbul saati) biter:
+Kendi kurulumunuzda plan gerekmez: kiracı sınırsızdır. Barındırılan hizmette deneme
+`tenant:create "<ad>" --trial` ile açılır; satın alınca planı güncelleyin (ADR-0014). Plan verilen
+günün sonunda (İstanbul saati) biter:
 
 ```bash
 sbg-admin plan:set <tenantId> standard 250 2027-12-01             # plan, kullanıcı sınırı, son gün

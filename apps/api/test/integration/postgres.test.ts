@@ -795,8 +795,9 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect((await enroll(token)).statusCode).toBe(401);
       await expect(run('token:revoke', tokenId)).rejects.toBeInstanceOf(CliError);
       const audit = await owner.query<{ action: string }>('SELECT action FROM audit_log WHERE tenant_id = $1 ORDER BY id', [tenantId]);
-      expect(audit.rows.map((r) => r.action)).toEqual(['tenant.create', 'plan.update', 'admin.invite', 'enrollment_token.create', 'enrollment_token.revoke']);
-      expect((await run('tenant:list')).some((l) => l.startsWith(`${tenantId}  Gamma Ltd.  (1 devices, trial:25 until `))).toBe(true);
+      // Self-hosted default: no plan row, so no limit and no end date.
+      expect(audit.rows.map((r) => r.action)).toEqual(['tenant.create', 'admin.invite', 'enrollment_token.create', 'enrollment_token.revoke']);
+      expect(await run('tenant:list')).toContain(`${tenantId}  Gamma Ltd.  (1 devices, unlimited)`);
     });
 
     describe('ADR-0014: plans, seat limit, trial', () => {
@@ -931,7 +932,7 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
         expect((await consoleStore.planInfo(expired.id)).plan?.endsAt.getTime()).toBeLessThan(Date.now() - 14 * 86_400_000);
       });
 
-      it('operator CLI: tenant:create starts a 30-day trial; plan:set ends after the Istanbul day; plan:clear makes it unlimited', async () => {
+      it('operator CLI: tenant:create is unlimited, --trial starts a 30-day trial; plan:set ends after the Istanbul day; plan:clear makes it unlimited', async () => {
         const run = async (...argv: string[]) => {
           const parsed = parseCommand(argv);
           if (!parsed.ok) throw new Error(parsed.error);
@@ -939,7 +940,11 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
           await runCommand(owner, parsed.cmd, (l) => out.push(l));
           return out;
         };
-        const created = await run('tenant:create', 'Delta A.Ş.');
+        const free = await run('tenant:create', 'Epsilon Ltd.');
+        expect(free[1]).toBe('plan: none (unlimited)');
+        expect(await run('plan:show', free[0]?.replace('tenantId: ', '') ?? '')).toEqual(['unlimited · 0 active users']);
+
+        const created = await run('tenant:create', 'Delta A.Ş.', '--trial');
         const tenantId = created[0]?.replace('tenantId: ', '') ?? '';
         expect(created[1]).toMatch(/^trial: 25 users until /);
         const trial = await owner.query<{ plan: string; seat_limit: number; days: number }>(
