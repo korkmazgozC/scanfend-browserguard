@@ -130,42 +130,62 @@ describe('API routes (in-memory store)', () => {
       expect(tooMany.statusCode).toBe(400);
     });
 
-    it('rejects unknown fields on the batch and on events with 400', async () => {
-      const extraOnEvent = await signedInject(app, {
-        method: 'POST',
-        url: '/api/v1/events',
-        body: { events: [makeEvent({ text: 'pasted content' })] },
-        ...device,
-      });
+    it('rejects unknown fields on the batch with 400', async () => {
       const extraOnBatch = await signedInject(app, {
         method: 'POST',
         url: '/api/v1/events',
         body: { events: [makeEvent()], tenantId: randomUUID() },
         ...device,
       });
-      const fullUrl = await signedInject(app, {
+      const notArray = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: 'x' }, ...device });
+      for (const r of [extraOnBatch, notArray]) expect(r.statusCode).toBe(400);
+      expect(store.events.size).toBe(0);
+    });
+
+    it('skips an invalid event without losing the rest of the batch', async () => {
+      const good = makeEvent();
+      const res = await signedInject(app, {
         method: 'POST',
         url: '/api/v1/events',
-        body: { events: [makeEvent({ domain: 'https://example.com/path' })] },
+        body: {
+          events: [
+            makeEvent({ text: 'pasted content' }),
+            makeEvent({ domain: 'https://example.com/path' }),
+            makeEvent({ type: 'some_future_type' }),
+            'not an event',
+            good,
+          ],
+        },
         ...device,
       });
-      for (const r of [extraOnEvent, extraOnBatch, fullUrl]) expect(r.statusCode).toBe(400);
-      expect(store.events.size).toBe(0);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ accepted: 1, stored: 1, rejected: 4 });
+      expect([...store.events.values()].map((v) => v.event.id)).toEqual([good.id]);
+      expect(JSON.stringify([...store.events.values()])).not.toContain('pasted content');
+    });
+
+    it('drops count keys of data types it does not know and keeps the event (newer extensions)', async () => {
+      const e = makeEvent({ type: 'dlp', action: 'warn', counts: { tckn: 1, some_future_type: 3 } });
+      const long = makeEvent({ type: 'dlp', action: 'warn', counts: { ['x'.repeat(100)]: 1 } });
+      const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [e, long] }, ...device });
+      expect(res.json()).toEqual({ accepted: 2, stored: 2, rejected: 0 });
+      expect([...store.events.values()].find((v) => v.event.id === e.id)?.event.counts).toEqual({ tckn: 1 });
+      expect(JSON.stringify([...store.events.values()])).not.toContain('some_future_type');
     });
 
     it('is idempotent on event id', async () => {
       const e = makeEvent();
       const a = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [e] }, ...device });
       const b = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [e] }, ...device });
-      expect(a.json()).toEqual({ accepted: 1, stored: 1 });
-      expect(b.json()).toEqual({ accepted: 1, stored: 0 });
+      expect(a.json()).toEqual({ accepted: 1, stored: 1, rejected: 0 });
+      expect(b.json()).toEqual({ accepted: 1, stored: 0, rejected: 0 });
     });
 
     it('acknowledges but does not store events outside the retention/clock window', async () => {
       const old = makeEvent({ ts: new Date(Date.now() - 91 * 24 * 3600 * 1000).toISOString() });
       const future = makeEvent({ ts: new Date(Date.now() + 3600 * 1000).toISOString() });
       const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [old, future] }, ...device });
-      expect(res.json()).toEqual({ accepted: 2, stored: 0 });
+      expect(res.json()).toEqual({ accepted: 2, stored: 0, rejected: 0 });
     });
 
     it('rate-limits per device', async () => {

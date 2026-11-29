@@ -1,11 +1,33 @@
-import { CLOCK_SKEW_MS, EventBatch } from '@sbg/contracts';
+import { CLOCK_SKEW_MS, DATA_TYPES, Event, MAX_BATCH } from '@sbg/contracts';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
+import { z } from 'zod';
 import { requireDevice } from '../auth/device.js';
 import type { Store } from '../db/store.js';
 import { sendError } from '../lib/errors.js';
 import type { RateLimiter } from '../lib/rate-limit.js';
 
 export const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** The envelope is strict; each event is checked on its own so one bad event cannot sink a batch. */
+const IncomingBatch = z.object({ events: z.array(z.unknown()).min(1).max(MAX_BATCH) }).strict();
+const KNOWN_COUNTS = new Set<string>(DATA_TYPES);
+
+/**
+ * Count keys of data types this server does not know yet (a newer extension) are dropped, so the
+ * rest of the event is kept. Only the key set changes: every other field is still validated
+ * strictly by `Event`, and an unknown key name is never stored.
+ */
+function parseIncomingEvent(raw: unknown): Event | undefined {
+  if (typeof raw === 'object' && raw !== null && 'counts' in raw) {
+    const counts: unknown = raw.counts;
+    if (typeof counts === 'object' && counts !== null && !Array.isArray(counts)) {
+      const known = Object.fromEntries(Object.entries(counts).filter(([k]) => KNOWN_COUNTS.has(k)));
+      raw = { ...raw, counts: known };
+    }
+  }
+  const parsed = Event.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
 
 export interface EventsDeps {
   store: Store;
@@ -24,18 +46,22 @@ export function registerEvents(app: FastifyInstance, deps: EventsDeps): void {
       return sendError(request, reply, 429, 'rate_limited');
     }
 
-    const parsed = EventBatch.safeParse(request.body);
+    const parsed = IncomingBatch.safeParse(request.body);
     if (!parsed.success) return sendError(request, reply, 400, 'invalid_request');
+    const valid = parsed.data.events.map(parseIncomingEvent).filter((e): e is Event => e !== undefined);
+    // Rejected events are acknowledged, not stored: a retry could never make them valid.
+    const rejected = parsed.data.events.length - valid.length;
+    if (rejected > 0) request.log.warn({ rejected }, 'events rejected');
 
     // Events outside [now - 90 days, now + skew] are acknowledged but not stored: older ones are
     // past retention, future ones come from a broken clock. Acknowledging stops endless retries.
     const t = deps.now();
-    const events = parsed.data.events.filter((e) => {
+    const events = valid.filter((e) => {
       const ts = Date.parse(e.ts);
       return ts >= t - RETENTION_MS && ts <= t + CLOCK_SKEW_MS;
     });
 
     const stored = await deps.store.ingestEvents(device, events);
-    return { accepted: parsed.data.events.length, stored };
+    return { accepted: valid.length, stored, rejected };
   });
 }

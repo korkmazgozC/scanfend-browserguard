@@ -4,6 +4,15 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [Unreleased]
+
+### Changed
+
+- API: one invalid event no longer rejects the whole batch. Events are checked one by one; an
+  invalid one is acknowledged and skipped, and count keys of data types the server does not know
+  yet (sent by a newer extension) are dropped while the rest of the event is kept. The response
+  adds `rejected`.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

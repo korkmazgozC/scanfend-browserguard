@@ -40,7 +40,7 @@ describe('device HMAC authentication', () => {
       ...device,
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ accepted: 1, stored: 1 });
+    expect(res.json()).toEqual({ accepted: 1, stored: 1, rejected: 0 });
   });
 
   it('rejects a bad signature with 401', async () => {

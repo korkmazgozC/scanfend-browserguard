@@ -361,8 +361,8 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
         ],
       };
       const send = () => signedInject(app, { method: 'POST', url: '/api/v1/events', deviceId: B.deviceId, secret: B.deviceSecret, body: batch });
-      expect((await send()).json()).toEqual({ accepted: 3, stored: 3 });
-      expect((await send()).json()).toEqual({ accepted: 3, stored: 0 });
+      expect((await send()).json()).toEqual({ accepted: 3, stored: 3, rejected: 0 });
+      expect((await send()).json()).toEqual({ accepted: 3, stored: 0, rejected: 0 });
 
       const usage = await owner.query<{ visits: number; user_email: string }>(
         "SELECT visits, user_email FROM ai_usage_daily WHERE tenant_id = $1 AND ai_tool = 'claude'",

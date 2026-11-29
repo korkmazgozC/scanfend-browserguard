@@ -134,7 +134,7 @@ sayfa başlığı, DOM parçası.
 | --- | --- | --- |
 | `POST /api/v1/enroll` | enrollmentToken | `{tenantId, enrollmentToken, deviceInfo}` → `{deviceId, deviceSecret}`; plan reddederse 403 `seat_limit_reached` / `plan_expired` (ADR-0014) |
 | `GET /api/v1/policy` | cihaz | Güncel politika + `etag`; `If-None-Match` destekler |
-| `POST /api/v1/events` | cihaz | `EventBatch`; 200 olaya kadar; cihaz başı 60 istek/dk |
+| `POST /api/v1/events` | cihaz | `EventBatch`; 200 olaya kadar; cihaz başı 60 istek/dk. Zarf katıdır (400); olaylar tek tek doğrulanır, geçersiz olan kaydedilmeden atlanır, `counts` içindeki bilinmeyen veri türü anahtarları düşürülür (yeni eklenti, eski sunucu). Yanıt: `{ accepted, stored, rejected }` |
 | `GET /api/v1/intel/blocklist` | cihaz | Kiracıya özel + genel engel listesi, sürümlü |
 | `/api/v1/console/*` | OIDC oturumu + RBAC | Konsol uçları |
 | `GET /api/v1/console/devices?health=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet |
