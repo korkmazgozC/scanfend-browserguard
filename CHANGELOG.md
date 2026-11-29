@@ -4,7 +4,7 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-11-29
 
 ### Added
 
