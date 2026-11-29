@@ -46,6 +46,7 @@ Perplexity, Grok, Mistral. Metni mesaj kutusuna **yapıştırın** (Ctrl+V). Var
 | 1.6 | `20433218149 TR820082101034131647525535 4969653287101222` | Hiçbir şey olmaz (kontrol hanesi geçersiz) | yok |
 | 1.7 | Kart numarasını **yazıp** Enter'a basın | Mesaj gönderilmez, engel kartı | `dlp` / `block` |
 | 1.8 | `kartlar.csv` dosyasını (test sayfasından indirin) siteye ekleyin | Dosya eklenmez | `dlp` / `block` |
+| 1.8b | Word'de içinde `4969653287101221` yazan bir belge kaydedip (`.docx`) siteye ekleyin; aynısını Excel (`.xlsx`) ile TC kimlik no `20433218148` için deneyin | Word: engellenir. Excel: uyarı kartı. IBAN içeren bir `.xlsx` engellenir (Office dosyası maskelenemez) | `dlp` / `block`, `warn` |
 | 1.9 | Aynı metinler katalog dışı bir sitede (ör. `diger-site.localhost`) | Hiçbir şey olmaz | yok |
 | 1.10 | Test sayfasındaki SSH özel anahtarı, GitHub token'ı veya AWS anahtarı + parolalı adres | Uyarı kartı, türü "gizli anahtar veya token" | `dlp` / `warn` |
 | 1.11 | Test sayfasındaki açık anahtar (`ssh-ed25519 …`) | Hiçbir şey olmaz | yok |

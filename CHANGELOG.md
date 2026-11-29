@@ -6,6 +6,12 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+### Added
+
+- Word, Excel, PowerPoint and OpenDocument files (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`,
+  `.odp`, up to 20 MB) uploaded to AI tools are read on the device and scanned like text
+  (ADR-0018). They cannot be masked: where the policy says mask, they are blocked.
+
 ### Changed
 
 - API: one invalid event no longer rejects the whole batch. Events are checked one by one; an

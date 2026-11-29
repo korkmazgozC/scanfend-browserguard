@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 // End-to-end tests with the built extension loaded into Chromium. Real sites are replaced by
 // local fixtures via request routing, so content scripts run on the real hostnames.
 import type { Worker } from '@playwright/test';
+import { zip } from '../helpers/zip.js';
 import { cardShown, expect, pasteText, test, DEFAULT_TEST_POLICY } from './harness.js';
 
 test.describe('GenAI DLP', () => {
@@ -78,6 +79,26 @@ test.describe('GenAI DLP', () => {
     await page.locator('#file').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.from('ad,kart\nx,4969653287101221\n') });
     await expect.poll(() => cardShown(page)).toBe(1);
     expect(await page.evaluate(() => (window as unknown as { files: string[] }).files)).toEqual([]);
+  });
+
+  test('file input: Office files are read on the device (ADR-0018)', async ({ page }) => {
+    const files = () => page.evaluate(() => (window as unknown as { files: string[] }).files);
+    const upload = (name: string, buffer: Uint8Array) => page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(buffer) });
+    await page.goto('https://chatgpt.com/');
+    // A card number in a Word document: blocked.
+    await upload('sozlesme.docx', zip([{ name: 'word/document.xml', data: '<w:p><w:r><w:t>kart 4969</w:t></w:r><w:r><w:t>653287101221</w:t></w:r></w:p>' }]));
+    await expect.poll(() => cardShown(page)).toBe(1);
+    expect(await files()).toEqual([]);
+    // An IBAN in a workbook: the policy says mask, which an Office file cannot be, so it is blocked.
+    await page.reload();
+    await upload('liste.xlsx', zip([{ name: 'xl/sharedStrings.xml', data: '<sst><si><t>TR820082101034131647525534</t></si></sst>' }]));
+    await expect.poll(() => cardShown(page)).toBe(1);
+    expect(await files()).toEqual([]);
+    // A clean presentation goes through.
+    await page.reload();
+    await upload('sunum.pptx', zip([{ name: 'ppt/slides/slide1.xml', data: '<a:p><a:t>Toplantı gündemi</a:t></a:p>' }]));
+    await expect.poll(async () => (await files()).length).toBe(1);
+    expect(await cardShown(page)).toBe(0);
   });
 
   test('DLP is inactive outside the AI catalog', async ({ page }) => {

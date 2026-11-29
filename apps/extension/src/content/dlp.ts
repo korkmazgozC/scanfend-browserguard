@@ -6,6 +6,7 @@ import { mask, type Counts } from '@sbg/detectors-tr';
 import { describeCounts, t } from '../shared/i18n.js';
 import { policyRef, reportError, sendEvent } from './bus.js';
 import { addCounts, coveredBy, detectedTypes, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, type DlpSiteKind, type Evaluation } from './dlp-core.js';
+import { MAX_OFFICE_FILE_BYTES, OFFICE_FILE_EXT, extractOfficeText } from './office.js';
 import { editableFrom, insertText, readText, replaceAll, saveSelection, type Editable } from './editing.js';
 import { isOwnUiEvent, showCard } from './ui/card.js';
 
@@ -185,6 +186,11 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
           item.ev = ev;
           item.text = text;
         }
+      } else if (OFFICE_FILE_EXT.has(item.ext) && file.size <= MAX_OFFICE_FILE_BYTES) {
+        // ADR-0018: an Office file cannot be rewritten with the values masked, so mask becomes block.
+        const text = await extractOfficeText(new Uint8Array(await file.arrayBuffer()), item.ext);
+        const ev = text === undefined ? undefined : evaluate(text, policy());
+        if (ev) item.ev = ev.action === 'mask' ? { ...ev, action: 'block' } : ev;
       }
       items.push(item);
     }
@@ -201,6 +207,8 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
         total = addCounts(total, i.ev.counts);
       }
     }
+    // A file that was scanned but cannot be rewritten (Office) is never let through masked.
+    if (action === 'mask' && detected.some((i) => i.text === undefined)) action = 'block';
     const each = (a: Action | 'warn_override', reason?: string) => {
       for (const i of detected) report(a, channel, i.ev?.counts, { ext: i.ext, sizeKb: i.sizeKb, ...(reason ? { reason } : {}) });
     };

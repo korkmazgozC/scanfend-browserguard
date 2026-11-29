@@ -35,8 +35,10 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Dedektörler: TCKN, VKN, TR IBAN, kart (Luhn), toplu e-posta (≥5), toplu telefon (≥5), gizli anahtar ve token (ADR-0017).
 - Eylemler (politika ile, veri tipine göre): `monitor`, `warn` (gerekçe sorulur, devam
   edilebilir), `mask` (değerler `***` ile değiştirilerek yapıştırılır), `block`.
-- Dosyalar: MVP'de sadece metin tabanlı dosyalar (`.txt`, `.csv`, `.json`, `.md`) ≤ 2 MB
-  içerik olarak taranır; diğerleri için dosya türü ve boyutu olay olarak kaydedilir.
+- Dosyalar: metin tabanlı dosyalar (`.txt`, `.csv`, `.json`, `.md`) ≤ 2 MB ve Office /
+  OpenDocument dosyaları (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`) ≤ 20 MB cihazda
+  içerik olarak taranır (ADR-0018; Office dosyası maskelenemez, "maskele" engeller); diğerleri
+  için dosya türü ve boyutu olay olarak kaydedilir.
 
 ### F3 — Gölge AI ve SaaS görünürlüğü
 - Sadece `packages/ai-catalog` içindeki alan adları için günlük ziyaret sayısı (kullanıcı ×
