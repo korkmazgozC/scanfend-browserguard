@@ -9,13 +9,17 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
   - pnpm workspace, `apps/extension`, `apps/api`, `apps/console`, `packages/*`
   - Ortak `tsconfig.base.json` (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`)
   - Kabul: `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm typecheck` boş projede yeşil
-- [ ] **S1-02 CI ve güvenlik kapıları**
+- [x] **S1-02 CI ve güvenlik kapıları**
   - GitHub Actions: lint, typecheck, test, gitleaks, Semgrep, CodeQL, OSV-Scanner
   - ESLint güvenlik kuralları (`docs/SECURITY.md` §6)
   - Manifest izin farkı kontrolü: `permissions`/`host_permissions` değişirse iş başarısız
   - Kabul: kasıtlı `innerHTML` ve `fetch` içeren bir test dalı CI'da kırmızı
   - Durum (2026-11-24): workflow yazıldı ve güvenlik kuralları lokal testle doğrulandı (scripts/security-lint.test.ts); GitHub üzerinde henüz çalıştırılmadı (remote yok).
   - Durum (2026-11-24, 2): SECURITY.md §6 "Her build" eklendi: API imajı için Trivy (kritik = kırmızı) ve CycloneDX SBOM (depo + imaj); sürüm etiketinde (`v*`) mağaza zip paketi; Dependabot (npm, actions, docker). actionlint temiz. Kalan: GitHub deposunda çalıştırmak ve kasıtlı `innerHTML`/`fetch` dalının kırmızı olduğunu görmek.
+  - Bitti (2026-11-29): `main` CI'ı GitHub'da yeşil. `ci/gate-check` dalı (kasıtlı `innerHTML` + `fetch`)
+    PR'da `checks` işinin Lint adımında iki hatayla kırmızı; dal silindi. Aynı PR'da `secrets` işi
+    gitleaks'in PR commit listesini okuyamadığı için (403) düşüyordu: işe `pull-requests: read` izni
+    verildi, PR yorumları kapatıldı.
 - [x] **S1-03 `packages/contracts`**
   - `Event`, `EventBatch`, `Policy`, `EnrollRequest/Response` Zod şemaları (`docs/ARCHITECTURE.md`)
   - Kabul: bilinmeyen alan içeren olay reddediliyor (test)
