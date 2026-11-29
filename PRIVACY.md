@@ -23,7 +23,8 @@ All detection runs inside your browser. In either mode the following is never co
 logged:
 
 - text you paste or type, and prompts you send to AI tools;
-- form contents and file contents;
+- form contents and file contents, including images you upload or paste (text in them is
+  recognised on your device);
 - passwords and password hashes;
 - full web addresses (path and query) and browsing history;
 - the detected national ID, tax ID, IBAN or card number itself;
@@ -79,7 +80,8 @@ Tüm algılama tarayıcınızda çalışır. Her iki modda da aşağıdakiler to
 kaydedilmez:
 
 - yapıştırdığınız veya yazdığınız metin ve yapay zeka araçlarına gönderdiğiniz istemler;
-- form ve dosya içerikleri;
+- form ve dosya içerikleri; yüklediğiniz veya yapıştırdığınız resimler dahil (içlerindeki yazı
+  cihazınızda okunur);
 - şifreler ve şifre özetleri;
 - tam web adresleri (yol ve sorgu) ve tarama geçmişi;
 - algılanan T.C. kimlik no, vergi kimlik no, IBAN veya kart numarasının kendisi;

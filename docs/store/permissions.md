@@ -19,13 +19,16 @@ set it centrally through managed policy.
 | `alarms` | Wakes the service worker once a minute to refresh the policy, send the heartbeat and flush queued events. Manifest V3 service workers cannot keep timers otherwise. |
 | `management` | Builds the inventory of installed extensions (id, name, version, permissions, install type) so administrators can find risky extensions. It never enables, disables or removes other extensions. |
 | `declarativeNetRequest` | Redirects addresses on the organisation's phishing blocklist to the extension's block page before the page loads. |
+| `offscreen` | Runs on-device text recognition (OCR, bundled Tesseract WebAssembly) on images the user uploads or pastes into an AI tool, so national ID numbers, IBANs and card numbers in screenshots and scans can be detected. The image never leaves the device; the document is closed after two idle minutes. |
 | `identity`, `identity.email` | Reads the signed-in profile's email address (`chrome.identity.getProfileUserInfo`) once at enrolment so administrators can tell devices apart in the console. No OAuth token is requested. |
 | Host permission `<all_urls>` | The content scripts must run on every site: AI tools change domains often and new ones appear; phishing pages and ClickFix pages can be on any domain. All detection runs locally in the page; page content is never sent anywhere. |
 
 ## Remote code
 
-No. All JavaScript is packaged in the extension. CSP: `script-src 'self'; object-src 'none'`.
-No `eval`, `new Function` or remote scripts (lint-enforced).
+No. All JavaScript and WebAssembly is packaged in the extension. CSP:
+`script-src 'self' 'wasm-unsafe-eval'; object-src 'none'`. `'wasm-unsafe-eval'` only allows
+compiling the bundled OCR engine (Tesseract); no `eval`, `new Function` or remote scripts
+(lint-enforced).
 
 ## Data usage (CWS checkboxes)
 

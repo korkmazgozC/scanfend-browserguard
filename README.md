@@ -6,8 +6,8 @@
 **English** · [Türkçe](README.tr.md)
 
 Free, open-source browser protection for individuals and organisations, built for Turkey. A Chrome
-and Edge extension stops leaks of personal data and secret keys to AI tools (pasted text and
-uploaded Office files), phishing and ClickFix attacks **in the browser, on the device**. It works on
+and Edge extension stops leaks of personal data and secret keys to AI tools (pasted text, screenshots,
+Office files and PDFs), phishing and ClickFix attacks **in the browser, on the device**. It works on
 its own for one person; organisations add a small self-hosted server that distributes the policy
 and collects event counts, never content.
 
@@ -82,7 +82,7 @@ Admin console. Users cannot remove or disable it.
 
 | Protection | Description |
 | --- | --- |
-| **Data leaks to AI tools (DLP)** | Turkish national ID numbers, tax IDs, TR IBANs, card numbers, bulk email addresses or phone numbers, and secrets (SSH private keys, API keys and tokens; public keys are ignored) pasted, dropped, submitted or uploaded as text, Word, Excel, PowerPoint or OpenDocument files to ChatGPT, Gemini, Copilot, Claude and the other catalogued tools. The action is set per data type: **monitor, warn** (asks for a reason), **mask** or **block**. Text up to 5 MB is scanned in full. For larger text the policy decides (default: block). Office files are read on the device and cannot be masked: where the policy says mask, they are blocked. |
+| **Data leaks to AI tools (DLP)** | Turkish national ID numbers, tax IDs, TR IBANs, card numbers, bulk email addresses or phone numbers, and secrets (SSH private keys, API keys and tokens; public keys are ignored) pasted, dropped, submitted or uploaded as text, Word, Excel, PowerPoint, OpenDocument, PDF or image files to ChatGPT, Gemini, Copilot, Claude and the other catalogued tools. The action is set per data type: **monitor, warn** (asks for a reason), **mask** or **block**. Text up to 5 MB is scanned in full. For larger text the policy decides (default: block). Office files (also old `.doc` / `.xls`) and PDFs are read on the device; images and scanned PDF pages are read with on-device OCR (Turkish model bundled, nothing downloaded). These files cannot be masked: where the policy says mask, they are blocked. |
 | **Data leaks in messaging** | The same rules apply in the **WhatsApp Web** and **Telegram Web** message box (the message box only; the search box and chats are not read). It can be turned off separately in the policy. These events do not count as AI usage. |
 | **Phishing** | Sites imitating your corporate sign-in page (Microsoft, Google) are flagged. **Turkey pack:** pages that imitate e-Devlet and other government sites, banks, delivery and e-commerce companies and ask for a password, national ID, card or SMS code are flagged with the brand's name. Blocklisted domains are redirected to the extension's block page before they load. |
 | **IBAN-change fraud** | In Gmail and Outlook on the web, opening an email that says "our account number has changed" and gives a new IBAN shows a warning; it warns again if the sender's domain looks like one you have corresponded with (e.g. `tedarikcii.com.tr`). Copying the IBAN shows one more reminder. Sender domains are kept only on the device, as digests. |

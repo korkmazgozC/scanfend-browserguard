@@ -25,7 +25,8 @@ apps/
     manifest.json
     managed_schema.json
     src/background/   index.ts enroll.ts policy.ts queue.ts transport.ts inventory.ts dnr.ts heartbeat.ts
-    src/content/      index.ts dlp.ts password.ts phishing.ts clickfix-bridge.ts ui/
+    src/content/      index.ts dlp.ts file-text.ts office.ts legacy-office.ts pdf.ts password.ts phishing.ts clickfix-bridge.ts ui/
+    src/offscreen/    ocr.ts (ADR-0019: Tesseract OCR, offscreen belgede)
     src/main-world/   clipboard-hook.ts
     src/pages/        blocked.html blocked.ts welcome.html welcome.ts
     src/shared/       messages.ts (Zod şemaları) storage.ts logger.ts
@@ -53,7 +54,7 @@ docs/
   "name": "__MSG_appName__",
   "default_locale": "tr",
   "minimum_chrome_version": "120",
-  "permissions": ["storage", "alarms", "management", "declarativeNetRequest", "identity", "identity.email"],
+  "permissions": ["storage", "alarms", "management", "declarativeNetRequest", "identity", "identity.email", "offscreen"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "storage": { "managed_schema": "managed_schema.json" },
@@ -63,13 +64,17 @@ docs/
     { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start", "all_frames": true,
       "match_about_blank": true, "match_origin_as_fallback": true }
   ],
-  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'" },
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'" },
   "web_accessible_resources": []
 }
 ```
 
 Notlar:
 - `externally_connectable` tanımlanmaz (web sayfaları eklentiye mesaj gönderemez).
+- `offscreen` ve `'wasm-unsafe-eval'` (ADR-0019): yüklenen veya yapıştırılan resimler, pakete
+  gömülü Tesseract (WebAssembly) ile `pages/offscreen.html` içinde okunur. İçerik betiği resmi
+  servis çalışanına (`ocr` mesajı), o da offscreen belgeye iletir; belge yalnızca servis
+  çalışanından gelen istekleri kabul eder ve 2 dakika boşta kalınca kapatılır.
 - `identity.email`: yönetilen profilde `chrome.identity.getProfileUserInfo` ile kullanıcı e-postası.
 - `match_about_blank` + `match_origin_as_fallback`: pano kancası `about:blank`, `srcdoc`, `blob:` çerçevelerine
   ve `window.open('')` pencerelerine de girer. Aksi halde sayfa taze bir çerçevenin kancasız

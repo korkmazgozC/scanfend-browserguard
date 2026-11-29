@@ -39,6 +39,15 @@ const entries = [
   { entryPoints: [`${root}src/pages/blocked.ts`], outfile: `${out}/pages/blocked.js`, format: 'iife' },
   { entryPoints: [`${root}src/pages/welcome.ts`], outfile: `${out}/pages/welcome.js`, format: 'iife' },
   { entryPoints: [`${root}src/pages/options.ts`], outfile: `${out}/pages/options.js`, format: 'iife' },
+  // ADR-0019: OCR engine and Turkish model, embedded so nothing is fetched at run time. The
+  // Emscripten glue only reaches for Node's modules when it runs under Node.
+  {
+    entryPoints: [`${root}src/offscreen/ocr.ts`],
+    outfile: `${out}/offscreen.js`,
+    format: 'iife',
+    loader: { '.wasm': 'binary', '.gz': 'binary' },
+    external: ['fs', 'path', 'crypto'],
+  },
 ];
 
 function copyStatic() {
@@ -54,7 +63,17 @@ function copyStatic() {
   cpSync(`${root}src/pages/blocked.html`, `${out}/pages/blocked.html`);
   cpSync(`${root}src/pages/welcome.html`, `${out}/pages/welcome.html`);
   cpSync(`${root}src/pages/options.html`, `${out}/pages/options.html`);
+  cpSync(`${root}src/pages/offscreen.html`, `${out}/pages/offscreen.html`);
   cpSync(`${root}src/pages/page.css`, `${out}/pages/page.css`);
+  // Licences of the third-party code bundled into the package (Apache-2.0 asks for the text).
+  const bundled = ['preact', 'zod', 'tldts', 'tesseract.js-core'];
+  const notices = bundled.map((p) => `==== ${p} ====\n\n${readFileSync(`${root}node_modules/${p}/LICENSE`, 'utf8').trim()}\n`);
+  notices.push(
+    '==== @tesseract.js-data/tur (tur.traineddata, 4.0.0_best_int) ====\n\n' +
+      'Trained model from https://github.com/tesseract-ocr/tessdata_best, Apache License 2.0 (text above, under tesseract.js-core);\n' +
+      'packaged by the tesseract.js project, MIT License.\n',
+  );
+  writeFileSync(`${out}/THIRD_PARTY_LICENSES.txt`, notices.join('\n'));
   mkdirSync(`${out}/icons`, { recursive: true });
   for (const size of [16, 32, 48, 128]) cpSync(`${root}icons/icon-${size}.png`, `${out}/icons/icon-${size}.png`);
   for (const lang of ['tr', 'en']) {

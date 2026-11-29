@@ -6,6 +6,7 @@ import {
   ContentMessage,
   type BecCheckReply,
   type DrillClaimReply,
+  type OcrReply,
   type PolicyReply,
   type PwCheckReply,
   type SaveReply,
@@ -22,6 +23,7 @@ import { claimDrill, drillOutcome } from './drill.js';
 import { ensureEnrolled } from './enroll.js';
 import { buildEvent, hostOf, registrableDomain, systemEvent } from './events.js';
 import { collectInventory } from './inventory.js';
+import { OCR_IDLE_ALARM, closeOffscreen, recogniseImage } from './ocr.js';
 import { capturePassword, isReusedPassword } from './password.js';
 import { currentPolicy, refreshPolicy } from './policy.js';
 import { FLUSH_THRESHOLD, enqueue, flush } from './queue.js';
@@ -142,6 +144,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     case 'inventory':
       void guarded('inventory', inventory);
       break;
+    case OCR_IDLE_ALARM:
+      void guarded('ocr_close', closeOffscreen);
+      break;
   }
 });
 
@@ -187,7 +192,7 @@ async function aiVisitAllowed(senderUrl: string | undefined): Promise<boolean> {
   return true;
 }
 
-type Reply = PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | WelcomeInfoReply | SettingsReply | SaveReply | undefined;
+type Reply = PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | WelcomeInfoReply | SettingsReply | SaveReply | OcrReply | undefined;
 
 async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const policy = await currentPolicy();
@@ -241,6 +246,9 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       await record(claim.event);
       return { scenario: claim.scenario };
     }
+    // ADR-0019: only from a page in a tab (a content script), for the DLP file check.
+    case 'ocr':
+      return sender.tab === undefined ? undefined : await recogniseImage(msg.image);
     case 'drillOutcome':
       if (sender.frameId === 0 && sender.tab !== undefined) await record(await drillOutcome(msg.outcome));
       return undefined;

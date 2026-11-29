@@ -15,7 +15,7 @@ for (const key of ['permissions', 'host_permissions', 'optional_permissions', 'o
 if ('externally_connectable' in manifest) errors.push('externally_connectable must not be defined');
 if ((manifest.web_accessible_resources ?? []).length !== 0) errors.push('web_accessible_resources must be empty');
 const csp = manifest.content_security_policy?.extension_pages ?? '';
-if (!csp.includes("script-src 'self'") || /unsafe-eval|unsafe-inline|https?:/.test(csp)) errors.push('extension CSP weakened');
+if (!csp.includes("script-src 'self'") || /(?<!wasm-)unsafe-eval|unsafe-inline|https?:/.test(csp)) errors.push('extension CSP weakened');
 
 if (errors.length) {
   console.error('Manifest security gate FAILED:\n - ' + errors.join('\n - '));

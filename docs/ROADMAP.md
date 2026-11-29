@@ -192,6 +192,7 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     Gerçek sunucu ve alan adıyla doğrulama S1-08'e bağlı.
 - [ ] **F2-10 Mağaza yayını** (Chrome Web Store, Edge Add-ons; `docs/store/README.md`)
   - Hesaplar ve gönderim bakımcıda; yayından sonra mağaza kimlikleri DEPLOYMENT.md'ye eklenir.
+  - Durum (2026-11-29): ertelendi; dağıtım şimdilik GitHub Releases (zip ve imzalı CRX) ile.
 - [x] **F2-11 Gizli anahtar ve token dedektörü** (ADR-0017)
   - Kabul: özel anahtarlar ve önekli tokenlar yakalanır, açık anahtar yakalanmaz; varsayılan uyar,
     eski politikalarda da uyar; test vektörleri gizli bilgi taramasına takılmaz; %100 dal kapsamı.
@@ -204,6 +205,12 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     taranamadı sayılır; maskele → engelle; e2e testi.
 - [ ] **F2-14 Saha testi** (`docs/SAHA-TESTI.md`): gerçek sunucu + alan adı + yedekten geri
   yükleme, yönetilen cihazda zorunlu kurulum ve otomatik güncelleme, imza anahtarı yedeği.
+  - Durum (2026-11-29): kullanıcı ilgisi görülene kadar ertelendi; imza anahtarı yedeği tamam.
+- [x] **F2-15 PDF, eski Office ve resimlerin taranması (OCR)** (ADR-0019)
+  - Kabul: metinli PDF, `.doc`, `.xls` cihazda okunur; resimler ve taranmış PDF sayfaları pakete
+    gömülü Tesseract ile offscreen belgede okunur, hiçbir şey indirilmez; şifreli/bozuk dosya ve OCR
+    hatası taranamadı sayılır; maskele → engelle; e2e testi (ekran görüntüsü, metinli ve taranmış
+    PDF, `.doc`).
 
 Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
 bağımsız pentest, AiTM tespiti.

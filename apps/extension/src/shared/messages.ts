@@ -23,6 +23,16 @@ export const EventDraft = z
 export type EventDraft = z.infer<typeof EventDraft>;
 
 const Password = z.string().min(1).max(512);
+
+export const OCR_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'] as const;
+/** Base64 of an image of at most 20 MB. */
+export const OcrImage = z
+  .object({ mime: z.enum(OCR_MIME_TYPES), data: z.string().min(1).max(28_000_000) })
+  .strict();
+export type OcrImage = z.infer<typeof OcrImage>;
+/** Service worker → offscreen document (ADR-0019). */
+export const OffscreenRequest = z.object({ target: z.literal('offscreen'), kind: z.literal('ocr'), image: OcrImage }).strict();
+export type OffscreenRequest = z.infer<typeof OffscreenRequest>;
 const SenderDomain = z.string().min(3).max(253);
 
 export const ContentMessage = z.discriminatedUnion('kind', [
@@ -43,6 +53,9 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('getSettings') }).strict(),
   z.object({ kind: z.literal('saveSettings'), policy: Policy }).strict(),
   z.object({ kind: z.literal('resetSettings') }).strict(),
+  // ADR-0019: an image the user is uploading or pasting into an AI tool, read on the device by the
+  // offscreen OCR document. The image and the recognised text are never stored, queued or logged.
+  z.object({ kind: z.literal('ocr'), image: OcrImage }).strict(),
 ]);
 export type ContentMessage = z.infer<typeof ContentMessage>;
 
@@ -60,3 +73,5 @@ export const SettingsReply = z.object({ managed: z.boolean(), policy: Policy }).
 export type SettingsReply = z.infer<typeof SettingsReply>;
 export const SaveReply = z.object({ ok: z.boolean() }).strict();
 export type SaveReply = z.infer<typeof SaveReply>;
+export const OcrReply = z.object({ text: z.string().max(2_000_000) }).strict();
+export type OcrReply = z.infer<typeof OcrReply>;

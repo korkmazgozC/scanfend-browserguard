@@ -47,6 +47,8 @@ Perplexity, Grok, Mistral. Metni mesaj kutusuna **yapıştırın** (Ctrl+V). Var
 | 1.7 | Kart numarasını **yazıp** Enter'a basın | Mesaj gönderilmez, engel kartı | `dlp` / `block` |
 | 1.8 | `kartlar.csv` dosyasını (test sayfasından indirin) siteye ekleyin | Dosya eklenmez | `dlp` / `block` |
 | 1.8b | Word'de içinde `4969653287101221` yazan bir belge kaydedip (`.docx`) siteye ekleyin; aynısını Excel (`.xlsx`) ile TC kimlik no `20433218148` için deneyin | Word: engellenir. Excel: uyarı kartı. IBAN içeren bir `.xlsx` engellenir (Office dosyası maskelenemez) | `dlp` / `block`, `warn` |
+| 1.8c | Test sayfasındaki IBAN satırının ekran görüntüsünü alıp (Win+Shift+S) sohbet kutusuna yapıştırın; aynı satırı bir Word belgesine yazıp PDF olarak kaydedip ekleyin | İkisi de engellenir (resim ve PDF maskelenemez). İlk resimde 1-2 sn beklenebilir | `dlp` / `block` |
+| 1.8d | Kart numarası yazan bir sayfayı yazdırıp tarayıcıdan geçirin veya telefonla fotoğraflayıp `.jpg` olarak ekleyin | Engellenir; bulanık veya eğik fotoğrafta kaçabilir (OCR sınırı) | `dlp` / `block` |
 | 1.9 | Aynı metinler katalog dışı bir sitede (ör. `diger-site.localhost`) | Hiçbir şey olmaz | yok |
 | 1.10 | Test sayfasındaki SSH özel anahtarı, GitHub token'ı veya AWS anahtarı + parolalı adres | Uyarı kartı, türü "gizli anahtar veya token" | `dlp` / `warn` |
 | 1.11 | Test sayfasındaki açık anahtar (`ssh-ed25519 …`) | Hiçbir şey olmaz | yok |

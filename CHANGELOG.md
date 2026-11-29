@@ -4,6 +4,21 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [Unreleased]
+
+### Added
+
+- PDF files, legacy Word and Excel files (`.doc`, `.xls`) and images (`.png`, `.jpg`, `.gif`,
+  `.webp`, `.bmp`, `.avif`, and screenshots pasted from the clipboard) uploaded to AI tools are
+  read on the device (ADR-0019). Images and scanned PDF pages go through on-device OCR (bundled
+  Tesseract with the Turkish model; nothing is downloaded). Like Office files they cannot be
+  masked: where the policy says mask, they are blocked.
+
+### Changed
+
+- New permission `offscreen` and `'wasm-unsafe-eval'` in the extension pages' CSP, both for the
+  OCR engine. The package grows from about 0.6 MB to about 7.5 MB.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added

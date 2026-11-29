@@ -7,7 +7,7 @@
 
 Bireyler ve kurumlar için ücretsiz, açık kaynak tarayıcı koruması; Türkiye için tasarlandı. Chrome
 ve Edge eklentisi, yapay zeka araçlarına kişisel veri ve gizli anahtar sızıntısını (yapıştırılan
-metin ve yüklenen Office dosyaları), kimlik avını ve ClickFix saldırılarını **tarayıcıda, cihazda**
+metin, ekran görüntüleri, Office dosyaları ve PDF'ler), kimlik avını ve ClickFix saldırılarını **tarayıcıda, cihazda**
 durdurur. Tek kişi için tek başına çalışır; kurumlar, politikayı dağıtan ve olay sayılarını toplayan
 küçük bir sunucuyu kendileri kurar. Sunucu içeriği hiçbir zaman görmez.
 
@@ -83,7 +83,7 @@ Eklenti kurum yöneticisi tarafından grup ilkesi (GPO), Intune veya Google Yön
 
 | Koruma | Açıklama |
 | --- | --- |
-| **Yapay zekaya veri sızıntısı (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer araçlara TC kimlik no, vergi kimlik no, TR IBAN, kart numarası, toplu e-posta veya telefon ile gizli bilgilerin (SSH özel anahtarı, API anahtarı ve token; açık anahtarlar hariç) yapıştırılması, sürüklenmesi, gönderilmesi ya da metin, Word, Excel, PowerPoint veya OpenDocument dosyası olarak yüklenmesi. Veri türü başına eylem seçilir: **izle, uyar** (gerekçe ister), **maskele** veya **engelle**. 5 MB'a kadar metnin tamamı taranır. Daha büyük metne politika karar verir (varsayılan: engelle). Office dosyaları cihazda okunur ve maskelenemez: politika maskele diyorsa engellenir. |
+| **Yapay zekaya veri sızıntısı (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer araçlara TC kimlik no, vergi kimlik no, TR IBAN, kart numarası, toplu e-posta veya telefon ile gizli bilgilerin (SSH özel anahtarı, API anahtarı ve token; açık anahtarlar hariç) yapıştırılması, sürüklenmesi, gönderilmesi ya da metin, Word, Excel, PowerPoint, OpenDocument, PDF veya resim dosyası olarak yüklenmesi. Veri türü başına eylem seçilir: **izle, uyar** (gerekçe ister), **maskele** veya **engelle**. 5 MB'a kadar metnin tamamı taranır. Daha büyük metne politika karar verir (varsayılan: engelle). Office dosyaları (eski `.doc` / `.xls` dahil) ve PDF'ler cihazda okunur; resimler ve taranmış PDF sayfaları cihazda OCR ile okunur (Türkçe model pakette, hiçbir şey indirilmez). Bu dosyalar maskelenemez: politika maskele diyorsa engellenir. |
 | **Mesajlaşmada veri sızıntısı** | Aynı kurallar **WhatsApp Web** ve **Telegram Web** mesaj kutusunda da uygulanır (yalnızca mesaj kutusu; arama kutusu ve sohbet içeriği okunmaz). Politikadan ayrıca kapatılabilir. Olaylar yapay zeka kullanımına sayılmaz. |
 | **Kimlik avı** | Kurumsal oturum açma sayfanızı (Microsoft, Google) taklit eden siteler işaretlenir. **Türkiye paketi:** e-Devlet ve kamu siteleri, bankalar, kargo ve e-ticaret firmalarını taklit edip şifre, T.C. kimlik no, kart veya SMS kodu isteyen sayfalar markanın adıyla uyarılır. Engel listesindeki alan adları açılmadan eklentinin engelleme sayfasına yönlendirilir. |
 | **IBAN değişikliği dolandırıcılığı** | Gmail ve Outlook web postasında "hesap numaramız değişti" diyen ve yeni bir IBAN veren e-posta açıldığında uyarı çıkar; gönderen alan adı daha önce yazıştığınız bir alan adına benziyorsa (ör. `tedarikcii.com.tr`) ayrıca uyarır. IBAN'ı kopyalarken bir kez daha hatırlatır. Gönderen alan adları yalnızca cihazda, özet olarak tutulur. |

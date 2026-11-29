@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test';
 // End-to-end tests with the built extension loaded into Chromium. Real sites are replaced by
 // local fixtures via request routing, so content scripts run on the real hostnames.
 import type { Worker } from '@playwright/test';
+import { doc } from '../helpers/cfb.js';
+import { onePage, pdf } from '../helpers/pdf.js';
 import { zip } from '../helpers/zip.js';
 import { cardShown, expect, pasteText, test, DEFAULT_TEST_POLICY } from './harness.js';
 
@@ -98,6 +100,59 @@ test.describe('GenAI DLP', () => {
     await page.reload();
     await upload('sunum.pptx', zip([{ name: 'ppt/slides/slide1.xml', data: '<a:p><a:t>Toplantı gündemi</a:t></a:p>' }]));
     await expect.poll(async () => (await files()).length).toBe(1);
+    expect(await cardShown(page)).toBe(0);
+  });
+
+  test('file input: images, PDFs and legacy Office files are read on the device (ADR-0019)', async ({ page }) => {
+    test.setTimeout(90_000);
+    const files = () => page.evaluate(() => (window as unknown as { files: string[] }).files);
+    const upload = (name: string, buffer: Uint8Array) => page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(buffer) });
+    const shot = async (html: string, type: 'png' | 'jpeg', size = { width: 900, height: 200 }) => {
+      const p = await page.context().newPage();
+      await p.setViewportSize(size);
+      await p.setContent(`<body style="margin:24px;font:22px Arial,sans-serif;background:#fff">${html}</body>`);
+      const buf = await p.screenshot({ type });
+      await p.close();
+      return new Uint8Array(buf);
+    };
+    const blocked = async () => {
+      await expect.poll(() => cardShown(page), { timeout: 30_000 }).toBe(1);
+      expect(await files()).toEqual([]);
+      await page.reload();
+    };
+    await page.goto('https://chatgpt.com/');
+
+    // A screenshot of an IBAN: OCR reads it; the policy says mask, which an image cannot be: blocked.
+    await upload('ekran.png', await shot('Ödeme için IBAN: TR82 0082 1010 3413 1647 5255 34', 'png'));
+    await blocked();
+
+    // A PDF with a text layer: a card number.
+    const helv = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+    await upload('fatura.pdf', onePage({ dict: '<< >>', stream: 'BT /F1 12 Tf 72 700 Td (Kart: 4969 6532 8710 1221) Tj ET', flate: true }, '<< /Font << /F1 5 0 R >> >>', [helv]));
+    await blocked();
+
+    // A scanned PDF: the page is a JPEG; OCR reads the national ID number in it.
+    const size = { width: 1000, height: 300 };
+    const jpeg = await shot('Müşteri: Ayşe Yılmaz<br>T.C. Kimlik No: 20433218148', 'jpeg', size);
+    await upload(
+      'tarama.pdf',
+      pdf([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>',
+        { dict: '<< >>', stream: 'q 595 0 0 178 0 600 cm /Im1 Do Q' },
+        { dict: `<< /Type /XObject /Subtype /Image /Width ${size.width} /Height ${size.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode >>`, stream: jpeg },
+      ]),
+    );
+    await blocked();
+
+    // A legacy Word document.
+    await upload('eski.doc', doc('Kart: 4969653287101221\r', 'Teşekkürler\r'));
+    await blocked();
+
+    // A clean image goes through.
+    await upload('toplanti.png', await shot('Toplantı gündemi: bütçe ve takvim', 'png'));
+    await expect.poll(async () => (await files()).length, { timeout: 30_000 }).toBe(1);
     expect(await cardShown(page)).toBe(0);
   });
 

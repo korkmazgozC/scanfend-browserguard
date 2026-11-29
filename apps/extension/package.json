@@ -14,7 +14,10 @@
     "@sbg/ai-catalog": "workspace:*",
     "@sbg/contracts": "workspace:*",
     "@sbg/detectors-tr": "workspace:*",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/tur": "1.0.0",
     "preact": "11.2.0",
+    "tesseract.js-core": "6.1.2",
     "tldts": "7.5.5",
     "zod": "4.6.7"
   },
