@@ -9,7 +9,8 @@ Stops personal-data leaks to AI tools, phishing and ClickFix attacks in the brow
 
 **Long description:**
 
-Scanfend Browser Guard is an enterprise protection extension for Chrome and Edge. It stops risks
+Scanfend Browser Guard is a free, open-source protection extension for Chrome and Edge, for
+personal and organisational use. It stops risks
 in your employees' browsers, without the data ever leaving the device.
 
 Data leaks to AI tools (DLP)
@@ -47,9 +48,14 @@ Privacy by design
 • Pasted text, form contents, passwords, password hashes, full URLs and browsing history are never
   collected.
 
-Who it is for
-Administrators deploy this extension with Group Policy, Intune or the Google Admin console. After
-installation it enrols with your organisation's Scanfend console. Installed on its own, it has no
-enrolment details, so only the local protections run.
+For yourself
+Install it and it protects at once. No account, no server, nothing is sent anywhere. Click the
+toolbar icon to choose what is monitored, warned about, masked or blocked.
 
-Support: [support email]
+For your organisation
+Administrators deploy it with Group Policy, Intune, the Google Admin console or a macOS profile and
+connect it to the organisation's own Scanfend server (free, open source, no user limit). The policy
+comes from the admin console; in a managed browser the settings are read-only.
+
+Source code and setup: https://github.com/korkmazgozC/scanfend-browserguard
+Support: https://github.com/korkmazgozC/scanfend-browserguard/issues

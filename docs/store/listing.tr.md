@@ -9,8 +9,9 @@ Yapay zeka araçlarına kişisel veri sızıntısını, kimlik avını ve ClickF
 
 **Uzun açıklama:**
 
-Scanfend Browser Guard, kurumlar için Chrome ve Edge koruma eklentisidir. Çalışanlarınızın
-tarayıcısındaki riskleri, veri cihazdan çıkmadan durdurur.
+Scanfend Browser Guard, Chrome ve Edge için ücretsiz ve açık kaynak bir koruma eklentisidir.
+Tarayıcıdaki riskleri, veri cihazdan çıkmadan durdurur. Hem kişisel olarak hem de kurumda
+kullanılabilir.
 
 Yapay zekaya veri sızıntısı (DLP)
 • TC kimlik no, vergi kimlik no, TR IBAN ve kart numarasını ChatGPT, Gemini, Copilot, Claude ve
@@ -47,9 +48,14 @@ Gizlilik tasarımın parçasıdır
 • Kuruma KVKK m.12 teknik tedbirleri için kanıt paketi (PDF) sağlar.
 • Yapıştırılan metin, form içeriği, şifre, şifre özeti, tam URL ve tarama geçmişi toplanmaz.
 
-Kimler için
-Bu eklenti kurum yöneticileri tarafından grup politikası, Intune veya Google Yönetici Konsolu ile
-dağıtılır. Kurulumdan sonra kurumunuzun Scanfend konsoluna kaydolur. Tek başına kurulduğunda
-kayıt bilgisi olmadığı için yalnızca yerel korumalar çalışır.
+Kendiniz için
+Kurun, hemen korusun. Hesap veya sunucu gerekmez ve hiçbir yere veri gönderilmez. Neyin izleneceğini,
+uyarılacağını, maskeleneceğini veya engelleneceğini araç çubuğundaki simgeye tıklayıp seçin.
 
-Destek: [destek e-postası]
+Kurumunuz için
+Yöneticiler eklentiyi grup politikası, Intune, Google Yönetici Konsolu veya macOS profiliyle dağıtır
+ve kurumun kendi Scanfend sunucusuna bağlar (ücretsiz, açık kaynak, kullanıcı sınırı yok). Politika
+yönetim konsolundan gelir; kurumun yönettiği tarayıcıda ayarlar salt okunurdur.
+
+Kaynak kodu ve kurulum: https://github.com/korkmazgozC/scanfend-browserguard
+Destek: https://github.com/korkmazgozC/scanfend-browserguard/issues

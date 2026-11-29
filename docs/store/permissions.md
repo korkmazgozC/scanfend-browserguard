@@ -7,14 +7,15 @@ CI durur (`scripts/check-manifest-permissions.mjs`).
 
 ## Single purpose
 
-Scanfend Browser Guard protects enterprise browsers from data leaks to AI tools, phishing and
-ClickFix attacks, enforcing the organisation's security policy on the device.
+Scanfend Browser Guard protects the browser from personal-data leaks to AI tools, phishing and
+ClickFix attacks, on the device. Individuals set the protection on the options page; organisations
+set it centrally through managed policy.
 
 ## Permission justifications
 
 | Permission | Justification |
 | --- | --- |
-| `storage` | Stores the organisation's policy, the phishing blocklist, the device enrolment and a short queue of pending events locally. Also reads the administrator-provided managed configuration (`storage.managed`). |
+| `storage` | Stores the protection settings chosen on the options page, or the organisation's policy, the phishing blocklist, the device enrolment and a short queue of pending events locally. Also reads the administrator-provided managed configuration (`storage.managed`). |
 | `alarms` | Wakes the service worker once a minute to refresh the policy, send the heartbeat and flush queued events. Manifest V3 service workers cannot keep timers otherwise. |
 | `management` | Builds the inventory of installed extensions (id, name, version, permissions, install type) so administrators can find risky extensions. It never enables, disables or removes other extensions. |
 | `declarativeNetRequest` | Redirects addresses on the organisation's phishing blocklist to the extension's block page before the page loads. |
@@ -27,6 +28,10 @@ No. All JavaScript is packaged in the extension. CSP: `script-src 'self'; object
 No `eval`, `new Function` or remote scripts (lint-enforced).
 
 ## Data usage (CWS checkboxes)
+
+Installed by an individual (no managed configuration) the extension collects nothing and makes no
+network calls. The answers below describe organisational use, where the organisation's own server
+receives the data; the extension's publisher never receives any.
 
 | Data type | Collected? | Note |
 | --- | --- | --- |
@@ -48,11 +53,16 @@ Certifications to tick:
 Data goes only to the organisation's own Scanfend server (`apiBaseUrl` in the managed
 configuration) over HTTPS.
 
+Privacy policy URL (both stores):
+`https://github.com/korkmazgozC/scanfend-browserguard/blob/main/PRIVACY.md`
+
 ## Edge Add-ons
 
 - Category: Productivity.
 - Privacy policy URL: same as Chrome.
 - "Does your extension access, collect or transmit personal information?" **Yes** (same table).
-- Testing notes for certification: "Enterprise extension. Without managed configuration it runs
-  with the built-in default policy and makes no network calls. To see DLP: open chatgpt.com and
-  paste `4969653287101221` (a generated test card number) into the prompt box; a block card appears."
+- Testing notes for certification: "Without managed configuration it runs with the built-in
+  default policy and makes no network calls. To see DLP: open chatgpt.com and paste
+  `4969653287101221` (a generated test card number) into the prompt box; a block card appears. Click
+  the toolbar icon to open the settings, set 'Card number' to 'Warn', save and reload the page:
+  pasting the same number now asks for a reason."

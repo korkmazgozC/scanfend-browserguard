@@ -1,6 +1,6 @@
 {
   "appName": { "message": "Scanfend Browser Guard" },
-  "appDescription": { "message": "Kurumsal tarayıcı koruması: yapay zeka araçlarına kişisel veri sızıntısını, kimlik avını ve ClickFix saldırılarını cihazda durdurur." },
+  "appDescription": { "message": "Yapay zeka araçlarına kişisel veri sızıntısını, kimlik avını ve ClickFix saldırılarını tarayıcıda, cihazda durdurur." },
   "brand": { "message": "Scanfend Browser Guard" },
 
   "type_tckn": { "message": "TC kimlik no" },

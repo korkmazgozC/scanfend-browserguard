@@ -117,7 +117,7 @@ password hashes, full web addresses, browsing history, the detected value itself
 - Events are deleted automatically after 90 days.
 - The organisation (employer) is the data controller (GDPR / KVKK). When you self-host, no third
   party receives any data; with a hosted service, its operator is the data processor.
-- Store privacy policy: `docs/store/privacy-policy.en.html`.
+- Privacy policy (also used by the stores): `PRIVACY.md`.
 
 ### 4. Architecture
 

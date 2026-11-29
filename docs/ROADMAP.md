@@ -176,5 +176,22 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
   - Ek (2026-11-25, kullanıcı kararı): koltuk = kullanıcı (farklı e-posta; e-postasız cihaz ayrı),
     migrasyon 0008; kayıtlı kullanıcının ikinci tarayıcısı sınır dolu olsa da kaydolur.
 
+- [x] **F2-07 Kişisel kullanım modu ve ayarlar sayfası** (ADR-0015)
+  - Kabul: yönetilen yapılandırma yoksa ayarlar sayfasındaki politika uygulanır, olay tutulmaz,
+    ağ çağrısı yok; yönetilen tarayıcıda sayfa salt okunur ve kaydetme reddedilir; mesajlar yalnızca
+    eklentinin kendi sayfalarından; kişisel karşılama sayfası; metinler TR/EN.
+  - Durum (2026-11-29): birim (arka plan, form) ve yayın derlemesinde Playwright testleri geçiyor.
+- [x] **F2-08 İmzalı paket ve mağaza dışı dağıtım** (ADR-0016)
+  - Kabul: sabit kimlik; CI sürüm etiketinde `.crx` + `updates.xml` üretir; şablonlar imzalı paketi
+    kurar; özel anahtar depoda yok.
+  - Durum (2026-11-29): imzalayıcı Chrome'un paketleyicisiyle bayt bayt aynı çıktı veriyor; kimlik
+    Chromium'da doğrulandı. Açık: `CRX_PRIVATE_KEY` sırrı GitHub'a eklenmeli; gerçek bir yönetilen
+    cihazda zorunlu kurulum denenmeli.
+- [x] **F2-09 Tek komutla sunucu kurulumu** (`infra/setup.sh`)
+  - Durum (2026-11-29): `--env-only` birim testleri ve CI'da baştan sona kurulum + cihaz kaydı.
+    Gerçek sunucu ve alan adıyla doğrulama S1-08'e bağlı.
+- [ ] **F2-10 Mağaza yayını** (Chrome Web Store, Edge Add-ons; `docs/store/README.md`)
+  - Hesaplar ve gönderim bakımcıda; yayından sonra mağaza kimlikleri DEPLOYMENT.md'ye eklenir.
+
 Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
 bağımsız pentest, AiTM tespiti.

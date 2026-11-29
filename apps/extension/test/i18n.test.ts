@@ -58,6 +58,13 @@ describe('i18n fallback', () => {
     expect(t('dlp_block_body_msg', ['WhatsApp', 'x'])).not.toContain('aracına');
   });
 
+  it('the manifest name and description fit the store limits (45 and 132 characters)', () => {
+    for (const lang of [tr, en] as Record<string, { message: string }>[]) {
+      expect(lang.appName?.message.length).toBeLessThanOrEqual(45);
+      expect(lang.appDescription?.message.length).toBeLessThanOrEqual(132);
+    }
+  });
+
   it('also works when chrome.i18n returns an empty string, and unknown keys stay keys', () => {
     vi.stubGlobal('chrome', { i18n: { getMessage: () => '' } });
     vi.stubGlobal('navigator', { language: 'tr' });

@@ -1,6 +1,6 @@
 {
   "appName": { "message": "Scanfend Browser Guard" },
-  "appDescription": { "message": "Enterprise browser protection: stops personal-data leaks to AI tools, phishing and ClickFix attacks on the device." },
+  "appDescription": { "message": "Stops personal-data leaks to AI tools, phishing and ClickFix attacks in the browser, on the device." },
   "brand": { "message": "Scanfend Browser Guard" },
 
   "type_tckn": { "message": "Turkish ID number" },

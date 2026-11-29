@@ -118,7 +118,7 @@ engel listesi ve ClickFix yine engeller.
 - Olaylar 90 gün sonra otomatik silinir.
 - Kurum (işveren) veri sorumlusudur (KVKK / GDPR). Kendi sunucunuzu kurduğunuzda hiçbir üçüncü
   tarafa veri gitmez; barındırılan bir hizmette, hizmeti işleten veri işleyendir.
-- Mağaza gizlilik politikası: `docs/store/privacy-policy.tr.html`.
+- Gizlilik politikası (mağazalar da bunu kullanır): `PRIVACY.md`.
 
 ### 4. Mimari
 

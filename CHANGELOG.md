@@ -4,6 +4,25 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [0.2.0] - unreleased
+
+### Added
+
+- Settings page for personal use: per data type monitor, warn, mask or block, and the other
+  protections on or off; read-only in a browser managed by an organisation (ADR-0015).
+- Signed CRX3 package with a fixed extension id (`nboopkbmmaeimchbhnadgfjmaobiobpl`) and an update
+  manifest on GitHub Releases, for force-installation without the stores (ADR-0016).
+- `infra/setup.sh`: one-command server setup; a CI job installs the stack with it and enrolls a
+  device.
+- `PRIVACY.md`: privacy policy for personal and organisational use; store submission guide.
+
+### Changed
+
+- Without managed configuration no events are kept (previously queued locally).
+- Warning and welcome texts no longer assume a company.
+- Deployment templates install the signed package by default; `-Source Store` for store ids.
+- Only `-`-suffixed tags are published as pre-releases.
+
 ## [0.1.0] - 2026-11-29
 
 First public pre-release.
@@ -22,4 +41,5 @@ First public pre-release.
   encrypted backups.
 - Licensed under AGPL-3.0; self-hosted installations have no user limit.
 
+[0.2.0]: https://github.com/korkmazgozC/scanfend-browserguard/releases/tag/v0.2.0
 [0.1.0]: https://github.com/korkmazgozC/scanfend-browserguard/releases/tag/v0.1.0
