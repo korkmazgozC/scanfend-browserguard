@@ -21,10 +21,33 @@ olay sayılarını toplar; içeriği hiçbir zaman görmez.
   e-Devlet, Türk bankaları ve kargo firması taklitlerine karşı kimlik avı uyarısı; KVKK kanıt raporu.
 - **Kendi sunucunuzda ücretsiz.** AGPL-3.0, Docker Compose ile tek Linux sunucu, kullanıcı sınırı yok.
 
-> **Durum: yayın öncesi (v0.1).** Aşağıdaki tüm özellikler çalışıyor ve testlerle doğrulanıyor
-> (birim, PostgreSQL entegrasyon, altı yapay zeka sitesinin yazı alanında eklenti yüklü Playwright),
-> ancak eklenti henüz Chrome Web Store ve Edge Add-ons'ta değil. Kaynaktan derleyin ve önce bir pilot
-> grupta deneyin.
+> **Durum: v0.x.** Aşağıdaki tüm özellikler çalışıyor ve testlerle doğrulanıyor (birim, PostgreSQL
+> entegrasyon, altı yapay zeka sitesinin yazı alanında eklenti yüklü Playwright, CI'da baştan sona
+> sunucu kurulumu). Eklenti henüz Chrome Web Store ve Edge Add-ons'ta değil; kurumlar GitHub
+> sürümlerindeki imzalı paketi kurar. Önce bir pilot grupta deneyin.
+
+## Başlarken
+
+**Kendiniz için: sunucu ve hesap gerekmez.** Eklenti kurulduğu anda tarayıcınızı yerleşik
+politikayla korur. Neyin yalnızca izleneceğini, uyarılacağını, maskeleneceğini veya engelleneceğini
+araç çubuğundaki simgesine tıklayarak seçersiniz. Hiçbir yere veri gönderilmez.
+
+- Chrome Web Store ve Edge Add-ons: yakında.
+- O zamana kadar: [son sürümden](https://github.com/korkmazgozC/scanfend-browserguard/releases/latest) `scanfend-browser-guard-<sürüm>.zip` dosyasını indirip
+  açın, `chrome://extensions` (veya `edge://extensions`) sayfasında **Geliştirici modu**nu açın ve
+  **Paketlenmemiş öğe yükle**'ye tıklayın. Paketlenmemiş eklenti kendini güncellemez: her sürümde
+  tekrarlayın.
+
+**Kurumunuz için.**
+
+1. **Sunucu:** Docker kurulu ve alan adı olan bir Linux sunucuda `sudo bash infra/setup.sh`
+   çalıştırın ([§6](#6-sunucu-kurulumu)). Sırları üretir, sistemi başlatır ve eklentinin ihtiyaç
+   duyduğu üç değeri yazar.
+2. **Eklenti:** GPO, Intune, Google Yönetici Konsolu veya macOS profiliyle zorunlu kurun
+   ([§7](#7-eklentiyi-cihazlara-dağıtma)). İmzalı paket yönetilen cihazlara mağaza olmadan kurulur
+   ve kendini günceller.
+3. **Politika:** `https://<alan-adınız>/` adresindeki yönetim konsoluna girin
+   ([§8](#8-yönetim-konsolu-kullanım-kılavuzu)).
 
 ## İçindekiler
 
@@ -139,12 +162,22 @@ olmalıdır.
 
 ### 6. Sunucu kurulumu
 
-Tek bir Linux sunucuda Docker Compose ile kurulur. Ayrıntılı adımlar: `infra/README.md`.
+Tek bir Linux sunucuda (2 vCPU, 4 GB RAM yeterli) Docker Compose ile çalışır. Sunucuya yönlenmiş bir
+alan adı ve açık 80/443 portları gerekir. Konsol girişi için Google veya Microsoft Entra ID'de bir
+OIDC uygulaması oluşturun; yönlendirme adresi `https://<alan-adınız>/api/v1/console/auth/callback`.
 
 ```bash
-cp infra/.env.example infra/.env      # değerleri doldurun (parolalar: openssl rand -hex 32)
-docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+git clone https://github.com/korkmazgozC/scanfend-browserguard.git /opt/sbg && cd /opt/sbg
+sudo bash infra/setup.sh --domain guard.ornek.com.tr --email it@ornek.com.tr \
+     --org "Örnek A.Ş." --admin-email it@ornek.com.tr --google
 ```
+
+`infra/setup.sh` rastgele sırlarla `infra/.env` dosyasını yazar (var olanın üzerine asla yazmaz),
+konsolu bir konteynerde derler, sistemi başlatır, HTTPS'i bekler, kurumu oluşturur, sizi konsol
+sahibi olarak davet eder ve `tenantId`, `apiBaseUrl` ile 90 günlük `enrollmentToken` değerlerini
+yazar. OIDC istemci kimliği ve sırrını sorar (ya da `SBG_OIDC_GOOGLE_*` / `SBG_OIDC_ENTRA_*`
+ortam değişkenlerinden okur). Yeniden çalıştırmak güvenlidir. Elle kurulum, güncelleme, yedekleme
+ve geri yükleme: `infra/README.md`.
 
 Servisler:
 
@@ -156,7 +189,7 @@ Servisler:
 | `migrate` | Şema güncellemesi; açılışta bir kez çalışır. |
 | `maintenance` | Günlük bakım: bölümleri açar, 90 günden eski olayları siler. |
 
-**İlk kurum, yönetici ve kayıt jetonu** (operatör komutu):
+**Başka kurum, yönetici ve kayıt jetonları** (operatör komutu):
 
 ```bash
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
@@ -183,6 +216,16 @@ Adım adım kılavuz: **`docs/DEPLOYMENT.md`**. Hazır şablonlar `deploy/` klas
 
 Eklentiye verilen üç değer: `tenantId`, `enrollmentToken`, `apiBaseUrl` (https). İsteğe bağlı
 olarak `privacyNoticeUrl` (çalışan aydınlatma metni) de verilebilir.
+
+Mağaza yayını olana kadar şablonlar GitHub sürümlerindeki **imzalı paketi** kurar:
+
+| Eklenti kimliği | Güncelleme adresi |
+| --- | --- |
+| `nboopkbmmaeimchbhnadgfjmaobiobpl` | `https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml` |
+
+Kimlik hiç değişmez; tarayıcılar yeni sürümleri kendileri alır. Chrome ve Edge mağaza dışı paketi
+yalnızca yönetilen cihazlara kurar (Active Directory veya Entra ID'ye katılmış, MDM'e kayıtlı ya da
+Chrome Enterprise Core ile yönetilen). Gerekçe: ADR-0016.
 
 ### 8. Yönetim konsolu kullanım kılavuzu
 

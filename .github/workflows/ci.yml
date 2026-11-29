@@ -58,6 +58,33 @@ jobs:
       - run: pnpm --filter @sbg/extension exec playwright install --with-deps chromium
       - run: xvfb-run pnpm test:e2e
 
+  # infra/setup.sh end to end, as an administrator would run it: secrets, console build in a
+  # container, the whole stack on localhost, an organisation and an enrollment token, then a real
+  # device enrollment against the running API.
+  install:
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v7
+      - name: infra/setup.sh
+        run: |
+          bash infra/setup.sh --domain localhost --email ci@example.invalid --no-oidc             --org "CI Ltd." --admin-email owner@example.invalid </dev/null | tee setup.log
+          grep -q '^  tenantId ' setup.log
+          test "$(stat -c %a infra/.env)" = 600
+      - name: A device can enroll with the printed values
+        run: |
+          tenant=$(sed -n 's/^  tenantId *//p' setup.log)
+          token=$(sed -n 's/^  enrollmentToken *//p' setup.log)
+          body=$(jq -n --arg t "$tenant" --arg k "$token" '{tenantId:$t, enrollmentToken:$k, deviceInfo:{browser:"chrome", browserVersion:"140", extensionVersion:"ci", os:"linux"}}')
+          curl -skf --resolve localhost:443:127.0.0.1 -H 'Content-Type: application/json' -d "$body" https://localhost/api/v1/enroll | jq -e '.deviceId and .deviceSecret' >/dev/null
+      - name: Running it again keeps infra/.env and the data
+        run: |
+          before=$(sha256sum infra/.env)
+          bash infra/setup.sh </dev/null
+          test "$before" = "$(sha256sum infra/.env)"
+      - if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file infra/.env logs --tail 80
+
   secrets:
     runs-on: ubuntu-latest
     # On pull requests gitleaks lists the PR's commits through the API (403 without this).
@@ -166,17 +193,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @sbg/console run build
       - name: Throwaway infra/.env (random secrets, localhost)
-        run: |
-          {
-            echo "SBG_DOMAIN=localhost"
-            echo "ACME_EMAIL=ci@example.invalid"
-            echo "SECURITY_CONTACT=mailto:security@example.invalid"
-            echo "SECURITY_TXT_EXPIRES=$(date -u -d '+300 days' +%Y-%m-%dT00:00:00Z)"
-            echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
-            echo "SBG_APP_PASSWORD=$(openssl rand -hex 32)"
-            echo "SBG_SECRET_KEY=$(openssl rand -base64 32)"
-            echo "CONSOLE_DIST=../apps/console/dist"
-          } > infra/.env
+        run: bash infra/setup.sh --env-only --domain localhost --email ci@example.invalid --no-oidc </dev/null
       - name: Start the stack
         run: |
           docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build

@@ -21,10 +21,32 @@ content.
   checksums; phishing look-alikes of e-Devlet, Turkish banks and delivery firms; KVKK evidence report.
 - **Free to run yourself.** AGPL-3.0, one Linux host with Docker Compose, no user limit.
 
-> **Status: pre-release (v0.1).** All features below work and are covered by tests (unit,
-> PostgreSQL integration, Playwright with the extension loaded on six AI site composers), but the
-> extension is not in the Chrome Web Store or Edge Add-ons yet. Build it from source and try it on
-> a pilot group first.
+> **Status: v0.x.** All features below work and are covered by tests (unit, PostgreSQL
+> integration, Playwright with the extension loaded on six AI site composers, a full server install
+> in CI). The extension is not in the Chrome Web Store or Edge Add-ons yet; organisations install
+> the signed package from GitHub Releases. Try it on a pilot group first.
+
+## Get started
+
+**For yourself: no server, no account.** The extension protects your browser with its built-in
+policy as soon as it is installed. Click its toolbar icon to choose what is only noticed, warned
+about, masked or blocked. Nothing is sent anywhere.
+
+- Chrome Web Store and Edge Add-ons: coming soon.
+- Until then: download `scanfend-browser-guard-<version>.zip` from the
+  [latest release](https://github.com/korkmazgozC/scanfend-browserguard/releases/latest), unzip it, open `chrome://extensions` (or `edge://extensions`), turn on
+  **Developer mode** and click **Load unpacked**. An unpacked extension does not update itself:
+  repeat this for each release.
+
+**For your organisation.**
+
+1. **Server:** on a Linux host with Docker and a domain name, run `sudo bash infra/setup.sh`
+   ([§6](#6-server-installation)). It generates the secrets, starts the stack and prints the three
+   values the extension needs.
+2. **Extension:** force-install it with GPO, Intune, Google Admin or a macOS profile
+   ([§7](#7-deploying-the-extension)). The signed package installs without the stores on managed
+   devices and updates itself.
+3. **Policy:** sign in to the admin console at `https://<your domain>/` ([§8](#8-admin-console-user-guide)).
 
 ## Contents
 
@@ -139,13 +161,23 @@ permission requires an ADR, and so on): `CLAUDE.md`. Before every change,
 
 ### 6. Server installation
 
-The server runs on a single Linux host with Docker Compose. Step-by-step instructions are in
-`infra/README.md`.
+The server runs on a single Linux host (2 vCPU, 4 GB RAM is plenty) with Docker Compose. You need
+a domain name pointing at the host and ports 80 and 443 open. For console sign-in, create an OIDC
+app at Google or Microsoft Entra ID with the redirect URI
+`https://<your domain>/api/v1/console/auth/callback`.
 
 ```bash
-cp infra/.env.example infra/.env      # fill in the values (passwords: openssl rand -hex 32)
-docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+git clone https://github.com/korkmazgozC/scanfend-browserguard.git /opt/sbg && cd /opt/sbg
+sudo bash infra/setup.sh --domain guard.example.com --email it@example.com \
+     --org "Example Ltd." --admin-email it@example.com --google
 ```
+
+`infra/setup.sh` writes `infra/.env` with fresh random secrets (it never overwrites an existing
+one), builds the console in a container, starts the stack, waits for HTTPS, creates the
+organisation, invites you as the console owner and prints `tenantId`, `apiBaseUrl` and a 90-day
+`enrollmentToken`. It asks for the OIDC client id and secret (or reads them from
+`SBG_OIDC_GOOGLE_*` / `SBG_OIDC_ENTRA_*`). Running it again is safe. Manual steps, upgrades,
+backups and restore: `infra/README.md`.
 
 Services:
 
@@ -157,7 +189,7 @@ Services:
 | `migrate` | Schema updates; runs once at start-up. |
 | `maintenance` | Daily maintenance: creates partitions, deletes events older than 90 days. |
 
-**First tenant, administrator and enrolment token** (operator CLI):
+**More organisations, administrators and enrolment tokens** (operator CLI):
 
 ```bash
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
@@ -184,6 +216,16 @@ Step-by-step guide (in Turkish): **`docs/DEPLOYMENT.md`**. Ready-made templates 
 
 The extension receives three values: `tenantId`, `enrollmentToken` and `apiBaseUrl` (https).
 Optionally it can also receive `privacyNoticeUrl` (your employee privacy notice).
+
+Until the store listings exist, the templates install the **signed package** from GitHub Releases:
+
+| Extension id | Update URL |
+| --- | --- |
+| `nboopkbmmaeimchbhnadgfjmaobiobpl` | `https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml` |
+
+The id never changes and browsers fetch new releases themselves. Chrome and Edge install packages
+from outside the stores only on managed devices (Active Directory or Entra ID joined, MDM enrolled,
+or Chrome Enterprise Core). Background: ADR-0016.
 
 ### 8. Admin console user guide
 

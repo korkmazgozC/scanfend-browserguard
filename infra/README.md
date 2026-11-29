@@ -18,13 +18,29 @@ ADR-0002 gereği tüm sistem tek bir sanal sunucuda Docker Compose ile çalış�
 ## Tek komutla kurulum
 
 ```bash
-git clone <repo> /opt/sbg && cd /opt/sbg
+git clone https://github.com/korkmazgozC/scanfend-browserguard.git /opt/sbg && cd /opt/sbg
+SBG_OIDC_GOOGLE_CLIENT_ID=… SBG_OIDC_GOOGLE_CLIENT_SECRET=…   sudo -E bash infra/setup.sh --domain guard.ornek.com.tr --email it@ornek.com.tr        --org "Örnek A.Ş." --admin-email it@ornek.com.tr --google
+```
+
+Betik sırasıyla: `infra/.env` dosyasını rastgele sırlarla yazar (izin 600; dosya varsa dokunmaz),
+konsolu geçici bir Node konteynerinde derler, sistemi başlatır ve HTTPS yanıt verene kadar bekler,
+kurumu oluşturur, ilk konsol sahibini davet eder ve `tenantId`, `apiBaseUrl`, `enrollmentToken`
+değerlerini **bir kez** ekrana yazar. Eksik değerleri sorar (sırlar ekranda görünmez). Microsoft
+için `--entra` ve `SBG_OIDC_ENTRA_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET`. Yalnızca `.env`
+üretmek için `--env-only`. Betik tekrar çalıştırılabilir; mevcut veriye ve sırlara dokunmaz.
+
+**Elle kurulum** (betik yerine):
+
+```bash
 cp infra/.env.example infra/.env
 # infra/.env içindeki TÜM değerleri değiştir:
 #   şifreler:        openssl rand -hex 32
 #   SBG_SECRET_KEY:  openssl rand -base64 32
 docker compose -f infra/docker-compose.yml up -d --build
 ```
+
+**Güncelleme:** `git pull` ve ardından `sudo bash infra/setup.sh` (konsolu yeniden derler, imajları
+yeniler, migrasyonları çalıştırır).
 
 Compose, `infra/.env` dosyasını otomatik okur. Açılış sırası: `postgres` sağlıklı →
 `migrate` başarıyla biter → `api` → `caddy`. Durum kontrolü:
