@@ -137,7 +137,6 @@ Kullanıcı kararıyla koltuk **cihaz değil kullanıcı** olarak sayılır (§2
   403 `seat_limit_reached` alır.
 - Konsol ve operatör komutu "etkin cihaz" yerine "kullanıcı" gösterir.
 
-
 ## Ek (2026-11-29): açık kaynak, kendi kurulumu sınırsız
 
 Depo AGPL-3.0 ile herkese açılıyor (kullanıcı kararı). Kendi sunucusunu kuran kurum ücretsiz ve

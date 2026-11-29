@@ -120,8 +120,8 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
   kaydedilmez ve gösterilmez.
 
 ### F15 — Planlar, cihaz sınırı ve deneme süresi (ADR-0014)
-- Eklenti mağazada ücretsizdir; ücret kurum başına abonelikle konsol/API hizmeti için alınır.
-- Yeni kurum 30 gün, 25 kullanıcılık denemeyle başlar (kredi kartı yok). Planlar (Deneme, Standart,
+- Kendi kurulumunda kurum sınırsızdır (plan yok). Planlar yalnızca barındırılan hizmet içindir:
+  orada yeni kurum 30 gün, 25 kullanıcılık denemeyle başlar. Planlar (Deneme, Standart,
   Kurumsal) yalnızca kullanıcı sayısı ve süreyle ayrılır; tüm korumalar her planda açıktır.
 - Sayım birimi kullanıcıdır: etkin (iptal edilmemiş, son 30 günde görülmüş) cihazlardaki farklı
   e-posta adresleri; e-postası olmayan her cihaz ayrı sayılır. Sınırın %10 üstüne (en az 2) kadar
@@ -130,7 +130,7 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Plan bitince 14 gün ek süre; sonra konsol salt okunur (politika kaydı, rapor yok), yeni cihaz
   kaydolmaz, kayıtlı cihazlar korumaya ve raporlamaya devam eder. Veri silinmez.
 - Konsolda plan satırı ve bandı (%90, sınır aşımı, ek süre, süre bitti), cihaz iptali.
-- Plan yalnızca operatör komutuyla değişir; v1'de satış ve tahsilat elle yapılır.
+- Plan yalnızca operatör komutuyla değişir.
 
 ## Kapsam dışı (v1.0)
 
