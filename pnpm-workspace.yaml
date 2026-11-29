@@ -8,3 +8,8 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+# Dev-only transitive deps (testcontainers > archiver > archiver-utils): patched versions for
+# GHSA-3g3m-2fjr-6pw4 (glob) and GHSA-g3hv-75wg-m249 (minimatch). Nothing here ships to users.
+overrides:
+  glob@>=9.0.0 <14.0.2: ^14.0.2
+  minimatch@>=7.0.0 <11.0.1: ^11.0.1
