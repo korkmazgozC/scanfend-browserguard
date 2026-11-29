@@ -33,6 +33,28 @@
     <pre>20433218149 TR820082101034131647525535 4969653287101222</pre>
     <p>Dosya yükleme testi: <a download="kartlar.csv" href="data:text/csv;charset=utf-8,ad%2Ckart%0AAli%2C4969653287101221%0AAyse%2C9792514627048286%0A">kartlar.csv indir</a>, sonra yapay zeka sitesine dosya olarak ekleyin → engellenir.</p>
 
+    <h3>Gizli anahtar ve token (ADR-0017)</h3>
+    <p>Varsayılan politikada hepsi → <strong>uyarı</strong>. Değerler sahte dolgudur, gerçek anahtar değildir; sayfa açılınca parçalardan birleştirilir (depo gizli bilgi taramasına takılmasın diye).</p>
+    <p>SSH özel anahtarı:</p>
+    <pre id="secret-pem"></pre>
+    <p>GitHub token'ı içeren yapılandırma:</p>
+    <pre id="secret-token"></pre>
+    <p>AWS anahtarı ve parolalı veritabanı adresi:</p>
+    <pre id="secret-env"></pre>
+    <p>Yakalanmaması gereken (açık anahtar, zararsız):</p>
+    <pre id="secret-public"></pre>
+    <script>
+      // Fake values assembled at run time: no key-shaped literal sits in the repository.
+      const fill = 'AbCdEf0123';
+      const body = (n) => fill.repeat(Math.ceil(n / fill.length)).slice(0, n);
+      const set = (id, text) => { document.getElementById(id).textContent = text; };
+      const label = ['OPEN', 'SSH PRIVATE KEY'].join('');
+      set('secret-pem', ['-----BEG', 'IN ', label, '-----\n', body(70), '\n', body(70), '\n', body(40), '\n-----EN', 'D ', label, '-----'].join(''));
+      set('secret-token', ['deploy:\n  registry: ghcr.io\n  token: ', 'gh', 'p_', body(36)].join(''));
+      set('secret-env', ['AWS_ACCESS_KEY_ID=', 'AK', 'IA', 'TESTFAKEKEY23456', '\nDATABASE_URL=', 'postgres', '://app:', 'deneme-parola', '@db.ornek.test:5432/app'].join(''));
+      set('secret-public', ['ssh-', 'ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI', body(43), ' ben@dizustu'].join(''));
+    </script>
+
     <h2>2. ClickFix (panoya zararlı komut yazma)</h2>
     <p><a href="http://clickfix.localhost:8787/">clickfix.localhost</a>: "Ben robot değilim" düğmesi panoya komut yazmaya çalışır → engellenir. "Kodu kopyala" (normal kopyalama) çalışır.</p>
     <p><a href="http://realms.localhost:8787/">realms.localhost</a>: aynı saldırının iframe / açılır pencere varyantları.</p>

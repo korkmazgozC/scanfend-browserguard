@@ -47,6 +47,9 @@ Perplexity, Grok, Mistral. Metni mesaj kutusuna **yapıştırın** (Ctrl+V). Var
 | 1.7 | Kart numarasını **yazıp** Enter'a basın | Mesaj gönderilmez, engel kartı | `dlp` / `block` |
 | 1.8 | `kartlar.csv` dosyasını (test sayfasından indirin) siteye ekleyin | Dosya eklenmez | `dlp` / `block` |
 | 1.9 | Aynı metinler katalog dışı bir sitede (ör. `diger-site.localhost`) | Hiçbir şey olmaz | yok |
+| 1.10 | Test sayfasındaki SSH özel anahtarı, GitHub token'ı veya AWS anahtarı + parolalı adres | Uyarı kartı, türü "gizli anahtar veya token" | `dlp` / `warn` |
+| 1.11 | Test sayfasındaki açık anahtar (`ssh-ed25519 …`) | Hiçbir şey olmaz | yok |
+| 1.12 | Ayarlarda "Gizli anahtar ve token" → **Maskele**, kaydet, sekmeyi yenile, 1.10'u tekrarla | Anahtar `***` olarak yapıştırılır | `dlp` / `mask` |
 
 Not: 1.2'de **Devam** derseniz test numarası gerçekten yapay zeka sitesine gönderilir. Bu bir
 test vektörüdür, sorun yoktur; yine de mesajı göndermeden silebilirsiniz.
