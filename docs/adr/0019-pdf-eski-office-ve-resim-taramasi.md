@@ -46,7 +46,12 @@ yüklenir.
    (WebAssembly derlemesi için; `eval` ve uzak betik hâlâ yasak). Manifest güvenlik kapısı
    (`scripts/check-manifest-permissions.mjs`) yalnızca bu ifadeye izin verecek şekilde güncellendi.
 6. **Maskeleme yok:** PDF, eski Office ve resim dosyaları yeniden yazılamaz; politika "maskele"
-   diyorsa **engellenir** (ADR-0018 ile aynı).
+   diyorsa varsayılan olarak **engellenir** (ADR-0018 ile aynı). Yönetici bunu değiştirebilir
+   (kullanıcı kararı, 2026-11-29): politikada `dlp.unmaskableFiles` = `block` (varsayılan, alan
+   yok) / `warn` / `monitor`. Konsolda ve kişisel ayarlar sayfasında "Maskelenemeyen dosyalar"
+   seçimi. Office dosyaları (ADR-0018) da bu ayara uyar. Alan 0.6.0 ile geldi: daha eski eklentiler
+   bu alanı taşıyan politikayı reddedip öncekini kullanır; bu yüzden "Engelle" alan yazılmadan
+   saklanır.
 7. **Fail-open:** şifreli PDF, şifreli `.doc`/`.xls`, Word 6/95 ve BIFF5, okunamayan resim
    biçimi, OCR hatası veya zaman aşımı: dosya önceki gibi geçer, yalnızca tür ve boyut kaydedilir.
    OCR yanıt vermezse `error` olayı (`dlp_ocr`) üretilir.

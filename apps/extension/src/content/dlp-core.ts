@@ -64,6 +64,11 @@ export function stricter(a: Action, b: Action): Action {
   return RANK[b] > RANK[a] ? b : a;
 }
 
+/** "mask" for a file that cannot be rewritten (ADR-0019): the policy's choice, block by default. */
+export function unmaskableAction(action: Action, policy: Policy): Action {
+  return action === 'mask' ? (policy.dlp.unmaskableFiles ?? 'block') : action;
+}
+
 export function fileExt(name: string): string {
   const dot = name.lastIndexOf('.');
   return dot >= 0 ? name.slice(dot + 1).toLowerCase().slice(0, 10) : '';

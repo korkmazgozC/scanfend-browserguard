@@ -4,6 +4,15 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [Unreleased]
+
+### Added
+
+- Policy: `dlp.unmaskableFiles` (console and options page: "Files that cannot be masked"). Where
+  a data type is set to mask, images, PDFs and Office files, which cannot be masked, are blocked
+  by default; administrators can choose warn or monitor instead (ADR-0019). Extensions before
+  0.6.0 reject a policy that sets it and keep their previous policy.
+
 ## [0.5.0] - 2026-11-29
 
 ### Added

@@ -244,6 +244,25 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
             </select>
           </label>
           <p className="hint">{t('policy_dlp_oversize_hint')}</p>
+          <label className="field">
+            <span>{t('policy_dlp_unmaskable')}</span>
+            <select
+              name="dlp.unmaskableFiles"
+              value={p.dlp.unmaskableFiles ?? 'block'}
+              onChange={(e) => {
+                const v = e.target.value;
+                // Block is the default: stored as an absent field, which older extensions accept.
+                const dlp = { ...p.dlp };
+                delete dlp.unmaskableFiles;
+                set({ ...p, dlp: v === 'warn' || v === 'monitor' ? { ...dlp, unmaskableFiles: v } : dlp });
+              }}
+            >
+              <option value="block">{t('policy_action_block')}</option>
+              <option value="warn">{t('policy_action_warn')}</option>
+              <option value="monitor">{t('policy_action_monitor')}</option>
+            </select>
+          </label>
+          <p className="hint">{t('policy_dlp_unmaskable_hint')}</p>
           <label className="choice">
             <input
               type="checkbox"

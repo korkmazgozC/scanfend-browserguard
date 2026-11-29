@@ -31,6 +31,20 @@ describe('options form', () => {
     expect(r.policy.clickfix).toEqual(DEFAULT_POLICY.clickfix);
   });
 
+  it('stores the action for files that cannot be masked, leaving block as the absent default', () => {
+    const warn: Policy = { ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, unmaskableFiles: 'warn' } };
+    fillForm(document, warn, false);
+    const select = document.getElementById('unmaskable') as HTMLSelectElement;
+    expect(select.value).toBe('warn');
+    const kept = readForm(document, warn);
+    expect(kept.ok && kept.policy.dlp.unmaskableFiles).toBe('warn');
+    select.value = 'block';
+    const back = readForm(document, warn);
+    if (!back.ok) throw new Error('expected ok');
+    expect('unmaskableFiles' in back.policy.dlp).toBe(false);
+    expect(PersonalPolicy.safeParse(back.policy).success).toBe(true);
+  });
+
   it('reads changed values and drops organisation-only fields', () => {
     const managed: Policy = { ...DEFAULT_POLICY, version: 12, privacyNoticeUrl: 'https://example.com/n' };
     fillForm(document, managed, false);

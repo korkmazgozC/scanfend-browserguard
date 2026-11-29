@@ -40,7 +40,7 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
   `.xls`) ve PDF dosyaları ≤ 20 MB; resimler (`.png`, `.jpg`, `.gif`, `.webp`, `.bmp`, `.avif`,
   panodan yapıştırılan ekran görüntüleri) ≤ 20 MB cihazda OCR ile içerik olarak taranır. Taranmış
   PDF sayfaları da OCR'dan geçer (ADR-0018, ADR-0019). Bu dosyalar maskelenemez: "maskele"
-  engeller. Taranamayanlar için dosya türü ve boyutu olay olarak kaydedilir.
+  varsayılan olarak engeller; yönetici politikada uyar veya izle seçebilir (`dlp.unmaskableFiles`). Taranamayanlar için dosya türü ve boyutu olay olarak kaydedilir.
 
 ### F3 — Gölge AI ve SaaS görünürlüğü
 - Sadece `packages/ai-catalog` içindeki alan adları için günlük ziyaret sayısı (kullanıcı ×

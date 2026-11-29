@@ -5,7 +5,7 @@ import type { Action, EventChannel } from '@sbg/contracts';
 import { mask, type Counts } from '@sbg/detectors-tr';
 import { describeCounts, t } from '../shared/i18n.js';
 import { policyRef, reportError, sendEvent } from './bus.js';
-import { addCounts, coveredBy, detectedTypes, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, type DlpSiteKind, type Evaluation } from './dlp-core.js';
+import { addCounts, coveredBy, detectedTypes, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, unmaskableAction, type DlpSiteKind, type Evaluation } from './dlp-core.js';
 import { extractFileText } from './file-text.js';
 import { editableFrom, insertText, readText, replaceAll, saveSelection, type Editable } from './editing.js';
 import { isOwnUiEvent, showCard } from './ui/card.js';
@@ -191,7 +191,7 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
         // so mask becomes block. Unsupported or unreadable files come back undefined.
         const text = await extractFileText(file, item.ext);
         const ev = text === undefined ? undefined : evaluate(text, policy());
-        if (ev) item.ev = ev.action === 'mask' ? { ...ev, action: 'block' } : ev;
+        if (ev) item.ev = { ...ev, action: unmaskableAction(ev.action, policy()) };
       }
       items.push(item);
     }
@@ -208,8 +208,9 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
         total = addCounts(total, i.ev.counts);
       }
     }
-    // A file that was scanned but cannot be rewritten (Office) is never let through masked.
-    if (action === 'mask' && detected.some((i) => i.text === undefined)) action = 'block';
+    // A file that was scanned but cannot be rewritten (Office, PDF, image) is never let through
+    // masked: with text files in the same upload, the policy's choice for such files applies to all.
+    if (action === 'mask' && detected.some((i) => i.text === undefined)) action = unmaskableAction(action, policy());
     const each = (a: Action | 'warn_override', reason?: string) => {
       for (const i of detected) report(a, channel, i.ev?.counts, { ext: i.ext, sizeKb: i.sizeKb, ...(reason ? { reason } : {}) });
     };

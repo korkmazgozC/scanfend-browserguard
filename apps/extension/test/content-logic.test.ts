@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { trimQueue } from '../src/background/queue.js';
 import { buildRules, matchBlocked } from '../src/background/dnr.js';
 import { MAX_HOOK_TEXT, createRateLimiter, parseHookDetail } from '../src/content/clickfix-bridge.js';
-import { DLP_MAX_CHARS, addCounts, coveredBy, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter } from '../src/content/dlp-core.js';
+import { DLP_MAX_CHARS, addCounts, coveredBy, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, unmaskableAction } from '../src/content/dlp-core.js';
 import { pageRole } from '../src/content/password.js';
 import { collectSignals, isOfficialHost, scoreLookalike, PHISHING_THRESHOLD } from '../src/content/phishing.js';
 import { ContentMessage } from '../src/shared/messages.js';
@@ -17,6 +17,17 @@ const withActions = (actions: Partial<Policy['dlp']['actions']>, mode: Policy['m
 });
 
 describe('dlp-core', () => {
+  it('files that cannot be masked follow dlp.unmaskableFiles, absent = block (ADR-0019)', () => {
+    expect(unmaskableAction('mask', DEFAULT_POLICY)).toBe('block');
+    const warn = { ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, unmaskableFiles: 'warn' as const } };
+    expect(unmaskableAction('mask', warn)).toBe('warn');
+    expect(unmaskableAction('mask', { ...warn, dlp: { ...warn.dlp, unmaskableFiles: 'monitor' as const } })).toBe('monitor');
+    // Other actions are kept: only mask has no meaning for these files.
+    expect(unmaskableAction('block', warn)).toBe('block');
+    expect(unmaskableAction('warn', DEFAULT_POLICY)).toBe('warn');
+    expect(unmaskableAction('monitor', DEFAULT_POLICY)).toBe('monitor');
+  });
+
   it('messaging apps follow the AI rules unless dlp.messaging is off (ADR-0011)', () => {
     expect(evaluate('TC 20433218148', dlpPolicyFor(DEFAULT_POLICY, 'messaging'))?.action).toBe(evaluate('TC 20433218148', DEFAULT_POLICY)?.action);
     expect(dlpPolicyFor(DEFAULT_POLICY, 'ai')).toBe(DEFAULT_POLICY);

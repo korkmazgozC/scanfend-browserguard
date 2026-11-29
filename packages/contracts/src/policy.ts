@@ -31,6 +31,12 @@ export const Policy = z
         allowedAiTools: z.array(z.string().max(64)).max(100),
         /** Text longer than the DLP scan limit (5 MB): what to do with the unscanned rest. Absent = block. */
         oversize: z.enum(['warn', 'block']).optional(),
+        /**
+         * Files that cannot be rewritten with values masked (images, PDF, Office; ADR-0019): what
+         * "mask" means for them. Absent = block. Needs extension 0.6.0 or later: older extensions
+         * reject a policy carrying this field and keep their previous policy.
+         */
+        unmaskableFiles: z.enum(['monitor', 'warn', 'block']).optional(),
         /** Apply the same rules in web messaging apps (WhatsApp, Telegram; ADR-0011). Absent = on. */
         messaging: z.boolean().optional(),
       })

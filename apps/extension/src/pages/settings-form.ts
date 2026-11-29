@@ -16,10 +16,16 @@ export function parseDomains(text: string): { domains: string[]; invalid: string
   return { domains: items.filter((d) => isHostname(d)), invalid: items.filter((d) => !isHostname(d)) };
 }
 
+/** Block is the default and is stored as an absent field, which every extension version accepts. */
+function unmaskable(value: string): { unmaskableFiles?: 'monitor' | 'warn' } {
+  return value === 'monitor' || value === 'warn' ? { unmaskableFiles: value } : {};
+}
+
 export function fillForm(doc: Document, policy: Policy, readOnly: boolean): void {
   checkbox(doc, 'dlp-enabled').checked = policy.dlp.enabled;
   for (const type of DataType.options) field(doc, `act-${type}`).value = configuredAction(policy, type);
   field(doc, 'oversize').value = policy.dlp.oversize ?? 'block';
+  field(doc, 'unmaskable').value = policy.dlp.unmaskableFiles ?? 'block';
   checkbox(doc, 'messaging').checked = policy.dlp.messaging !== false;
   checkbox(doc, 'pw-enabled').checked = policy.password.enabled;
   field(doc, 'pw-idp').value = policy.password.idpDomains.join('\n');
@@ -49,16 +55,19 @@ export function readForm(doc: Document, base: Policy): FormResult {
   const rest: Policy = { ...base };
   delete rest.drill; // organisation-only fields (ADR-0015)
   delete rest.privacyNoticeUrl;
+  const baseDlp = { ...base.dlp };
+  delete baseDlp.unmaskableFiles; // set below from the form; block is stored as absent
   return {
     ok: true,
     policy: {
       ...rest,
       version: 0,
       dlp: {
-        ...base.dlp,
+        ...baseDlp,
         enabled: checkbox(doc, 'dlp-enabled').checked,
         actions,
         oversize: field(doc, 'oversize').value === 'warn' ? 'warn' : 'block',
+        ...unmaskable(field(doc, 'unmaskable').value),
         messaging: checkbox(doc, 'messaging').checked,
       },
       password: { enabled: checkbox(doc, 'pw-enabled').checked, idpDomains: idp.domains, allowDomains: allow.domains },

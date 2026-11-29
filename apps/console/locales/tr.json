@@ -85,6 +85,8 @@
   "policy_dlp_actions": "Veri türüne göre eylem",
   "policy_dlp_oversize": "5 MB üstü metin",
   "policy_dlp_oversize_hint": "5 MB'a kadar metnin tamamı taranır. Daha büyük metin tam denetlenemez: Engelle (önerilen) gönderimi durdurur, Uyar kullanıcıdan gerekçe ister.",
+  "policy_dlp_unmaskable": "Maskelenemeyen dosyalar (resim, PDF, Office)",
+  "policy_dlp_unmaskable_hint": "Bu dosyalar değerler yıldızlanarak yeniden yazılamaz. Bir veri türü için Maskele seçiliyse bu dosyalarda ne olacağını belirler: Engelle (önerilen) yüklemeyi durdurur, Uyar kullanıcıdan gerekçe ister, İzle yalnızca kaydeder. Eklenti 0.6.0 ve sonrası gerekir; eski eklentiler Engelle dışındaki bir seçimde önceki politikayı kullanmaya devam eder.",
   "policy_action_monitor": "İzle",
   "policy_action_warn": "Uyar",
   "policy_action_mask": "Maskele",

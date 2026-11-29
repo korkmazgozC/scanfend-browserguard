@@ -146,6 +146,8 @@
   "opt_mask": {"message": "Maskele"},
   "opt_block": {"message": "Engelle"},
   "opt_oversize": {"message": "5 MB'tan büyük, denetlenemeyen metin"},
+  "opt_unmaskable": {"message": "Maskelenemeyen dosyalar (resim, PDF, Office)"},
+  "opt_unmaskable_help": {"message": "Bu dosyalar yıldızlanarak yeniden yazılamaz. Bir veri türü için Maskele seçiliyse bu dosyalarda burada seçilen eylem uygulanır."},
   "opt_messaging": {"message": "Aynı kuralları WhatsApp Web ve Telegram Web'de de uygula"},
   "opt_pw_title": {"message": "Şifre koruması"},
   "opt_pw_enabled": {"message": "Giriş sayfasındaki şifrem başka bir sitede yazılırsa engelle"},

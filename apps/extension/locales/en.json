@@ -146,6 +146,8 @@
   "opt_mask": {"message": "Mask"},
   "opt_block": {"message": "Block"},
   "opt_oversize": {"message": "Text over 5 MB that cannot be checked"},
+  "opt_unmaskable": {"message": "Files that cannot be masked (images, PDF, Office)"},
+  "opt_unmaskable_help": {"message": "These files cannot be rewritten with the values starred out. Where a data type is set to Mask, the action chosen here applies to them."},
   "opt_messaging": {"message": "Apply the same rules in WhatsApp Web and Telegram Web"},
   "opt_pw_title": {"message": "Password protection"},
   "opt_pw_enabled": {"message": "Block when my sign-in password is typed on another site"},

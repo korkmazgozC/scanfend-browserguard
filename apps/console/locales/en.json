@@ -85,6 +85,8 @@
   "policy_dlp_actions": "Action per data type",
   "policy_dlp_oversize": "Text over 5 MB",
   "policy_dlp_oversize_hint": "Text up to 5 MB is scanned in full. Larger text cannot be fully checked: Block (recommended) stops it, Warn asks the user for a reason.",
+  "policy_dlp_unmaskable": "Files that cannot be masked (images, PDF, Office)",
+  "policy_dlp_unmaskable_hint": "These files cannot be rewritten with the values starred out. Where a data type is set to Mask, this decides what happens to such files: Block (recommended) stops the upload, Warn asks the user for a reason, Monitor only records it. Needs extension 0.6.0 or later; older extensions keep their previous policy when anything other than Block is chosen.",
   "policy_action_monitor": "Monitor",
   "policy_action_warn": "Warn",
   "policy_action_mask": "Mask",
