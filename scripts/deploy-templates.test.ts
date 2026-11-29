@@ -28,6 +28,15 @@ describe('deployment templates', () => {
     expect([...ps1].every((ch) => ch === '\t' || ch === '\n' || ch === '\r' || (ch >= ' ' && ch <= '~'))).toBe(true);
   });
 
+  it('self-hosted installs use the id and update URL of the signed package (ADR-0016)', () => {
+    const signing = JSON.parse(read('apps/extension/signing.json')) as { extensionId: string; updateUrl: string };
+    const entry = `${signing.extensionId};${signing.updateUrl}`;
+    expect(read('deploy/macos/scanfend-browser-guard.mobileconfig')).toContain(entry);
+    const ps1 = read('deploy/windows/scanfend-policy.ps1');
+    expect(ps1).toContain(`$SelfHostedId = '${signing.extensionId}'`);
+    expect(ps1).toContain(`$SelfHostedUpdate = '${signing.updateUrl}'`);
+  });
+
   it('the macOS profile carries the required keys', () => {
     const plist = read('deploy/macos/scanfend-browser-guard.mobileconfig');
     for (const k of required) expect(plist).toContain(`<key>${k}</key>`);

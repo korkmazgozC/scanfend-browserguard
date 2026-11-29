@@ -1,0 +1,6 @@
+{
+  "$comment": "ADR-0016: public half of the CRX signing key (the private key is the CRX_PRIVATE_KEY secret). Used only by the self-hosted .crx build; store packages get their store id.",
+  "extensionId": "nboopkbmmaeimchbhnadgfjmaobiobpl",
+  "publicKey": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt0Teylv93QVi5jkOu7caT77uqzY3bLn5ocU79V4InaVlbMWtV10FqLcSA4sM+qyspTjnHrm+xa754E2JJHzwYY4xiC+2/9MvQNix1mv3fV3fnlpXSnknYCAOyJdx7TcSX0RJgMQanjdzF7v5q0oGPrYMtttoCo9ZSX/hyyS1NyPf49ASo1etjtU/l5ihbSVUjHHvnYN/pPOzZxbhdkGQjwt5WfXNj4C2zwuI33J0ofP+jGDFEx6h621YgeMtfg5b/GXys6aRATBd/DWb5+IFd/y8lwCp4Vl0p0eCSdD/0a54eRLZS7+UqX33UazDZCJVs1zGOV3GmfZuXtx02FrOsQIDAQAB",
+  "updateUrl": "https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml"
+}

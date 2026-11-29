@@ -9,6 +9,9 @@ const dev = process.argv.includes('--dev');
 const watch = process.argv.includes('--watch');
 // Manual testing only (docs/MANUAL-TEST.md §10): a drill is due as soon as the campaign starts.
 const drillNow = process.argv.includes('--drill-now');
+// `--channel=crx`: the self-hosted package (ADR-0016) carries the public key (fixed extension id)
+// and the update URL. Store and unpacked builds carry neither: the stores reject both fields.
+const crx = process.argv.includes('--channel=crx');
 const root = fileURLToPath(new URL('.', import.meta.url));
 // `--out=<dir>` builds elsewhere (the e2e tests use a dev build in dist-e2e next to the release dist).
 const outArg = process.argv.find((a) => a.startsWith('--out='));
@@ -41,6 +44,11 @@ const entries = [
 function copyStatic() {
   const manifest = JSON.parse(readFileSync(`${root}manifest.json`, 'utf8'));
   manifest.version = JSON.parse(readFileSync(`${root}package.json`, 'utf8')).version;
+  if (crx) {
+    const signing = JSON.parse(readFileSync(`${root}signing.json`, 'utf8'));
+    manifest.key = signing.publicKey;
+    manifest.update_url = signing.updateUrl;
+  }
   writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest, null, 2));
   cpSync(`${root}managed_schema.json`, `${out}/managed_schema.json`);
   cpSync(`${root}src/pages/blocked.html`, `${out}/pages/blocked.html`);

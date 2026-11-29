@@ -22,8 +22,8 @@ Hazır şablonlar `deploy/` klasöründedir:
 
 Her yolda iki şey yapılır:
 
-1. **Zorunlu kurulum:** Eklenti, mağaza kimliğiyle `ExtensionInstallForcelist` politikasına
-   eklenir. Kullanıcı eklentiyi kaldıramaz veya kapatamaz.
+1. **Zorunlu kurulum:** Eklenti, kimliği ve güncelleme adresiyle `ExtensionInstallForcelist`
+   politikasına eklenir. Kullanıcı eklentiyi kaldıramaz veya kapatamaz.
 2. **Yönetilen yapılandırma:** Eklentiye özel politika (`3rdparty` / "Policy for extensions"):
 
 | Anahtar | Zorunlu | Örnek | Açıklama |
@@ -38,14 +38,24 @@ sunucuya bağlanmaz. Bu durumda yalnızca yerleşik varsayılan politikayla yere
 
 ## 1. Hazırlık
 
-### 1.1 Mağaza kimlikleri
+### 1.1 Kurulum kaynağı ve eklenti kimliği
 
-Chrome Web Store ve Edge Add-ons farklı kimlik verir:
+İki kaynaktan birini seçin (ADR-0016):
 
-- Chrome: `<CHROME_KIMLIGI>`, mağaza sayfası adresindeki 32 harf.
-- Edge: `<EDGE_KIMLIGI>`, Edge Add-ons sayfasındaki 32 harf.
+| Kaynak | Chrome kimliği / güncelleme adresi | Edge kimliği / güncelleme adresi |
+| --- | --- | --- |
+| **İmzalı paket (önerilen)**: projenin GitHub sürümlerinden, mağaza gerekmez | `nboopkbmmaeimchbhnadgfjmaobiobpl`<br>`https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml` | aynı kimlik ve adres |
+| **Mağaza**: Chrome Web Store / Edge Add-ons (yayınlandığında) | mağaza sayfasındaki 32 harf<br>`https://clients2.google.com/service/update2/crx` | Edge Add-ons sayfasındaki 32 harf<br>`https://edge.microsoft.com/extensionwebstorebase/v1/crx` |
 
-Liste dışı (unlisted) yayın da zorunlu kurulum için yeterlidir.
+İmzalı paket her sürümde CI tarafından aynı anahtarla imzalanır; kimlik hiç değişmez ve tarayıcı
+yeni sürümü GitHub'daki en son sürümden kendisi alır. Aşağıdaki örneklerde `<KIMLIK>` ve
+`<GUNCELLEME_ADRESI>` bu tablodaki değerlerdir.
+
+> **Mağaza dışı paket yalnızca yönetilen cihazlarda kurulur.** Windows'ta Chrome ve Edge bu
+> paketi cihaz Active Directory etki alanına veya Microsoft Entra ID'ye katılmışsa ya da MDM'e
+> (Intune vb.) kayıtlıysa kurar; macOS'ta cihaz MDM ile yönetilmelidir. Chrome Enterprise Core
+> (Google Yönetici Konsolu) ile kayıtlı tarayıcılarda da çalışır. Yönetilmeyen ev bilgisayarı
+> için mağazayı veya kişisel kullanımı (README) kullanın.
 
 ### 1.2 Kurum, yönetici ve kayıt jetonu
 
@@ -99,13 +109,14 @@ Doğrudan dağıtım aracına yapıştırın. E-posta, sohbet veya bilet sistemi
   Uzantılar → **Zorla yüklenen uygulamaların ve uzantıların listesini yapılandır** → Etkin →
   Göster → değer:
   ```
-  <CHROME_KIMLIGI>;https://clients2.google.com/service/update2/crx
+  nboopkbmmaeimchbhnadgfjmaobiobpl;https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml
   ```
 - **Edge:** … → Microsoft Edge → Uzantılar → **Hangi uzantıların sessizce yükleneceğini denetle** →
   Etkin → değer:
   ```
-  <EDGE_KIMLIGI>;https://edge.microsoft.com/extensionwebstorebase/v1/crx
+  nboopkbmmaeimchbhnadgfjmaobiobpl;https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml
   ```
+  (Mağazadan kuruyorsanız §1.1'deki mağaza kimliği ve adresi.)
 
 ### 2.3 Yönetilen yapılandırma
 
@@ -116,11 +127,11 @@ Bilgisayar Yapılandırması → Tercihler → Windows Ayarları → Kayıt Deft
 
 | Anahtar yolu | Değer adı | Değer |
 | --- | --- | --- |
-| `SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\<CHROME_KIMLIGI>\policy` | `tenantId` | kurum kimliği |
+| `SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\<KIMLIK>\policy` | `tenantId` | kurum kimliği |
 | aynı | `enrollmentToken` | kayıt jetonu |
 | aynı | `apiBaseUrl` | `https://guard.ornek.com.tr` |
 | aynı | `privacyNoticeUrl` | (isteğe bağlı) |
-| `SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\<EDGE_KIMLIGI>\policy` | aynı dört değer | |
+| `SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\<KIMLIK>\policy` | aynı dört değer | |
 
 **Alternatif:** 2.2 ve 2.3'ün yerine `deploy/windows/scanfend-policy.ps1` dosyasını GPO **başlangıç
 betiği** olarak verin (Bilgisayar Yapılandırması → İlkeler → Windows Ayarları → Betikler → Başlangıç
@@ -142,9 +153,9 @@ Sonra [§6 Doğrulama](#6-doğrulama) adımlarını izleyin.
    [string]$EnrollmentToken = '<kayit-jetonu>',
    [string]$ApiBaseUrl = 'https://guard.ornek.com.tr',
    [string]$PrivacyNoticeUrl = '',
-   [string]$ChromeExtensionId = '<CHROME_KIMLIGI>',
-   [string]$EdgeExtensionId = '<EDGE_KIMLIGI>',
    ```
+   Betik varsayılan olarak imzalı paketi kurar (`-Source SelfHosted`). Mağazadan kurmak için
+   `$Source = 'Store'` yapıp `$ChromeExtensionId` ve `$EdgeExtensionId` değerlerini doldurun.
 2. **Intune yönetim merkezi** → Cihazlar → Betikler ve düzeltmeler → **Platform betikleri** → Ekle →
    Windows 10 ve üzeri:
    - Betik: doldurduğunuz kopya.
@@ -182,7 +193,9 @@ Management) ile yönetiliyorsa veya ChromeOS cihazlarınız varsa bu yolu kullan
 1. admin.google.com → **Cihazlar → Chrome → Uygulamalar ve uzantılar → Kullanıcılar ve
    tarayıcılar**.
 2. Soldan pilot kuruluş birimini (OU) seçin.
-3. Sağ alttaki **+** → **Chrome Web Store'dan ekle** → kimlik: `<CHROME_KIMLIGI>` → Seç.
+3. Sağ alttaki **+** → **Özel uygulama veya uzantı ekle** (Add Chrome app or extension by ID) →
+   **Özel bir URL'den** → kimlik: `nboopkbmmaeimchbhnadgfjmaobiobpl`, URL: `https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml` → Kaydet.
+   (Mağaza yayınından sonra: **Chrome Web Store'dan ekle** → mağaza kimliği.)
 4. **Yükleme politikası: Zorunlu yükle** (Force install). İsterseniz "Araç çubuğuna sabitle".
 5. Sağ paneldeki **Uzantılar için politika** (Policy for extensions) alanına
    `deploy/google-admin/policy-for-extensions.json` içeriğini kendi değerlerinizle yapıştırın:
@@ -203,11 +216,13 @@ Edge bu konsoldan yönetilemez. Edge için §2 veya §3'ü kullanın.
 ## 5. macOS
 
 `deploy/macos/scanfend-browser-guard.mobileconfig` dosyasında tüm `__…__` alanlarını doldurun.
+Profil imzalı paketi kurar; mağazadan kurmak için kimlik ve güncelleme adresini §1.1'deki mağaza
+değerleriyle değiştirin.
 Dört `PayloadUUID` için `uuidgen` çıktısını kullanın. Profili MDM'nizden (Jamf Pro, Intune for macOS,
 Kandji…) **cihaz** kapsamıyla dağıtın.
 
 Profilde Chrome için zorunlu kurulum ve yapılandırma, Edge için zorunlu kurulum vardır. Edge
-yapılandırması için `com.microsoft.Edge.extensions.<EDGE_KIMLIGI>` türünde aynı üç anahtarlı bir
+yapılandırması için `com.microsoft.Edge.extensions.<KIMLIK>` türünde aynı üç anahtarlı bir
 yük ekleyin.
 
 ## 6. Doğrulama
@@ -248,7 +263,8 @@ Pilot cihazda tarayıcıyı yeniden başlatın ve sırayla kontrol edin:
   öğelerini kaldırın.
 - **Betik:**
   ```powershell
-  .\scanfend-policy.ps1 -ChromeExtensionId <CHROME_KIMLIGI> -EdgeExtensionId <EDGE_KIMLIGI> -Remove
+  .\scanfend-policy.ps1 -Remove                                   # imzalı paket
+  .\scanfend-policy.ps1 -Source Store -ChromeExtensionId <id> -EdgeExtensionId <id> -Remove
   ```
 - **Google Admin:** Uzantıyı OU'dan kaldırın veya "Engelle" yapın.
 
@@ -260,7 +276,8 @@ Zorunlu kurulum kalkınca tarayıcı eklentiyi bir sonraki politika yenilemesind
 | --- | --- | --- |
 | `chrome://policy` boş | GPO/Intune uygulanmadı | `gpupdate /force` veya Intune "Eşitle"; `gpresult /h rapor.html` |
 | Değerler `WOW6432Node` altında | Intune betiği 32 bit çalıştı | "64 bit PowerShell: Evet" |
-| Eklenti kurulmuyor | Kimlik yanlış ya da mağazada yayında değil | Kimliği mağaza sayfasından kopyalayın; liste dışı yayın yeterli |
+| Eklenti kurulmuyor (imzalı paket) | Cihaz etki alanına / Entra ID'ye katılmamış veya MDM'e kayıtlı değil; `github.com` erişimi engelli | Cihazı yönetime alın veya mağazayı kullanın; `github.com` ve `objects.githubusercontent.com` adreslerine 443 açın |
+| Eklenti kurulmuyor (mağaza) | Kimlik yanlış ya da mağazada yayında değil | Kimliği mağaza sayfasından kopyalayın; liste dışı yayın yeterli |
 | Eklenti kurulu ama konsolda cihaz yok | `apiBaseUrl` `https://` değil, jeton süresi dolmuş/iptal, sunucuya erişim yok | `chrome://policy` değerlerini kontrol edin, yeni jeton dağıtın, güvenlik duvarında `apiBaseUrl` adresine 443 açın |
 | Politika "Hata" durumunda | JSON biçimi yanlış (Google Admin) | Her değer `{ "Value": … }` içinde olmalı |
 | E-posta sütunu boş | Tarayıcı profili kurumsal hesapla oturum açmamış | Chrome: `BrowserSignin` politikasıyla oturum açmayı zorunlu kılabilirsiniz |

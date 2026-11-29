@@ -1,6 +1,10 @@
 node_modules/
 dist/
 dist-e2e/
+dist-crx/
+apps/extension/crx.zip
+*.crx
+*.pem
 coverage/
 *.tsbuildinfo
 .env

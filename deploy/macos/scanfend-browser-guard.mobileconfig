@@ -2,8 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   Scanfend Browser Guard - macOS configuration profile (Jamf, Intune for macOS, Kandji ...).
-  Replace every __PLACEHOLDER__: extension ids from the stores, your tenant id, enrollment token,
-  API address, and fresh UUIDs from `uuidgen` for the four PayloadUUID values.
+  Replace every __PLACEHOLDER__: your tenant id, enrollment token, API address, and fresh UUIDs
+  from `uuidgen` for the four PayloadUUID values. As written it installs the signed package from
+  the project's GitHub releases (id nboopkbmmaeimchbhnadgfjmaobiobpl, ADR-0016); to install from
+  the Chrome Web Store / Edge Add-ons instead, use the store ids and the store update URLs
+  (https://clients2.google.com/service/update2/crx, https://edge.microsoft.com/extensionwebstorebase/v1/crx).
 -->
 <plist version="1.0">
 <dict>
@@ -22,11 +25,11 @@
       <key>PayloadIdentifier</key><string>com.scanfend.browserguard.chrome</string>
       <key>PayloadUUID</key><string>__UUID_2__</string>
       <key>ExtensionInstallForcelist</key>
-      <array><string>__CHROME_EXTENSION_ID__;https://clients2.google.com/service/update2/crx</string></array>
+      <array><string>nboopkbmmaeimchbhnadgfjmaobiobpl;https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml</string></array>
     </dict>
     <!-- Chrome: the extension's managed configuration -->
     <dict>
-      <key>PayloadType</key><string>com.google.Chrome.extensions.__CHROME_EXTENSION_ID__</string>
+      <key>PayloadType</key><string>com.google.Chrome.extensions.nboopkbmmaeimchbhnadgfjmaobiobpl</string>
       <key>PayloadVersion</key><integer>1</integer>
       <key>PayloadIdentifier</key><string>com.scanfend.browserguard.chrome.config</string>
       <key>PayloadUUID</key><string>__UUID_3__</string>
@@ -35,14 +38,14 @@
       <key>apiBaseUrl</key><string>__API_BASE_URL__</string>
     </dict>
     <!-- Edge: force install. For the managed configuration add a payload of type
-         com.microsoft.Edge.extensions.__EDGE_EXTENSION_ID__ with the same three keys. -->
+         com.microsoft.Edge.extensions.nboopkbmmaeimchbhnadgfjmaobiobpl with the same three keys. -->
     <dict>
       <key>PayloadType</key><string>com.microsoft.Edge</string>
       <key>PayloadVersion</key><integer>1</integer>
       <key>PayloadIdentifier</key><string>com.scanfend.browserguard.edge</string>
       <key>PayloadUUID</key><string>__UUID_4__</string>
       <key>ExtensionInstallForcelist</key>
-      <array><string>__EDGE_EXTENSION_ID__;https://edge.microsoft.com/extensionwebstorebase/v1/crx</string></array>
+      <array><string>nboopkbmmaeimchbhnadgfjmaobiobpl;https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml</string></array>
     </dict>
   </array>
 </dict>

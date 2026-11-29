@@ -9,12 +9,21 @@
   Existing ExtensionInstallForcelist entries of other extensions are kept.
   Run with -Remove to undo everything this script wrote.
 
-.EXAMPLE
-  .\scanfend-policy.ps1 -TenantId <tenant-uuid> -EnrollmentToken <token> -ApiBaseUrl https://guard.example.com `
-      -ChromeExtensionId <chrome-store-id> -EdgeExtensionId <edge-store-id>
+  -Source SelfHosted (default) installs the signed package from the project's GitHub releases
+  (fixed id nboopkbmmaeimchbhnadgfjmaobiobpl, updates itself from the latest release; ADR-0016).
+  Chrome and Edge install such packages only on domain-joined, Entra-joined or MDM-managed
+  Windows devices. -Source Store installs from the Chrome Web Store / Edge Add-ons instead and
+  needs the store ids.
 
 .EXAMPLE
-  .\scanfend-policy.ps1 -ChromeExtensionId <chrome-store-id> -EdgeExtensionId <edge-store-id> -Remove
+  .\scanfend-policy.ps1 -TenantId <tenant-uuid> -EnrollmentToken <token> -ApiBaseUrl https://guard.example.com
+
+.EXAMPLE
+  .\scanfend-policy.ps1 -Source Store -ChromeExtensionId <chrome-store-id> -EdgeExtensionId <edge-store-id> `
+      -TenantId <tenant-uuid> -EnrollmentToken <token> -ApiBaseUrl https://guard.example.com
+
+.EXAMPLE
+  .\scanfend-policy.ps1 -Remove
 #>
 [CmdletBinding()]
 param(
@@ -22,6 +31,8 @@ param(
   [string]$EnrollmentToken,
   [string]$ApiBaseUrl,
   [string]$PrivacyNoticeUrl,
+  [ValidateSet('SelfHosted', 'Store')][string]$Source = 'SelfHosted',
+  [ValidateSet('Chrome', 'Edge')][string[]]$Browser = @('Chrome', 'Edge'),
   [string]$ChromeExtensionId,
   [string]$EdgeExtensionId,
   [ValidateSet('Machine', 'User')][string]$Scope = 'Machine',
@@ -31,14 +42,27 @@ param(
 $ErrorActionPreference = 'Stop'
 $hive = if ($Scope -eq 'Machine') { 'HKLM:' } else { 'HKCU:' }
 
+# Self-hosted package (apps/extension/signing.json): same id in both browsers.
+$SelfHostedId = 'nboopkbmmaeimchbhnadgfjmaobiobpl'
+$SelfHostedUpdate = 'https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml'
+
 $browsers = @()
-if ($ChromeExtensionId) {
-  $browsers += @{ Name = 'Chrome'; Id = $ChromeExtensionId; Base = "$hive\Software\Policies\Google\Chrome"; Update = 'https://clients2.google.com/service/update2/crx' }
+if ($Source -eq 'SelfHosted') {
+  if ($Browser -contains 'Chrome') {
+    $browsers += @{ Name = 'Chrome'; Id = $SelfHostedId; Base = "$hive\Software\Policies\Google\Chrome"; Update = $SelfHostedUpdate }
+  }
+  if ($Browser -contains 'Edge') {
+    $browsers += @{ Name = 'Edge'; Id = $SelfHostedId; Base = "$hive\Software\Policies\Microsoft\Edge"; Update = $SelfHostedUpdate }
+  }
+} else {
+  if ($ChromeExtensionId) {
+    $browsers += @{ Name = 'Chrome'; Id = $ChromeExtensionId; Base = "$hive\Software\Policies\Google\Chrome"; Update = 'https://clients2.google.com/service/update2/crx' }
+  }
+  if ($EdgeExtensionId) {
+    $browsers += @{ Name = 'Edge'; Id = $EdgeExtensionId; Base = "$hive\Software\Policies\Microsoft\Edge"; Update = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }
+  }
+  if ($browsers.Count -eq 0) { throw 'With -Source Store give -ChromeExtensionId and/or -EdgeExtensionId.' }
 }
-if ($EdgeExtensionId) {
-  $browsers += @{ Name = 'Edge'; Id = $EdgeExtensionId; Base = "$hive\Software\Policies\Microsoft\Edge"; Update = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }
-}
-if ($browsers.Count -eq 0) { throw 'Give -ChromeExtensionId and/or -EdgeExtensionId.' }
 
 foreach ($b in $browsers) {
   if ($b.Id -notmatch '^[a-p]{32}$') { throw "$($b.Name) extension id must be 32 letters a-p: $($b.Id)" }
