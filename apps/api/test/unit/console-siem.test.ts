@@ -75,7 +75,7 @@ describe('console SIEM API', () => {
   async function session(tenantId: string, role: Role, mfa = true): Promise<{ adminId: string; cookie: string }> {
     const admin = consoleStore.invite(tenantId, 'https://idp.example.test', `${role}-${randomUUID().slice(0, 6)}@corp.example.test`, role, `sub-${randomUUID()}`);
     const token = newSessionToken();
-    await consoleStore.createSession({ idHash: hashSessionToken(token), tenantId, adminId: admin.adminId, mfa, expiresAt: new Date(now + 3_600_000) });
+    await consoleStore.createSession({ idHash: hashSessionToken(token), tenantId, adminId: admin.adminId, mfa, idpMfa: mfa, expiresAt: new Date(now + 3_600_000) });
     return { adminId: admin.adminId, cookie: `${SESSION_COOKIE}=${token}` };
   }
 
@@ -170,7 +170,7 @@ describe('console SIEM API', () => {
     });
     const update = consoleStore.auditLog.find((r) => r.action === 'siem.update');
     expect(update?.target).toBe('webhook=on,syslog=on');
-    expect(JSON.stringify(consoleStore.auditLog)).not.toMatch(/corp-a\.example\.com/);
+    expect(JSON.stringify(consoleStore.auditLog).includes('corp-a.example.com')).toBe(false);
   });
 
   it('first enable starts the cursor at now (no history dump); later saves keep it', async () => {
