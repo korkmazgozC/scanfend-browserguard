@@ -65,6 +65,28 @@ services:
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
 
+  # SIEM export worker (ADR-0021): every 30 s delivers new events of tenants that enabled the
+  # HTTPS webhook and/or Syslog over TLS. Connects as sbg_app (RLS applies, no owner credentials);
+  # egress for the outbound SIEM connections only, no ports.
+  siem:
+    image: sbg-api:local
+    command: ['node', 'dist/siem.js']
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    environment:
+      DATABASE_URL: postgres://sbg_app:${SBG_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-sbg}
+      SBG_SECRET_KEY: ${SBG_SECRET_KEY:?set SBG_SECRET_KEY in infra/.env}
+      # "true" only for an on-premises SIEM on a private network (docs/DEPLOYMENT.md §10).
+      SIEM_ALLOW_PRIVATE_NETWORKS: ${SIEM_ALLOW_PRIVATE_NETWORKS:-false}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal, egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
   api:
     build:
       context: ..
@@ -87,10 +109,13 @@ services:
       SBG_OIDC_GOOGLE_CLIENT_SECRET: ${SBG_OIDC_GOOGLE_CLIENT_SECRET:-}
       SBG_OIDC_ENTRA_MFA_ENFORCED: ${SBG_OIDC_ENTRA_MFA_ENFORCED:-false}
       SBG_OIDC_GOOGLE_MFA_ENFORCED: ${SBG_OIDC_GOOGLE_MFA_ENFORCED:-false}
+      # The console's SIEM test button connects from the API (ADR-0021); same rule as the worker.
+      SIEM_ALLOW_PRIVATE_NETWORKS: ${SIEM_ALLOW_PRIVATE_NETWORKS:-false}
     depends_on:
       migrate:
         condition: service_completed_successfully
-    # egress: outbound HTTPS to the OIDC providers (discovery, JWKS, token exchange).
+    # egress: outbound HTTPS to the OIDC providers (discovery, JWKS, token exchange) and the
+    # console's SIEM test delivery (ADR-0021).
     # No ports are published; PostgreSQL stays on the internal-only network.
     networks: [internal, egress]
     read_only: true

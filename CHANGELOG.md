@@ -12,6 +12,11 @@ Release notes with download instructions: `docs/releases/`.
   host (Evilginx-style) is recognised by the page's own bootstrap data and blocked before a
   password is typed. Policy `phishing.aitm` (console and options page) can switch it to a warning.
   Extensions before 0.7.0 reject a policy that sets it and keep their previous policy.
+- SIEM export (ADR-0021): event summaries go to an HTTPS webhook (JSON batches, HMAC-SHA256
+  signed) and/or Syslog over TLS in CEF format. Configured per organisation in the console's new
+  Integrations tab (owner/admin, MFA, audited; test send; secret shown once). Delivered by a new
+  `siem` compose service, at least once, with back-off. Targets on private networks need
+  `SIEM_ALLOW_PRIVATE_NETWORKS=true`; connections are pinned to the checked address. Migration 0009.
 - Firefox (140 ESR and later), Brave and Opera (ADR-0022). The Firefox build is derived from the
   same sources (`build.mjs --browser=firefox`), checked with `web-ext lint` in CI and released as a
   zip; a signed `.xpi` with `updates-firefox.json` is added when the AMO API keys are configured.

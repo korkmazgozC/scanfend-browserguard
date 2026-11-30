@@ -143,10 +143,23 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
   uyar'a çevirebilir. Kimlik sağlayıcı ve izinli alan adları hariç.
 - Olay `phishing_block` / `phishing_warn`; yeni alan yok.
 
+### F17 — SIEM aktarımı (ADR-0021)
+- Yönetici (sahip veya yönetici rolü, iki adımlı doğrulamayla) konsolun Entegrasyonlar
+  sekmesinden kurum başına iki yolu ayrı ayrı veya birlikte açar: HTTPS webhook (JSON, istek
+  başına en fazla 200 olay, HMAC-SHA256 imzalı) ve TLS üzerinden Syslog (RFC 5425/5424, CEF).
+- Gönderilen yalnızca olay özetidir (sunucudaki olay alanları, cihaz kimliği ve kullanıcı
+  e-postası); tatbikat ve kalp atışı olayları gönderilmez. İlk açılışta geçmiş dökülmez.
+- Webhook imza anahtarı yalnızca oluşturulduğunda bir kez gösterilir; test düğmesi açık yollara
+  bir deneme olayı yollar; son başarılı gönderim ve son hata (kod) konsolda görünür.
+- Teslim en az bir kezdir; hata olursa olaylar bekletilir ve artan aralıklarla yeniden denenir.
+- İç ağ, geri döngü ve meta veri adreslerine bağlanılmaz; kurum içi SIEM için operatör
+  `SIEM_ALLOW_PRIVATE_NETWORKS=true` ayarlar (meta veri adresleri yine reddedilir).
+- Her değişiklik denetim kaydına yazılır (`siem.update`, `siem.secret_rotate`, `siem.test`).
+
 ## Kapsam dışı (v1.0)
 
 Safari (Firefox, Brave ve Opera: ADR-0022); ikili dosya içeriği taraması; oturum
-çalma tespiti; yapay zeka ajanı denetimi; mobil; SIEM çıkışı (Faz 2).
+çalma tespiti; yapay zeka ajanı denetimi; mobil.
 
 ## Başarı ölçütleri
 

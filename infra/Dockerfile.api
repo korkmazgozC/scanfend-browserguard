@@ -13,7 +13,7 @@ FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # The bundle is self-contained (fastify, pg, zod inlined): no node_modules in the image.
-COPY --from=build --chown=root:root /repo/apps/api/dist/bundle/index.js /repo/apps/api/dist/bundle/migrate.js /repo/apps/api/dist/bundle/admin.js /repo/apps/api/dist/bundle/maintenance.js /app/dist/
+COPY --from=build --chown=root:root /repo/apps/api/dist/bundle/index.js /repo/apps/api/dist/bundle/migrate.js /repo/apps/api/dist/bundle/admin.js /repo/apps/api/dist/bundle/maintenance.js /repo/apps/api/dist/bundle/siem.js /app/dist/
 COPY --from=build --chown=root:root /repo/apps/api/dist/bundle/fonts /app/dist/fonts
 COPY --from=build --chown=root:root /repo/packages/db/migrations /app/migrations
 ENV MIGRATIONS_DIR=/app/migrations

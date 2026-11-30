@@ -4,3 +4,4 @@ export * from './policy.js';
 export * from './enroll.js';
 export * from './console.js';
 export * from './plan.js';
+export * from './siem.js';

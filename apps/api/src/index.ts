@@ -2,7 +2,9 @@ import { OpenIdService } from './auth/oidc.js';
 import { loadConfig } from './config.js';
 import { createPool } from './db/pool.js';
 import { PgConsoleStore } from './db/console-store.js';
+import { PgSiemStore } from './db/siem-store.js';
 import { PgStore } from './db/store.js';
+import { createTransports } from './siem/transport.js';
 import { loggerOptions } from './lib/logger.js';
 import { buildServer } from './server.js';
 
@@ -19,6 +21,7 @@ async function main(): Promise<void> {
             store: new PgConsoleStore(pool),
             oidc: new OpenIdService(config.console.providers),
             publicOrigin: config.console.publicOrigin,
+            siem: { store: new PgSiemStore(pool), transports: createTransports({ allowPrivate: config.siemAllowPrivateNetworks }) },
           },
         }
       : {}),

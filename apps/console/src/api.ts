@@ -15,6 +15,10 @@ import {
   ConsolePolicyResponse,
   ConsolePolicySaved,
   ConsoleProviders,
+  ConsoleSiemSecret,
+  ConsoleSiemSettings,
+  ConsoleSiemTestResult,
+  type ConsoleSiemUpdate,
   type DeviceHealth,
   type EventType,
   type MfaVerifyInput,
@@ -102,6 +106,22 @@ export function createApi(fetchImpl: FetchLike) {
       if (!parsed.success) throw new ApiFailure(0);
       return parsed.data;
     },
+    siem: () => get('/api/v1/console/siem', ConsoleSiemSettings),
+    saveSiem: async (input: ConsoleSiemUpdate) => {
+      const res = await fetchImpl('/api/v1/console/siem', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+        redirect: 'error',
+      });
+      if (!res.ok) throw new ApiFailure(res.status);
+      const parsed = ConsoleSiemSettings.safeParse(await res.json());
+      if (!parsed.success) throw new ApiFailure(0);
+      return parsed.data;
+    },
+    rotateSiemSecret: async () => (await post('/api/v1/console/siem/rotate-secret', {}, ConsoleSiemSecret)) as ConsoleSiemSecret,
+    testSiem: async () => (await post('/api/v1/console/siem/test', {}, ConsoleSiemTestResult)) as ConsoleSiemTestResult,
     logout: async () => {
       const res = await fetchImpl('/api/v1/console/auth/logout', { method: 'POST', credentials: 'same-origin', redirect: 'error' });
       if (!res.ok && res.status !== 401) throw new ApiFailure(res.status);

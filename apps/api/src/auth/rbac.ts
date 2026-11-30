@@ -16,13 +16,16 @@ export const PERMISSIONS = {
   'policy:write': ['owner', 'admin'],
   /** ADR-0014: revoking a device frees its seat. */
   'devices:write': ['owner', 'admin'],
+  /** ADR-0021: SIEM export settings (targets and the webhook secret are sensitive: no viewer). */
+  'siem:read': ['owner', 'admin'],
+  'siem:write': ['owner', 'admin'],
   'admins:manage': ['owner'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
 
 /** Permissions that change tenant state; they additionally require an MFA-backed session. */
-export const MFA_REQUIRED: ReadonlySet<Permission> = new Set<Permission>(['policy:write', 'devices:write', 'admins:manage']);
+export const MFA_REQUIRED: ReadonlySet<Permission> = new Set<Permission>(['policy:write', 'devices:write', 'siem:write', 'admins:manage']);
 
 export function can(role: Role, permission: Permission): boolean {
   return (PERMISSIONS[permission] as readonly Role[]).includes(role);

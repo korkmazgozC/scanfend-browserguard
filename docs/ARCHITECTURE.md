@@ -34,12 +34,14 @@ apps/
   api/
     src/routes/       enroll.ts policy.ts events.ts intel.ts console/*.ts
     src/auth/         device.ts oidc.ts rbac.ts
-    src/db/           pool.ts with-tenant.ts
+    src/db/           pool.ts with-tenant.ts siem-store.ts
+    src/siem/         format.ts (CEF, RFC 5424/5425, imza) address.ts (SSRF) transport.ts worker.ts (ADR-0021)
+    src/cli/          admin.ts maintenance.ts siem.ts (dist/siem.js, `siem` servisi)
   console/            React + Vite
 packages/
   detectors-tr/       tckn.ts vkn.ts iban.ts card.ts bulk.ts scan.ts index.ts
   ai-catalog/         catalog.ts (alan adı → araç adı, giriş seçicileri)
-  contracts/          event.ts policy.ts enroll.ts (Zod, eklenti ve API ortak)
+  contracts/          event.ts policy.ts enroll.ts siem.ts (Zod, eklenti, API ve konsol ortak)
   db/                 migrations/*.sql
 infra/                docker-compose.yml Caddyfile backup.sh
 test/malicious-pages/ fake-login.html clickfix.html xss-event.html
@@ -152,9 +154,12 @@ sayfa başlığı, DOM parçası.
 | `GET /api/v1/console/extensions` | `devices:read` | Eklenti envanteri, eklenti kimliği başına bir satır: en yüksek risk puanı, cihaz sayısı, son görülen ad/sürüm/izinler; en riskli önce, en fazla 500 |
 | `GET /api/v1/console/audit?limit=&beforeSeq=` | `audit:read` (tüm roller) | Denetim kaydı, en yeni önce (`chain_seq` ile sayfalama, en fazla 200); yapan e-postası aynı kiracının `admins` tablosundan; `chainBrokenAt` = `audit_log_verify()` |
 | `GET/PUT /api/v1/console/policy`, `GET /api/v1/console/policy/history` | `policy:read` / `policy:write` + MFA | Sürümlü politika (iyimser eşzamanlılık, 409), denetim kaydından değişiklik geçmişi |
+| `GET/PUT /api/v1/console/siem` | `siem:read` / `siem:write` (owner, admin) + MFA | SIEM aktarımı (ADR-0021): webhook (https URL) ve Syslog/TLS (host, port, isteğe bağlı CA PEM) ayarları, `hasSecret`, son durum (kodlar); `siem.update` denetim kaydı. Webhook'u anahtarsız açmak 409 |
+| `POST /api/v1/console/siem/rotate-secret` | `siem:write` + MFA | Yeni webhook HMAC anahtarı, yanıtta **bir kez**; mühürlü saklanır; `siem.secret_rotate` |
+| `POST /api/v1/console/siem/test` | `siem:write` + MFA | Açık yollara tek bir `siem_test` olayı; yol başına `ok` / hata kodu; kurum başına 6/dk; `siem.test` |
 
-Plan süresi ve 14 günlük ek süre bitince (ADR-0014) `PUT /console/policy` ve iki PDF ucu 403
-`plan_expired` döner; okuma uçları, cihaz iptali ve cihaz uçları çalışmaya devam eder.
+Plan süresi ve 14 günlük ek süre bitince (ADR-0014) `PUT /console/policy`, SIEM yazma uçları ve
+iki PDF ucu 403 `plan_expired` döner; okuma uçları, cihaz iptali ve cihaz uçları çalışmaya devam eder.
 
 Cihaz kimlik doğrulaması: `Authorization: Device <deviceId>.<HMAC-SHA256(deviceSecret, method|path|ts|sha256(body))>`
 ve `X-Ts` başlığı; ±5 dakika saat toleransı; `deviceSecret` sunucuda Argon2id özeti olarak saklanır.
@@ -179,7 +184,23 @@ admin_recovery_codes(admin_id, tenant_id, code_hash, used_at)   -- sadece SHA-25
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
 tenant_plans(tenant_id, plan, seat_limit, starts_at, ends_at, updated_at)   -- ADR-0014; sbg_app yalnızca SELECT, satır yoksa sınırsız
 -- koltuk = kullanıcı: tenant_active_seats(), tenant_user_has_seat() (0008)
+siem_settings(tenant_id, webhook_enabled, webhook_url, webhook_secret_enc, syslog_enabled, syslog_host, syslog_port,
+              syslog_ca_pem, cursor_received_at, cursor_id, consecutive_failures, next_attempt_at,
+              last_success_at, last_error_at, last_error_code, last_error_transport, updated_by, updated_at)
+  -- ADR-0021 (0009): secret AES-256-GCM; imleç = son teslim edilen events (received_at, id); hata yalnızca kod
+-- siem_due_tenants(limit): SECURITY DEFINER, yalnızca teslim zamanı gelmiş kiracı kimlikleri (siem çalışanı)
+-- events_tenant_received_idx (tenant_id, received_at, id): SIEM teslim sırası
 ```
+
+### SIEM teslim çalışanı (ADR-0021)
+
+`siem` compose servisi (`node dist/siem.js`, `internal` + `egress`, salt okunur, `cap_drop: ALL`)
+`sbg_app` rolüyle bağlanır, sahip kimliği taşımaz. 30 saniyede bir `siem_due_tenants()` ile
+teslim zamanı gelen kurumları bulur; her biri için `withTenant` içinde imleçten sonraki en fazla
+500 olayı (`drill` ve `heartbeat` hariç, 10 sn'den eski) okur, açık yollara (webhook: 200'lük
+POST'lar, Syslog: tek TLS bağlantısında RFC 5425 çerçeveler) gönderir ve hepsi kabul edince imleci
+ilerletir. Hata: imleç kalır, kod saklanır, 30 sn → 15 dk üstel bekleme. Hedef adresler çözülür,
+iç/ayrılmış adresler reddedilir, bağlantı çözülen adrese sabitlenir (`SIEM_ALLOW_PRIVATE_NETWORKS`).
 
 Uygulama kullanıcısı tablo sahibi değildir (RLS atlanamaz). `with-tenant.ts` her istekte
 `SET LOCAL app.tenant_id` yapan bir işlem sarmalayıcısıdır; başka yoldan sorgu yasak.

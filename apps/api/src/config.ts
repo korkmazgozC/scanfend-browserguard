@@ -21,6 +21,8 @@ const Env = z.object({
   /** "true" only if the IdP enforces MFA for every console user (ADR-0006). */
   SBG_OIDC_ENTRA_MFA_ENFORCED: z.enum(['true', 'false']).optional(),
   SBG_OIDC_GOOGLE_MFA_ENFORCED: z.enum(['true', 'false']).optional(),
+  /** ADR-0021: "true" lets SIEM targets resolve to private/loopback/link-local addresses (on-premises SIEM). */
+  SIEM_ALLOW_PRIVATE_NETWORKS: z.enum(['true', 'false']).optional(),
 });
 
 export interface Config {
@@ -30,6 +32,8 @@ export interface Config {
   host: string;
   trustProxyHops: number;
   logLevel: string;
+  /** ADR-0021: SIEM targets may be private addresses (SIEM_ALLOW_PRIVATE_NETWORKS=true). */
+  siemAllowPrivateNetworks: boolean;
   /** null when the console is disabled (no public URL or no OIDC provider configured). */
   console: { publicOrigin: string; providers: OidcProviderConfig[] } | null;
 }
@@ -67,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: e.HOST,
     trustProxyHops: e.TRUST_PROXY_HOPS,
     logLevel: e.LOG_LEVEL,
+    siemAllowPrivateNetworks: e.SIEM_ALLOW_PRIVATE_NETWORKS === 'true',
     console: consoleConfig(e),
   };
 }

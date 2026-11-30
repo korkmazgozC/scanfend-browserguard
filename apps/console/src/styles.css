@@ -133,3 +133,13 @@ tr[data-health="stale"] td:first-child { box-shadow: inset 3px 0 0 var(--danger)
 .plan-line { margin: 0 0 8px; }
 .confirm { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; white-space: normal; max-width: 420px; }
 button.danger { color: var(--danger); border-color: var(--danger); }
+
+/* ADR-0021: Integrations (SIEM) page. Black, grey and white only. */
+.integrations .primary { background: var(--text); border-color: var(--text); color: var(--panel); }
+.integrations fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 14px; padding: 12px 14px; min-width: 0; }
+.integrations legend { font-weight: 600; padding: 0 6px; }
+.integrations .field input, .integrations .field textarea { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); max-width: 640px; }
+.integrations textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+.integrations .field-error { color: var(--text); font-weight: 600; font-size: 13px; }
+.integrations .secret-once { margin-top: 10px; }
+.integrations .secret { overflow-wrap: anywhere; }

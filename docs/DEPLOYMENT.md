@@ -319,3 +319,60 @@ Zorunlu kurulum kalkınca tarayıcı eklentiyi bir sonraki politika yenilemesind
 | Politika "Hata" durumunda | JSON biçimi yanlış (Google Admin) | Her değer `{ "Value": … }` içinde olmalı |
 | E-posta sütunu boş | Tarayıcı profili kurumsal hesapla oturum açmamış | Chrome: `BrowserSignin` politikasıyla oturum açmayı zorunlu kılabilirsiniz |
 | Kurumsal TLS denetimi (SSL inspection) sonrası bağlantı yok | Proxy kendi sertifikasını sunuyor | `apiBaseUrl` alan adını TLS denetiminden muaf tutun |
+
+## 10. SIEM aktarımı (sunucu tarafı)
+
+Olay özetleri kurumun SIEM sistemine HTTPS webhook (imzalı JSON) ve/veya TLS üzerinden Syslog
+(CEF) ile gönderilebilir (ADR-0021). Ayarlar konsolun **Entegrasyonlar** sekmesindedir (sahip
+veya yönetici, iki adımlı doğrulamayla). Sunucuda operatörün yapacakları:
+
+1. **Servis:** `infra/docker-compose.yml` içindeki `siem` servisi (`node dist/siem.js`) teslimi
+   yapar. Diğer servislerle birlikte başlar; ek bir adım gerekmez:
+
+   ```bash
+   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+   docker compose -f infra/docker-compose.yml logs -f siem   # yalnızca kiracı kimliği, sayı ve hata kodu
+   ```
+
+   Servis `sbg_app` rolüyle bağlanır (RLS geçerli, sahip parolası yok), `internal` ve `egress`
+   ağlarındadır, port açmaz, dosya sistemi salt okunurdur. API servisi de konsoldaki **Test olayı
+   gönder** düğmesi için aynı hedeflere bağlanır.
+
+2. **Güvenlik duvarı:** sunucudan SIEM hedefine giden bağlantılara izin verin: webhook için
+   hedefin HTTPS portu (çoğunlukla 443), Syslog için TLS portu (varsayılan **6514/TCP**). Düz TCP
+   veya UDP Syslog desteklenmez.
+
+3. **Kurum içi SIEM (yalnızca kendi kurulumunda):** hedef adı özel bir adrese (RFC 1918
+   `10.x`, `172.16–31.x`, `192.168.x`, geri döngü, bağlantı yerel, CGNAT `100.64/10`, IPv6 ULA
+   `fc00::/7`) çözülüyorsa bağlantı varsayılan olarak reddedilir (hata kodu `address_blocked`).
+   Bu bir SSRF korumasıdır. Kurum ağındaki bir SIEM için `infra/.env` dosyasına ekleyin ve
+   servisleri yeniden başlatın:
+
+   ```bash
+   SIEM_ALLOW_PRIVATE_NETWORKS=true
+   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d api siem
+   ```
+
+   Bu ayar açıkken de belirtilmemiş (`0.0.0.0`, `::`), çok noktaya yayın ve bulut meta veri
+   adresleri (`169.254.169.254` vb.) her zaman reddedilir. Barındırılan (çok kiracılı) hizmette
+   bu ayarı açmayın: bir kiracı yöneticisinin sunucunun iç ağına bağlantı açmasına izin verir.
+
+4. **Sertifika:** Syslog hedefinin sertifikası her zaman doğrulanır (TLS 1.2+, ad eşleşmesi).
+   Kurum içi bir CA kullanılıyorsa CA sertifikasını (PEM) konsoldaki "Özel CA sertifikası"
+   alanına yapıştırın; bu durumda yalnızca o CA'ya güvenilir. Webhook hedefi genel kabul görmüş
+   bir sertifika kullanmalıdır.
+
+5. **SIEM tarafında doğrulama (webhook):** her istekte `X-Scanfend-Timestamp` (unix saniye) ve
+   `X-Scanfend-Signature: v1=<hex>` gelir. Alıcı `HMAC-SHA256(anahtar, "<timestamp>.<ham gövde>")`
+   değerini hesaplayıp sabit zamanlı karşılaştırmalı ve zaman damgasını (ör. ±5 dakika)
+   denetlemelidir. Teslim en az bir kezdir: aynı olay yeniden gelebilir; `id` alanıyla
+   tekilleştirin. Alan eşlemesi ve CEF biçimi: `docs/adr/0021-siem-aktarimi.md`.
+
+| Belirti (konsolda son hata) | Olası neden | Çözüm |
+| --- | --- | --- |
+| `address_blocked` | Hedef özel/ayrılmış bir adrese çözülüyor | Genel adres kullanın veya kendi kurulumunuzda `SIEM_ALLOW_PRIVATE_NETWORKS=true` |
+| `dns_failed` | Ad çözülemiyor | DNS kaydını ve sunucunun DNS erişimini kontrol edin |
+| `tls_failed` | Sertifika süresi dolmuş, ad eşleşmiyor veya CA tanınmıyor | Sertifikayı yenileyin ya da kurum CA'sını konsola ekleyin |
+| `connect_failed` / `timeout` | Port kapalı, güvenlik duvarı | Sunucudan hedef porta çıkışa izin verin |
+| `http_redirect` | Webhook adresi yönlendiriyor (ör. http→https, sonda `/`) | Son adresi doğrudan girin; yönlendirmeler izlenmez |
+| `http_client_error` | 401/403/404: imza veya yol hatalı | Anahtarı SIEM'e yeniden girin, adresi kontrol edin |

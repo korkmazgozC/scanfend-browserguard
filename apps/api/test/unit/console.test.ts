@@ -30,9 +30,9 @@ function cookieValue(res: LightMyRequestResponse, name: string): string | null {
 
 describe('RBAC matrix', () => {
   const matrix: Record<Role, Record<keyof typeof PERMISSIONS, boolean>> = {
-    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'devices:write': true, 'admins:manage': true },
-    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'devices:write': true, 'admins:manage': false },
-    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': false, 'audit:read': true, 'policy:read': true, 'policy:write': false, 'devices:write': false, 'admins:manage': false },
+    owner: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'devices:write': true, 'siem:read': true, 'siem:write': true, 'admins:manage': true },
+    admin: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': true, 'audit:read': true, 'policy:read': true, 'policy:write': true, 'devices:write': true, 'siem:read': true, 'siem:write': true, 'admins:manage': false },
+    viewer: { 'events:read': true, 'devices:read': true, 'reports:read': true, 'compliance:read': false, 'audit:read': true, 'policy:read': true, 'policy:write': false, 'devices:write': false, 'siem:read': false, 'siem:write': false, 'admins:manage': false },
   };
   it.each(Object.entries(matrix))('%s', (role, perms) => {
     for (const [perm, allowed] of Object.entries(perms)) expect(can(role as Role, perm as keyof typeof PERMISSIONS), perm).toBe(allowed);

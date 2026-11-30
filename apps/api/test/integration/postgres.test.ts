@@ -3,7 +3,7 @@
 import { runEventsMaintenance } from '../../src/cli/maintenance.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { DEFAULT_POLICY, MAX_BATCH } from '@sbg/contracts';
+import { DEFAULT_POLICY, MAX_BATCH, type SiemEvent } from '@sbg/contracts';
 import { runMigrations } from '@sbg/db';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
@@ -13,12 +13,16 @@ import { SESSION_COOKIE, STATE_COOKIE, hashSessionToken, readCookie } from '../.
 import { OpenIdService } from '../../src/auth/oidc.js';
 import { CliError, parseCommand, runCommand, type Command } from '../../src/cli/admin.js';
 import { PgConsoleStore } from '../../src/db/console-store.js';
+import { PgSiemStore } from '../../src/db/siem-store.js';
 import { createPool } from '../../src/db/pool.js';
 import { PgStore } from '../../src/db/store.js';
 import { createWithTenant, type WithTenant } from '../../src/db/with-tenant.js';
 import { sealSecret } from '../../src/lib/secret-box.js';
 import { hashEnrollmentToken } from '../../src/routes/enroll.js';
 import { buildServer } from '../../src/server.js';
+import { deriveSiemKey, openWebhookSecret } from '../../src/siem/secret.js';
+import type { DeliveryResult, Transports } from '../../src/siem/transport.js';
+import { deliverTenant } from '../../src/siem/worker.js';
 import { startFakeIdp, type FakeIdp, type FakeUser } from '../helpers/fake-oidc.js';
 import { makeEvent, signedInject } from '../helpers/signed.js';
 
@@ -52,6 +56,7 @@ const TENANT_TABLES = [
   'audit_log',
   'blocklist_domains',
   'tenant_plans',
+  'siem_settings',
 ] as const;
 
 interface Tenant {
@@ -127,6 +132,7 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
     await owner.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'seed', 'tenant.create', '')", [id]);
     await owner.query('INSERT INTO blocklist_domains (tenant_id, domain) VALUES ($1, $2)', [id, `${name}-only.example`]);
     await owner.query("INSERT INTO tenant_plans (tenant_id, plan, seat_limit, ends_at) VALUES ($1, 'enterprise', 1000, now() + interval '365 days')", [id]);
+    await owner.query('INSERT INTO siem_settings (tenant_id, syslog_host) VALUES ($1, $2)', [id, `syslog.${name}.example`]);
     return t;
   }
 
@@ -973,6 +979,187 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(res.rowCount).toBe(0);
       const none = await appPool.query("SELECT * FROM admin_login_lookup('', 'x', 'a@b.c')");
       expect(none.rowCount).toBe(0);
+    });
+  });
+
+  describe('SIEM export against PostgreSQL (ADR-0021)', () => {
+    let siemApp: FastifyInstance;
+    const sent: { transport: string; target: unknown; events: readonly SiemEvent[] }[] = [];
+    let fail: DeliveryResult | null = null;
+    const transports: Transports = {
+      webhook: async (target, events) => {
+        sent.push({ transport: 'webhook', target, events });
+        return fail ?? { ok: true };
+      },
+      syslog: async (target, events) => {
+        sent.push({ transport: 'syslog', target, events });
+        return fail ?? { ok: true };
+      },
+    };
+
+    beforeAll(async () => {
+      siemApp = buildServer({
+        store: new PgStore(appPool),
+        secretKey: key,
+        console: {
+          store: new PgConsoleStore(appPool),
+          oidc: new OpenIdService([]),
+          publicOrigin: ORIGIN,
+          siem: { store: new PgSiemStore(appPool), transports },
+        },
+      });
+      await siemApp.ready();
+    });
+    afterAll(async () => {
+      await siemApp?.close();
+    });
+
+    async function mfaSession(t: Tenant, role: 'owner' | 'admin' | 'viewer'): Promise<{ cookie: string; adminId: string }> {
+      const res = await owner.query<{ id: string }>(
+        "INSERT INTO admins (tenant_id, oidc_issuer, oidc_sub, email, role) VALUES ($1, 'https://siem.idp.test', $2, $3, $4) RETURNING id",
+        [t.id, `siem-${randomUUID()}`, `siem-${role}-${randomUUID().slice(0, 6)}@corp.example.test`, role],
+      );
+      const adminId = res.rows[0]?.id ?? '';
+      const token = randomBytes(32).toString('base64url');
+      await new PgConsoleStore(appPool).createSession({ idHash: hashSessionToken(token), tenantId: t.id, adminId, mfa: true, expiresAt: new Date(Date.now() + 3_600_000) });
+      return { cookie: `${SESSION_COOKIE}=${token}`, adminId };
+    }
+    const send = (cookie: string, method: 'GET' | 'PUT' | 'POST', url: string, payload?: unknown) =>
+      siemApp.inject({
+        method,
+        url,
+        headers: { cookie, origin: ORIGIN, ...(payload === undefined ? {} : { 'content-type': 'application/json' }) },
+        ...(payload === undefined ? {} : { payload: JSON.stringify(payload) }),
+      });
+    const body = (over: { webhook?: boolean; syslog?: boolean; host?: string } = {}) => ({
+      webhook: { enabled: over.webhook ?? false, url: 'https://siem.corp-a.example.com/hook' },
+      syslog: { enabled: over.syslog ?? false, host: over.host ?? 'syslog.corp-a.example.com', port: 6514, caPem: null },
+    });
+
+    it('siem_settings is RLS-isolated; the app role reaches it only in tenant context or via siem_due_tenants (ids only)', async () => {
+      await expect(appPool.query('SELECT * FROM siem_settings')).rejects.toThrow();
+      const fn = await owner.query<{ prosecdef: boolean; ret: string }>(
+        "SELECT p.prosecdef, pg_get_function_result(p.oid) AS ret FROM pg_proc p WHERE p.proname = 'siem_due_tenants'",
+      );
+      expect(fn.rows[0]).toEqual({ prosecdef: true, ret: 'TABLE(tenant_id uuid)' });
+      await withTenant(A.id, async (c) => {
+        const rows = await c.query<{ tenant_id: string }>('SELECT tenant_id FROM siem_settings');
+        expect(rows.rows.map((r) => r.tenant_id)).toEqual([A.id]);
+        const upd = await c.query('UPDATE siem_settings SET syslog_enabled = true WHERE tenant_id = $1', [B.id]);
+        expect(upd.rowCount).toBe(0);
+      });
+      await expect(withTenant(A.id, (c) => c.query('DELETE FROM siem_settings'))).rejects.toThrow(/permission denied/);
+      // The schema refuses an enabled webhook without URL and secret, whatever the caller.
+      await expect(owner.query('UPDATE siem_settings SET webhook_enabled = true WHERE tenant_id = $1', [A.id])).rejects.toThrow(/check constraint/);
+    });
+
+    it('API: viewer 403; MFA admin rotates (sealed at rest), saves and tests with audit entries; B sees nothing of A', async () => {
+      const viewer = await mfaSession(A, 'viewer');
+      expect((await send(viewer.cookie, 'GET', '/api/v1/console/siem')).statusCode).toBe(403);
+      expect((await send(viewer.cookie, 'PUT', '/api/v1/console/siem', body())).statusCode).toBe(403);
+
+      const admin = await mfaSession(A, 'admin');
+      const rotated = await send(admin.cookie, 'POST', '/api/v1/console/siem/rotate-secret', {});
+      expect(rotated.statusCode).toBe(200);
+      const secret = (rotated.json() as { secret: string }).secret;
+      const stored = await owner.query<{ webhook_secret_enc: Buffer }>('SELECT webhook_secret_enc FROM siem_settings WHERE tenant_id = $1', [A.id]);
+      expect(stored.rows[0]?.webhook_secret_enc.toString('latin1')).not.toContain(secret);
+      expect(openWebhookSecret(deriveSiemKey(key), A.id, stored.rows[0]?.webhook_secret_enc ?? Buffer.alloc(0))).toBe(secret);
+
+      const saved = await send(admin.cookie, 'PUT', '/api/v1/console/siem', body({ webhook: true, syslog: true }));
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json()).toMatchObject({ webhook: { enabled: true, hasSecret: true }, syslog: { enabled: true }, updatedBy: expect.stringMatching(/^siem-admin-/) });
+      expect(saved.body).not.toContain(secret);
+
+      sent.length = 0;
+      const tested = await send(admin.cookie, 'POST', '/api/v1/console/siem/test', {});
+      expect(tested.json()).toEqual({ results: [{ transport: 'webhook', ok: true, errorCode: null }, { transport: 'syslog', ok: true, errorCode: null }] });
+      expect(sent[0]?.target).toEqual({ url: 'https://siem.corp-a.example.com/hook', secret });
+
+      const audit = await owner.query<{ action: string; target: string; actor: string }>(
+        "SELECT action, target, actor FROM audit_log WHERE tenant_id = $1 AND action LIKE 'siem.%' ORDER BY id",
+        [A.id],
+      );
+      expect(audit.rows).toEqual([
+        { action: 'siem.secret_rotate', target: 'webhook', actor: `admin:${admin.adminId}` },
+        { action: 'siem.update', target: 'webhook=on,syslog=on', actor: `admin:${admin.adminId}` },
+        { action: 'siem.test', target: 'webhook=ok,syslog=ok', actor: `admin:${admin.adminId}` },
+      ]);
+      expect(JSON.stringify(audit.rows)).not.toContain(secret);
+      const chain = await withTenant(A.id, (c) => c.query<{ bad: string | null }>('SELECT audit_log_verify() AS bad'));
+      expect(chain.rows[0]?.bad).toBeNull();
+
+      const other = await mfaSession(B, 'owner');
+      const seen = await send(other.cookie, 'GET', '/api/v1/console/siem');
+      expect(seen.json()).toMatchObject({ webhook: { enabled: false, url: null, hasSecret: false }, syslog: { host: 'syslog.beta.example' } });
+      expect(seen.body).not.toContain('corp-a');
+      expect((await send(other.cookie, 'POST', '/api/v1/console/siem/test', {})).statusCode).toBe(409);
+
+      // Turn A off again so the worker test starts from a known state.
+      expect((await send(admin.cookie, 'PUT', '/api/v1/console/siem', body())).statusCode).toBe(200);
+    });
+
+    it('worker: starts at enable time, exact (received_at, id) cursor, settle lag, no drills/heartbeats, other tenants invisible, back-off', async () => {
+      const store = new PgSiemStore(appPool);
+      const admin = await mfaSession(A, 'admin');
+      expect((await send(admin.cookie, 'PUT', '/api/v1/console/siem', body({ syslog: true }))).statusCode).toBe(200);
+      const enabledAt = await store.getSettings(A.id);
+      expect(enabledAt?.cursor.id).toBe('00000000-0000-0000-0000-000000000000');
+      // Pretend SIEM was enabled an hour ago; an event from before that must never be exported.
+      await owner.query("UPDATE siem_settings SET cursor_received_at = now() - interval '1 hour' WHERE tenant_id = $1", [A.id]);
+      const insert = (t: Tenant, id: string, type: string, receivedAt: string) =>
+        owner.query('INSERT INTO events (id, tenant_id, device_id, type, ts, received_at, payload) VALUES ($1, $2, $3, $4, now(), $5::timestamptz, $6)', [
+          id,
+          t.id,
+          t.deviceId,
+          type,
+          receivedAt,
+          JSON.stringify({ id, type, ts: new Date().toISOString(), ...(type === 'dlp' ? { action: 'block', counts: { tckn: 1 }, domain: 'chatgpt.com' } : {}) }),
+        ]);
+      const base = (await owner.query<{ t: string }>("SELECT date_trunc('milliseconds', now() - interval '30 minutes')::text AS t")).rows[0]?.t ?? '';
+      const at = async (expr: string) => (await owner.query<{ t: string }>(`SELECT (${expr})::text AS t`, [base])).rows[0]?.t ?? '';
+      const first = 'ffffffff-0000-4000-8000-000000000001'; // larger id, earlier microsecond
+      const second = '00000000-0000-4000-8000-000000000002';
+      await insert(A, randomUUID(), 'dlp', await at("$1::timestamptz - interval '2 hours'"));
+      await insert(A, first, 'dlp', await at("$1::timestamptz + interval '1 microsecond'"));
+      await insert(A, second, 'dlp', await at("$1::timestamptz + interval '2 microseconds'"));
+      await insert(A, randomUUID(), 'heartbeat', await at('$1::timestamptz'));
+      await insert(A, randomUUID(), 'drill', await at('$1::timestamptz'));
+      await insert(B, randomUUID(), 'dlp', await at('$1::timestamptz'));
+      await insert(A, randomUUID(), 'dlp', (await owner.query<{ t: string }>('SELECT now()::text AS t')).rows[0]?.t ?? ''); // within the settle lag
+
+      const s = await store.getSettings(A.id);
+      if (s === null) throw new Error('no settings');
+      const rows = await store.readEvents(A.id, s.cursor, 10);
+      expect(rows.map((r) => r.event?.id)).toEqual([first, second]);
+      expect(rows[0]?.event).toMatchObject({ type: 'dlp', userEmail: 'user@alpha.example', deviceId: A.deviceId, counts: { tckn: 1 } });
+      // Same millisecond, next microsecond: an exact cursor returns only the second event.
+      const afterFirst = await store.readEvents(A.id, rows[0]?.cursor ?? s.cursor, 10);
+      expect(afterFirst.map((r) => r.event?.id)).toEqual([second]);
+
+      expect(await store.dueTenants(100)).toContain(A.id);
+      expect(await store.dueTenants(100)).not.toContain(B.id);
+
+      const deps = { store, transports, key: deriveSiemKey(key), log: () => undefined };
+      sent.length = 0;
+      fail = { ok: false, code: 'connect_failed' };
+      expect(await deliverTenant(deps, A.id)).toMatchObject({ kind: 'failed', code: 'connect_failed' });
+      fail = null;
+      const failed = await owner.query<{ last_error_code: string; consecutive_failures: number; waiting: boolean; cursor_id: string }>(
+        'SELECT last_error_code, consecutive_failures, next_attempt_at > now() AS waiting, cursor_id FROM siem_settings WHERE tenant_id = $1',
+        [A.id],
+      );
+      expect(failed.rows[0]).toEqual({ last_error_code: 'connect_failed', consecutive_failures: 1, waiting: true, cursor_id: '00000000-0000-0000-0000-000000000000' });
+      expect(await store.dueTenants(100)).not.toContain(A.id);
+
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 2 });
+      expect(sent.at(-1)?.events.map((e) => e.id)).toEqual([first, second]);
+      const done = await store.getSettings(A.id);
+      expect(done).toMatchObject({ consecutiveFailures: 0, cursor: { id: second } });
+      expect(done?.lastSuccessAt).toBeInstanceOf(Date);
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'idle' });
+      // A stale cursor (settings re-saved meanwhile) is not written.
+      expect(await store.markDelivered(A.id, s.cursor, rows[0]?.cursor ?? s.cursor)).toBe(false);
     });
   });
 });

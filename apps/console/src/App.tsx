@@ -9,6 +9,7 @@ import { DevicesPage } from './pages/Devices.js';
 import { DrillsPage } from './pages/Drills.js';
 import { EventsPage } from './pages/Events.js';
 import { ExtensionsPage } from './pages/Extensions.js';
+import { IntegrationsPage } from './pages/Integrations.js';
 import { LoginPage } from './pages/Login.js';
 import { PolicyPage } from './pages/Policy.js';
 import { ReportPage } from './pages/Report.js';
@@ -31,7 +32,7 @@ export function useApp(): Ctx {
   return ctx;
 }
 
-type Route = 'events' | 'devices' | 'extensions' | 'policy' | 'drills' | 'report' | 'audit' | 'security';
+type Route = 'events' | 'devices' | 'extensions' | 'policy' | 'drills' | 'report' | 'audit' | 'integrations' | 'security';
 const ROUTES: Record<Route, string> = {
   events: '/',
   devices: '/devices',
@@ -40,6 +41,7 @@ const ROUTES: Record<Route, string> = {
   drills: '/drills',
   report: '/report',
   audit: '/audit',
+  integrations: '/integrations',
   security: '/security',
 };
 const NAV_LABEL = {
@@ -50,6 +52,7 @@ const NAV_LABEL = {
   drills: 'nav_drills',
   report: 'nav_report',
   audit: 'nav_audit',
+  integrations: 'nav_integrations',
   security: 'nav_security',
 } as const satisfies Record<
   Route,
@@ -145,7 +148,10 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
         {state.kind === 'ready' && (
           <>
             <nav className="tabs" aria-label={t('nav_label')}>
-              {(['events', 'devices', 'extensions', 'policy', 'drills', 'report', 'audit', 'security'] as const).map((r) => (
+              {(['events', 'devices', 'extensions', 'policy', 'drills', 'report', 'audit', 'integrations', 'security'] as const)
+                // ADR-0021: SIEM settings are owner/admin only; the tab is hidden for viewers.
+                .filter((r) => r !== 'integrations' || state.me.permissions.includes('siem:read'))
+                .map((r) => (
                 <a
                   key={r}
                   href={ROUTES[r]}
@@ -194,6 +200,7 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
             {route === 'drills' && <DrillsPage />}
             {route === 'report' && <ReportPage me={state.me} />}
             {route === 'audit' && <AuditPage />}
+            {route === 'integrations' && state.me.permissions.includes('siem:read') && <IntegrationsPage me={state.me} />}
             {route === 'security' && <SecurityPage onSessionChange={refreshMe} />}
           </>
         )}

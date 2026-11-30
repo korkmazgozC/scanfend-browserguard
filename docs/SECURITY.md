@@ -43,6 +43,8 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | Info disclosure | Kiracılar arası IDOR | RLS + `with-tenant.ts`; çapraz kiracı testleri |
 | Info disclosure | Konsolda saldırgan kontrollü veri (eklenti adı, gerekçe) ile XSS | Tümü düz metin render; CSP; React'te HTML render yok |
 | DoS | Dev metin ile dedektörü kilitlemek / dolgu ile DLP'yi atlatmak | DLP metnin tamamını 5 MB'a kadar tarar (~35 ms); üstünde politika `dlp.oversize` karar verir (varsayılan `block`, `mask` hiçbir zaman); regex'ler doğrusal (ReDoS testi) |
+| Info disclosure / EoP | Yöneticinin SIEM hedefini iç ağa veya meta veri adresine (SSRF) yönlendirmesi | Ad bir kez çözülür, her adres denetlenir, bağlantı adrese sabitlenir; özel aralıklar yalnızca operatör ayarıyla; meta veri her zaman reddedilir; yalnızca hata kodu döner (ADR-0021) |
+| Info disclosure | SIEM'e gönderilen veri | Yalnızca `SiemEvent` şeması (olay özeti, cihaz kimliği, kullanıcı e-postası); tatbikat olayları gönderilmez; açma/değiştirme/anahtar yenileme denetim kaydında |
 | DoS | Olay yağmuru | Cihaz 60 istek/dk, toplu 200 olay, gövde 256 KB |
 | EoP | `viewer` rolünün politika değiştirmesi | Her konsol ucunda RBAC; rol başına yetki testi |
 | EoP | Konsol oturum çalma | HttpOnly, Secure, SameSite=Strict çerez; 8 saat; yönetici işlemleri için MFA zorunlu: OIDC `amr` içinde `mfa` veya IdP'de zorunlu MFA beyanı (ADR-0006) ya da konsolda TOTP adım yükseltme; tekrar oynatma koruması, kurtarma kodları sadece özet, yönetici başına 5 deneme/5 dk (ADR-0007) |
@@ -56,6 +58,14 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 - Güvenlik başlıkları: HSTS, CSP (`default-src 'self'`), `X-Content-Type-Options`,
   `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`.
 - Loglarda içerik, token, `deviceSecret`, e-posta (tam) yok; kullanıcı kimliği HMAC ile takma ad.
+- **Sunucudan dışarı bağlantılar** yalnızca şunlardır: OIDC sağlayıcıları (API) ve SIEM aktarımı
+  (ADR-0021; `siem` servisi ve konsoldaki test düğmesi için API). SIEM hedefi bir kez çözülür,
+  dönen her adres genel tekil yayın adresi olmalıdır (geri döngü, RFC 1918, bağlantı yerel, CGNAT,
+  ULA, çok noktaya yayın, belirtilmemiş ve meta veri adresleri reddedilir; özel aralıklar yalnızca
+  `SIEM_ALLOW_PRIVATE_NETWORKS=true` ile), bağlantı çözülen adrese sabitlenir (DNS rebinding yok),
+  yalnızca TLS 1.2+ ve sertifika doğrulaması açık, yönlendirme izlenmez, 10 sn zaman aşımı.
+  Hata metni saklanmaz ve loglanmaz, yalnızca sabit kod. `siem` servisi sahip (BYPASSRLS) değil
+  `sbg_app` kimliğiyle çalışır. Webhook HMAC anahtarı AES-256-GCM mühürlü saklanır, bir kez gösterilir.
 
 ## 5. KVKK
 
@@ -66,6 +76,9 @@ sınırlı ve ölçülü denetim; gizli izleme hukuka aykırı; log incelemesi d
 - İçerik ve eşleşen değerler cihazdan çıkmaz.
 - İlk çalıştırmada kullanıcı bilgilendirilir (F9).
 - Olaylar 90 gün sonra silinir (zamanlanmış iş + test): compose `maintenance` servisi her gün `events_maintenance()` çalıştırır (`apps/api/src/cli/maintenance.ts`).
+- SIEM aktarımı (ADR-0021) müşterinin kendi açtığı bir aktarımdır: olay özetleri ve cihaz
+  kullanıcısının e-postası müşterinin seçtiği sisteme gider; o sistemdeki saklama müşterinin
+  sorumluluğundadır. Varsayılan kapalıdır, ilk açılışta geçmiş olaylar gönderilmez.
 - Scanfend veri işleyen, müşteri veri sorumlusu; veri işleme sözleşmesi şablonu satış paketinde.
 
 ## 6. CI güvenlik kapıları

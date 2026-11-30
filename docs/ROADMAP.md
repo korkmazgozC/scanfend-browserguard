@@ -217,7 +217,13 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     sayfası (varsayılan) veya uyarı (`phishing.aitm`); resmi, kimlik sağlayıcı ve izinli alan
     adlarında hiçbir şey; servis çalışanı alan adını ve politikayı yeniden kontrol eder; yeni izin
     ve olay alanı yok; e2e testi.
-- [ ] **F2-17 SIEM aktarımı** (kullanıcı kararı, 2026-11-30: webhook ve Syslog/CEF ikisi de)
+- [x] **F2-17 SIEM aktarımı** (ADR-0021; kullanıcı kararı, 2026-11-30: webhook ve Syslog/CEF ikisi de)
+  - Kabul: HMAC imzalı HTTPS webhook ve TLS üzerinden Syslog/CEF; konsolda Entegrasyonlar sekmesi
+    (yalnızca sahip/yönetici, MFA, denetim kaydı, sır bir kez gösterilir, deneme gönderimi); SSRF
+    koruması (özel ağlar yalnızca `SIEM_ALLOW_PRIVATE_NETWORKS=true` ile, bağlantı çözülen IP'ye
+    sabit); en az bir kez teslim, imleç ve geri çekilme; ayrı `siem` servisi; yetki ve çapraz
+    kiracı testleri.
+  - Açık: gerçek bir SIEM (Splunk, QRadar, Sentinel) ile deneme; özel CA ile Syslog denemesi.
 - [x] **F2-18 Brave, Opera ve Firefox desteği** (ADR-0022; kullanıcı kararı: Firefox için paket +
   AMO imza adımı; hesap kullanıcıda)
   - Kabul: Firefox manifesti Chromium'dakinden üretilir ve fazla izin taşımaz; OCR Firefox'ta

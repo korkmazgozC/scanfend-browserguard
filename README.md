@@ -93,6 +93,7 @@ Admin console. Users cannot remove or disable it.
 | **ClickFix** | The "verify you are human: press Win+R and paste" trap. Blocked the moment a page tries to write a command to the clipboard. Such instructions on a page are also flagged. |
 | **Shadow AI visibility** | Which AI tools are used, and how often, reported as daily counts (PDF). |
 | **Extension inventory** | Other browser extensions on devices and their permissions are collected. The 10 riskiest appear in the report. |
+| **SIEM export** | Event summaries to your SIEM: HTTPS webhook (signed JSON) and/or Syslog over TLS in CEF format, set up in the console's Integrations tab. |
 | **Phishing and ClickFix drills** | A harmless drill started from the console: during the campaign each device sees a fake sign-in window or a fake CAPTCHA once, followed by a short explanation. Results are totals only. |
 | **KVKK compliance evidence pack** | A PDF with the technical measures under KVKK Article 12, the policy history and event counts (owners and admins only). |
 
