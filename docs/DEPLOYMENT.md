@@ -88,6 +88,21 @@ tek kullanıcı). Kullanıcı sayısı sınırın %10 üstüne (en az 2) ulaşı
 kaydolamaz; cihazda korumaya devam eder ama konsola raporlamaz. Kullanılmayan cihazları konsolda
 Cihazlar sekmesinden iptal edin.
 
+**Hizmet sağlayıcı (MSSP) erişimi (ADR-0023).** Bir sağlayıcı personeline birden çok müşteri
+kurumunda erişim vermek için kişiyi her müşteri kurumuna ayrı ayrı, **aynı e-posta** ve **aynı
+giriş sağlayıcısıyla** davet edin; rol kurum başınadır:
+
+```bash
+sbg-admin admin:invite <musteriA-tenantId> google soc@saglayici.com.tr admin
+sbg-admin admin:invite <musteriB-tenantId> google soc@saglayici.com.tr viewer
+```
+
+Davet, kişinin bir sonraki konsol girişinde bağlanır; iki veya daha fazla kurumu olan kişi başlıkta
+kurum seçicisini ve Müşteriler sayfasını görür. Erişimi geri almak için o kurumdaki yönetici
+satırını kaldırın; oturum o kurumda hemen geçersiz olur. Tüm müşteriler tek bir IdP hesabına
+bağlandığından sağlayıcı hesaplarında IdP MFA'sını zorunlu tutun (`SBG_OIDC_*_MFA_ENFORCED`
+yalnızca bu doğruysa) ve hassas kurumlarda konsolda TOTP kurulmasını isteyin.
+
 `enrollmentToken` yalnızca bu çıktıda görünür, sunucuda saklanmaz (yalnızca SHA-256 özeti tutulur).
 Doğrudan dağıtım aracına yapıştırın. E-posta, sohbet veya bilet sistemine yazmayın.
 

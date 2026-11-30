@@ -142,10 +142,10 @@ export async function runCommand(db: Query, cmd: Command, out: (line: string) =>
     case 'admin:invite': {
       const r = await db.query(
         `INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (oidc_issuer, lower(email)) DO NOTHING`,
+         ON CONFLICT (tenant_id, oidc_issuer, lower(email)) DO NOTHING`,
         [cmd.tenantId, cmd.issuer, cmd.email, cmd.role],
       );
-      if (r.rowCount !== 1) throw new CliError(`${cmd.email} is already invited for this sign-in provider`);
+      if (r.rowCount !== 1) throw new CliError(`${cmd.email} is already invited to this tenant for this sign-in provider`);
       await db.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'operator', 'admin.invite', $2)", [cmd.tenantId, cmd.role]);
       out(`invited ${cmd.email} as ${cmd.role}; sign in at the console with ${cmd.issuer === GOOGLE_ISSUER ? 'Google' : 'Microsoft'}`);
       return;

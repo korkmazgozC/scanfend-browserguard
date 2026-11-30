@@ -22,6 +22,11 @@ Release notes with download instructions: `docs/releases/`.
   zip; a signed `.xpi` with `updates-firefox.json` is added when the AMO API keys are configured.
   OCR runs in a frame of the Firefox background page, which has no offscreen API. Brave is
   supported by the Windows policy script; Opera supports personal use only.
+- MSSP multi-tenant console (ADR-0023): one sign-in identity can administer several
+  organisations. A tenant switcher in the header and a Customers tab with per-customer summaries
+  (plan, seats, 7-day event counts). Switching issues a fresh session, never carries a TOTP
+  step-up or extends the session, and is audited in both organisations. Access is still granted
+  per organisation by invitation (operator CLI). Migration 0010.
 
 ## [0.6.0] - 2026-11-30
 

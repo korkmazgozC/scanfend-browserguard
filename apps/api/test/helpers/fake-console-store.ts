@@ -2,7 +2,7 @@
 // rows of the tenant they are given; session lookup returns the admin's CURRENT role.
 import type { ComplianceRaw } from '../../src/compliance/model.js';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_POLICY, Policy as PolicySchema, activeSeats, changedSections, deviceHealth, type DeviceHealth, type Event, type Policy } from '@sbg/contracts';
+import { DEFAULT_POLICY, Policy as PolicySchema, activeSeats, changedSections, deviceHealth, type DeviceHealth, type Event, type EventType, type Policy } from '@sbg/contracts';
 import type { Role } from '../../src/auth/rbac.js';
 import type {
   PlanInfo,
@@ -16,13 +16,16 @@ import type {
   DeviceRow,
   EventQuery,
   EventRow,
+  Membership,
   NewConsoleSession,
+  SessionSwitch,
+  TenantActivity,
   PolicyHistoryEntry,
   PolicyUpdateResult,
   StoredPolicy,
   TotpRecord,
 } from '../../src/db/console-store.js';
-import { HEALTH_RANK, nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
+import { HEALTH_RANK, OVERVIEW_EXCLUDED_TYPES, nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
 import type { ReportRange, ReportRaw } from '../../src/report/model.js';
 
 export interface FakeAdmin {
@@ -55,6 +58,10 @@ export class FakeConsoleStore implements ConsoleStore {
   readonly drills = new Map<string, DrillResultRow[]>();
   readonly plans = new Map<string, NonNullable<PlanInfo['plan']>>();
   readonly complianceCalls: { tenantId: string; range: ReportRange }[] = [];
+  /** Tenant display names (ADR-0023 memberships). */
+  readonly tenantNames = new Map<string, string>();
+  /** Makes the second step of switchSession fail (simulates a database error). */
+  failSwitchIn = false;
 
   invite(tenantId: string, issuer: string, email: string, role: Role, sub: string | null = null): FakeAdmin {
     const a: FakeAdmin = { adminId: randomUUID(), tenantId, issuer, sub, email, role };
@@ -80,7 +87,54 @@ export class FakeConsoleStore implements ConsoleStore {
     if (s === undefined || s.revoked || s.expiresAt.getTime() <= this.now()) return null;
     const a = this.admins.find((x) => x.adminId === s.adminId && x.tenantId === s.tenantId);
     if (a === undefined) return null;
-    return { tenantId: s.tenantId, adminId: a.adminId, role: a.role, email: a.email, mfa: s.mfa, createdAt: s.createdAt, expiresAt: s.expiresAt };
+    return { tenantId: s.tenantId, adminId: a.adminId, role: a.role, email: a.email, mfa: s.mfa, idpMfa: s.idpMfa, createdAt: s.createdAt, expiresAt: s.expiresAt };
+  }
+
+  /** Mirrors console_memberships(): only for a live session, only bound rows of the same identity. */
+  async memberships(idHash: Buffer): Promise<Membership[]> {
+    const s = this.sessions.get(idHash.toString('hex'));
+    if (s === undefined || s.revoked || s.expiresAt.getTime() <= this.now()) return [];
+    const me = this.admins.find((x) => x.adminId === s.adminId && x.tenantId === s.tenantId);
+    if (me === undefined || me.sub === null) return [];
+    return this.admins
+      .filter((x) => x.issuer === me.issuer && x.sub === me.sub)
+      .map((x) => ({ adminId: x.adminId, tenantId: x.tenantId, tenantName: this.tenantNames.get(x.tenantId) ?? 'Tenant', role: x.role }))
+      .sort((x, y) => x.tenantName.localeCompare(y.tenantName) || x.tenantId.localeCompare(y.tenantId));
+  }
+
+  async switchSession(sw: SessionSwitch): Promise<boolean> {
+    const old = this.sessions.get(sw.from.idHash.toString('hex'));
+    if (old === undefined || old.revoked || old.tenantId !== sw.from.tenantId || old.adminId !== sw.from.adminId || old.expiresAt.getTime() <= this.now()) {
+      return false;
+    }
+    old.revoked = true;
+    this.pushAudit(sw.from.tenantId, `admin:${sw.from.adminId}`, 'session.switch_out', '');
+    if (this.failSwitchIn) throw new Error('simulated failure');
+    this.sessions.set(sw.to.idHash.toString('hex'), {
+      idHash: sw.to.idHash,
+      tenantId: sw.to.tenantId,
+      adminId: sw.to.adminId,
+      mfa: sw.idpMfa,
+      idpMfa: sw.idpMfa,
+      expiresAt: sw.expiresAt,
+      createdAt: sw.createdAt,
+      revoked: false,
+    });
+    this.pushAudit(sw.to.tenantId, `admin:${sw.to.adminId}`, 'session.switch_in', sw.idpMfa ? 'mfa:idp' : '');
+    return true;
+  }
+
+  async tenantActivity(tenantId: string, days: number): Promise<TenantActivity> {
+    const since = this.now() - days * 86_400_000;
+    const byType: Partial<Record<EventType, number>> = {};
+    let last: number | null = null;
+    for (const e of this.events) {
+      if (e.tenantId !== tenantId || OVERVIEW_EXCLUDED_TYPES.has(e.event.type)) continue;
+      const ts = Date.parse(e.event.ts);
+      if (last === null || ts > last) last = ts;
+      if (ts > since) byType[e.event.type] = (byType[e.event.type] ?? 0) + 1;
+    }
+    return { byType, lastEventAt: last === null ? null : new Date(last) };
   }
 
   async revokeSession(tenantId: string, idHash: Buffer): Promise<void> {

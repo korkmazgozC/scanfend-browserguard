@@ -94,6 +94,7 @@ Admin console. Users cannot remove or disable it.
 | **Shadow AI visibility** | Which AI tools are used, and how often, reported as daily counts (PDF). |
 | **Extension inventory** | Other browser extensions on devices and their permissions are collected. The 10 riskiest appear in the report. |
 | **SIEM export** | Event summaries to your SIEM: HTTPS webhook (signed JSON) and/or Syslog over TLS in CEF format, set up in the console's Integrations tab. |
+| **MSSP console** | One sign-in for several customer organisations: tenant switcher and a Customers tab with summary counts only; access per organisation by invitation. |
 | **Phishing and ClickFix drills** | A harmless drill started from the console: during the campaign each device sees a fake sign-in window or a fake CAPTCHA once, followed by a short explanation. Results are totals only. |
 | **KVKK compliance evidence pack** | A PDF with the technical measures under KVKK Article 12, the policy history and event counts (owners and admins only). |
 

@@ -10,6 +10,7 @@ import {
   ConsoleMfaConfirmed,
   ConsoleMfaSetup,
   ConsoleMfaStatus,
+  ConsoleMsspOverview,
   ConsolePlan,
   ConsolePolicyHistory,
   ConsolePolicyResponse,
@@ -18,6 +19,7 @@ import {
   ConsoleSiemSecret,
   ConsoleSiemSettings,
   ConsoleSiemTestResult,
+  ConsoleTenants,
   type ConsoleSiemUpdate,
   type DeviceHealth,
   type EventType,
@@ -72,6 +74,13 @@ export function createApi(fetchImpl: FetchLike) {
     },
     providers: () => get('/api/v1/console/auth/providers', ConsoleProviders),
     me: () => get('/api/v1/console/me', ConsoleMe),
+    /** ADR-0023: memberships of the signed-in identity (one per tenant). */
+    tenants: () => get('/api/v1/console/session/tenants', ConsoleTenants),
+    /** ADR-0023: replaces the session cookie by a session of that membership (by admin id). */
+    switchTenant: async (adminId: string) => {
+      await post('/api/v1/console/session/switch', { adminId }, null);
+    },
+    msspOverview: () => get('/api/v1/console/mssp/overview', ConsoleMsspOverview),
     events: (opts: { type?: EventType; cursor?: { beforeTs: string; beforeId: string }; limit?: number }) => {
       const q = new URLSearchParams({ limit: String(opts.limit ?? 50) });
       if (opts.type !== undefined) q.set('type', opts.type);

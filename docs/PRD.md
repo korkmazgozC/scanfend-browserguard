@@ -156,6 +156,19 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
   `SIEM_ALLOW_PRIVATE_NETWORKS=true` ayarlar (meta veri adresleri yine reddedilir).
 - Her değişiklik denetim kaydına yazılır (`siem.update`, `siem.secret_rotate`, `siem.test`).
 
+### F18 — MSSP çoklu kiracı konsolu (ADR-0023)
+- Hizmet sağlayıcı personeli birden çok müşteri kurumunu tek girişle yönetir: her müşteri kurumu
+  kişiyi kendi yöneticisi olarak davet eder (aynı e-posta, aynı giriş sağlayıcısı); kurum başına
+  ayrı rol ve ayrı iki adımlı doğrulama. Kurumlar arası süper kullanıcı yoktur.
+- İki veya daha fazla kurumu olan kişi başlıktaki **kurum seçicisi** ile kurum değiştirir. Her
+  değiştirmede yeni bir oturum açılır; iki adımlı doğrulama yalnızca kimlik sağlayıcıdan geliyorsa
+  taşınır, konsolda yapılan doğrulama hedef kurumda yeniden istenir. Oturum süresi uzamaz.
+- **Müşteriler** sayfası her kurum için yalnızca sayıları gösterir: plan durumu, kullanıcı sayısı,
+  son 7 günün olay sayıları türe göre, son olay zamanı; satırdan o kuruma geçilir. İzleyici rolü
+  de görür. Tatbikat ve kalp atışı olayları sayılmaz.
+- Değiştirme her iki kurumun denetim kaydına yazılır (`session.switch_out`, `session.switch_in`);
+  kaynak kurum hedef kurumun adını görmez. Süresi dolmuş kurumda konsol salt okunurdur.
+
 ## Kapsam dışı (v1.0)
 
 Safari (Firefox, Brave ve Opera: ADR-0022); ikili dosya içeriği taraması; oturum

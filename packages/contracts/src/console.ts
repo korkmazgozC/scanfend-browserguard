@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DataType, DrillScenario } from './common.js';
 import { Domain, EventAction, EventChannel, EventType, isHostname } from './event.js';
+import { PlanName, PlanState } from './plan.js';
 import { MAX_DRILL_DAYS, Policy } from './policy.js';
 
 // Shapes exchanged between the API and the admin console SPA. The console parses every
@@ -24,6 +25,57 @@ export const ConsoleMe = z
   })
   .strict();
 export type ConsoleMe = z.infer<typeof ConsoleMe>;
+
+// MSSP multi-tenant console (docs/adr/0023-mssp-coklu-kiraci-konsolu.md). A membership is one admin
+// row of the signed-in identity in one tenant; it is addressed by its ADMIN id, never a tenant id.
+export const MEMBERSHIPS_MAX = 100;
+
+export const ConsoleMembership = z
+  .object({
+    adminId: z.string().uuid(),
+    tenantName: z.string().min(1).max(200),
+    role: ConsoleRole,
+    /** The membership of the current session. */
+    current: z.boolean(),
+  })
+  .strict();
+export type ConsoleMembership = z.infer<typeof ConsoleMembership>;
+
+export const ConsoleTenants = z.object({ tenants: z.array(ConsoleMembership).max(MEMBERSHIPS_MAX) }).strict();
+export type ConsoleTenants = z.infer<typeof ConsoleTenants>;
+
+export const ConsoleSwitchInput = z.object({ adminId: z.string().uuid() }).strict();
+export type ConsoleSwitchInput = z.infer<typeof ConsoleSwitchInput>;
+
+/** Window of the per-tenant event counts on the customer overview. */
+export const MSSP_OVERVIEW_DAYS = 7;
+
+/** Aggregates of one tenant: numbers only, no event, device or user detail. */
+export const ConsoleMsspSummary = z
+  .object({
+    planState: PlanState,
+    plan: PlanName.nullable(),
+    seatLimit: z.number().int().min(1).nullable(),
+    /** Users holding a seat (same definition as the plan / seat logic, ADR-0014). */
+    activeSeats: z.number().int().min(0),
+    /** Events of the last MSSP_OVERVIEW_DAYS days by type (drill and heartbeat excluded). */
+    eventsByType: z.partialRecord(EventType, z.number().int().min(0)),
+    /** Newest event (drill and heartbeat excluded) within the retention period. */
+    lastEventAt: z.string().datetime().nullable(),
+  })
+  .strict();
+export type ConsoleMsspSummary = z.infer<typeof ConsoleMsspSummary>;
+
+export const ConsoleMsspRow = ConsoleMembership.extend({
+  /** null when the role in that tenant may not read events and devices. */
+  summary: ConsoleMsspSummary.nullable(),
+}).strict();
+export type ConsoleMsspRow = z.infer<typeof ConsoleMsspRow>;
+
+export const ConsoleMsspOverview = z
+  .object({ days: z.literal(MSSP_OVERVIEW_DAYS), rows: z.array(ConsoleMsspRow).max(MEMBERSHIPS_MAX) })
+  .strict();
+export type ConsoleMsspOverview = z.infer<typeof ConsoleMsspOverview>;
 
 // Console TOTP second factor (docs/adr/0007-konsol-totp-2fa.md).
 export const ConsoleMfaStatus = z

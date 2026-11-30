@@ -27,7 +27,8 @@ işlemleri için OIDC `amr` içinde `mfa` zorunlu.
    - Entra'da issuer **tek kiracılı** olmalıdır. Bu durumda e-postayı/UPN'i müşterinin kendi
      dizini yönetir. `common` ve `organizations` adresleri yapılandırmada reddedilir
      (nOAuth tipi e-posta sahteciliği).
-   - v1'de bir kimlik yalnızca tek bir kiracıya aittir.
+   - v1'de bir kimlik yalnızca tek bir kiracıya aittir. (ADR-0023 ile kalktı: aynı kimlik her
+     kiracıda ayrı yönetici satırıyla birden çok kiracıya üye olabilir.)
 4. **Kiracı bilinmeden yapılan sorgular**, cihaz akışındaki gibi dar kapsamlı
    SECURITY DEFINER fonksiyonlarıyla yapılır: `admin_login_lookup` ve
    `console_session_lookup`. Kiracı belli olduktan sonra her şey `withTenant` ile ve RLS
@@ -66,4 +67,4 @@ işlemleri için OIDC `amr` içinde `mfa` zorunlu.
     yanlış beyanda MFA garantisi kaybolur. Bu nedenle kaynak denetim kaydına yazılır.
   - (c) yüksek güvence isteyen müşteriler için Faz 2'de yeniden değerlendirilebilir.
 - (−) Bilinen sınır: aynı e-posta, aynı issuer altında yalnızca bir kiracıya davet edilebilir
-  (MSSP çoklu kiracı Faz 2).
+  (MSSP çoklu kiracı Faz 2; ADR-0023 ile çözüldü).

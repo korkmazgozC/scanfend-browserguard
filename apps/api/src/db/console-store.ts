@@ -9,6 +9,7 @@ import {
   DEVICE_STALE_MS,
   DeviceHealth,
   Event,
+  EventType,
   PlanName,
   Policy,
   PolicySection,
@@ -30,6 +31,8 @@ export interface AdminIdentity {
 
 export interface ConsoleSession extends AdminIdentity {
   mfa: boolean;
+  /** MFA asserted by the IdP at login (amr / operator flag); unlike `mfa`, not raised by TOTP. */
+  idpMfa: boolean;
   createdAt: Date;
   expiresAt: Date;
 }
@@ -47,8 +50,40 @@ export interface NewConsoleSession {
   tenantId: string;
   adminId: string;
   mfa: boolean;
+  /** MFA from the IdP at login; carried into a switched session (ADR-0023). */
+  idpMfa: boolean;
   expiresAt: Date;
 }
+
+/** ADR-0023: one admin row of the session's identity (same OIDC issuer + subject) in one tenant. */
+export interface Membership {
+  adminId: string;
+  tenantId: string;
+  tenantName: string;
+  role: Role;
+}
+
+/**
+ * ADR-0023: replace the session of `from` (revoked, `session.switch_out` audited in its tenant) by a
+ * new session of `to` (`session.switch_in` audited in its tenant). The new session keeps the login
+ * time and the absolute expiry of the old one; its MFA is the IdP MFA of the login only.
+ */
+export interface SessionSwitch {
+  from: { tenantId: string; adminId: string; idHash: Buffer };
+  to: { tenantId: string; adminId: string; idHash: Buffer };
+  idpMfa: boolean;
+  createdAt: Date;
+  expiresAt: Date;
+}
+
+/** ADR-0023: event aggregates of one tenant for the customer overview (counts only). */
+export interface TenantActivity {
+  byType: Partial<Record<EventType, number>>;
+  lastEventAt: Date | null;
+}
+
+/** Event types left out of the customer overview: drills (ADR-0013) and liveness noise. */
+export const OVERVIEW_EXCLUDED_TYPES: ReadonlySet<EventType> = new Set<EventType>(['drill', 'heartbeat']);
 
 export interface EventCursor {
   ts: string;
@@ -174,6 +209,12 @@ export interface ConsoleStore {
   /** Pre-tenant (SECURITY DEFINER console_session_lookup): live session with the CURRENT role. */
   findSession(idHash: Buffer): Promise<ConsoleSession | null>;
   revokeSession(tenantId: string, idHash: Buffer): Promise<void>;
+  /** Pre-tenant (SECURITY DEFINER console_memberships): memberships of a LIVE session's identity. */
+  memberships(idHash: Buffer): Promise<Membership[]>;
+  /** False (nothing changed) when the old session is no longer live. */
+  switchSession(sw: SessionSwitch): Promise<boolean>;
+  /** Event counts by type over the last `days` days and the newest event (drill/heartbeat excluded). */
+  tenantActivity(tenantId: string, days: number): Promise<TenantActivity>;
   listEvents(tenantId: string, query: EventQuery): Promise<EventRow[]>;
   /**
    * Devices with health (see deviceHealth in @sbg/contracts), worst first and, within a health,
@@ -242,8 +283,8 @@ export class PgConsoleStore implements ConsoleStore {
   async createSession(s: NewConsoleSession): Promise<void> {
     await this.withTenant(s.tenantId, async (c) => {
       await c.query(
-        'INSERT INTO console_sessions (id_hash, tenant_id, admin_id, mfa, expires_at) VALUES ($1, $2, $3, $4, $5)',
-        [s.idHash, s.tenantId, s.adminId, s.mfa, s.expiresAt],
+        'INSERT INTO console_sessions (id_hash, tenant_id, admin_id, mfa, idp_mfa, expires_at) VALUES ($1, $2, $3, $4, $5, $6)',
+        [s.idHash, s.tenantId, s.adminId, s.mfa, s.idpMfa, s.expiresAt],
       );
     });
   }
@@ -255,9 +296,10 @@ export class PgConsoleStore implements ConsoleStore {
       role: Role;
       email: string;
       mfa: boolean;
+      idp_mfa: boolean;
       created_at: Date;
       expires_at: Date;
-    }>('SELECT tenant_id, admin_id, role, email, mfa, created_at, expires_at FROM console_session_lookup($1)', [idHash]);
+    }>('SELECT tenant_id, admin_id, role, email, mfa, idp_mfa, created_at, expires_at FROM console_session_lookup($1)', [idHash]);
     const row = res.rows[0];
     if (row === undefined) return null;
     return {
@@ -266,6 +308,7 @@ export class PgConsoleStore implements ConsoleStore {
       role: row.role,
       email: row.email,
       mfa: row.mfa,
+      idpMfa: row.idp_mfa,
       createdAt: row.created_at,
       expiresAt: row.expires_at,
     };
@@ -275,6 +318,73 @@ export class PgConsoleStore implements ConsoleStore {
     await this.withTenant(tenantId, (c) =>
       c.query('UPDATE console_sessions SET revoked_at = now() WHERE id_hash = $1 AND revoked_at IS NULL', [idHash]),
     );
+  }
+
+  async memberships(idHash: Buffer): Promise<Membership[]> {
+    const res = await this.pool.query<{ admin_id: string; tenant_id: string; tenant_name: string; role: Role }>(
+      'SELECT admin_id, tenant_id, tenant_name, role FROM console_memberships($1)',
+      [idHash],
+    );
+    return res.rows.map((r) => ({ adminId: r.admin_id, tenantId: r.tenant_id, tenantName: r.tenant_name, role: r.role }));
+  }
+
+  async switchSession(sw: SessionSwitch): Promise<boolean> {
+    // Two tenant transactions, each under its own RLS context. The old session is revoked FIRST:
+    // if the second step fails the person is signed out (fail closed), never signed in twice.
+    const revoked = await this.withTenant(sw.from.tenantId, async (c) => {
+      const res = await c.query(
+        `UPDATE console_sessions SET revoked_at = now()
+         WHERE id_hash = $1 AND admin_id = $2 AND revoked_at IS NULL AND expires_at > now()`,
+        [sw.from.idHash, sw.from.adminId],
+      );
+      if (res.rowCount !== 1) return false;
+      // No target: the source tenant must not learn which other tenants the person manages.
+      await c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, $2, 'session.switch_out', '')", [
+        sw.from.tenantId,
+        `admin:${sw.from.adminId}`,
+      ]);
+      return true;
+    });
+    if (!revoked) return false;
+    await this.withTenant(sw.to.tenantId, async (c) => {
+      await c.query(
+        `INSERT INTO console_sessions (id_hash, tenant_id, admin_id, mfa, idp_mfa, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $4, $5, $6)`,
+        [sw.to.idHash, sw.to.tenantId, sw.to.adminId, sw.idpMfa, sw.createdAt, sw.expiresAt],
+      );
+      await c.query('UPDATE admins SET last_login_at = now() WHERE id = $1', [sw.to.adminId]);
+      await c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, $2, 'session.switch_in', $3)", [
+        sw.to.tenantId,
+        `admin:${sw.to.adminId}`,
+        sw.idpMfa ? 'mfa:idp' : '',
+      ]);
+    });
+    return true;
+  }
+
+  async tenantActivity(tenantId: string, days: number): Promise<TenantActivity> {
+    const types = EventType.options.filter((t) => !OVERVIEW_EXCLUDED_TYPES.has(t));
+    return this.withTenant(tenantId, async (c) => {
+      const counts = await c.query<{ type: string; n: number }>(
+        `SELECT e.type, count(*)::int AS n FROM events e
+         WHERE e.tenant_id = $1 AND e.type = ANY($2::text[]) AND e.ts > now() - make_interval(days => $3)
+         GROUP BY e.type`,
+        [tenantId, types, days],
+      );
+      // One index lookup per type on events_tenant_type_ts_idx instead of scanning heartbeats.
+      const last = await c.query<{ last: Date | null }>(
+        `SELECT max(x.last) AS last
+         FROM unnest($2::text[]) AS t(type)
+         CROSS JOIN LATERAL (SELECT max(e.ts) AS last FROM events e WHERE e.tenant_id = $1 AND e.type = t.type) x`,
+        [tenantId, types],
+      );
+      const byType: Partial<Record<EventType, number>> = {};
+      for (const r of counts.rows) {
+        const t = EventType.safeParse(r.type);
+        if (t.success) byType[t.data] = r.n;
+      }
+      return { byType, lastEventAt: last.rows[0]?.last ?? null };
+    });
   }
 
   async listEvents(tenantId: string, q: EventQuery): Promise<EventRow[]> {

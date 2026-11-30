@@ -47,6 +47,10 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | Info disclosure | SIEM'e gönderilen veri | Yalnızca `SiemEvent` şeması (olay özeti, cihaz kimliği, kullanıcı e-postası); tatbikat olayları gönderilmez; açma/değiştirme/anahtar yenileme denetim kaydında |
 | DoS | Olay yağmuru | Cihaz 60 istek/dk, toplu 200 olay, gövde 256 KB |
 | EoP | `viewer` rolünün politika değiştirmesi | Her konsol ucunda RBAC; rol başına yetki testi |
+| Info disclosure | MSSP üyelik sorgusuyla başka kimliklerin veya kiracıların listelenmesi | `console_memberships` yalnızca canlı oturum özeti alır, kimliği oturumdan türetir; serbest kimlik/kiracı parametresi yok; API kiracı kimliği döndürmez (ADR-0023) |
+| EoP | Kiracı değiştirmeyle üye olunmayan kiracıya geçmek | Gövdede yalnızca `adminId`; hedef oturumdaki kimliğin üyeliklerinden aranır, başka kimliğin veya olmayan yöneticinin kimliği aynı 404; hedef kiracı kimliği üyelik satırından; Origin kontrolü; kişi başına 10/dk; entegrasyon testi (ADR-0023) |
+| EoP | Kaynak kiracıdaki MFA ile hedefte yazma / değiştirerek oturum uzatma | Yeni oturumda yalnızca girişteki IdP MFA'sı (`idp_mfa`), TOTP adım yükseltmesi taşınmaz; giriş zamanı ve mutlak bitiş korunur; yeni belirteç, eski oturum iptal (sabitleme yok) (ADR-0023) |
+| Info disclosure | Müşteri özetinde veya denetim kaydında başka müşterilerin sızması | Özet yalnızca kimliğin üyeliklerine ait toplamlar (sayılar), üyelik başına RLS altında; `session.switch_out`/`switch_in` kayıtlarında hedef kiracı yok (ADR-0023) |
 | EoP | Konsol oturum çalma | HttpOnly, Secure, SameSite=Strict çerez; 8 saat; yönetici işlemleri için MFA zorunlu: OIDC `amr` içinde `mfa` veya IdP'de zorunlu MFA beyanı (ADR-0006) ya da konsolda TOTP adım yükseltme; tekrar oynatma koruması, kurtarma kodları sadece özet, yönetici başına 5 deneme/5 dk (ADR-0007) |
 
 ## 4. API ve konsol kuralları

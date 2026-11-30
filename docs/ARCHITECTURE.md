@@ -157,6 +157,9 @@ sayfa başlığı, DOM parçası.
 | `GET/PUT /api/v1/console/siem` | `siem:read` / `siem:write` (owner, admin) + MFA | SIEM aktarımı (ADR-0021): webhook (https URL) ve Syslog/TLS (host, port, isteğe bağlı CA PEM) ayarları, `hasSecret`, son durum (kodlar); `siem.update` denetim kaydı. Webhook'u anahtarsız açmak 409 |
 | `POST /api/v1/console/siem/rotate-secret` | `siem:write` + MFA | Yeni webhook HMAC anahtarı, yanıtta **bir kez**; mühürlü saklanır; `siem.secret_rotate` |
 | `POST /api/v1/console/siem/test` | `siem:write` + MFA | Açık yollara tek bir `siem_test` olayı; yol başına `ok` / hata kodu; kurum başına 6/dk; `siem.test` |
+| `GET /api/v1/console/session/tenants` | oturum (tüm roller) | ADR-0023: oturumdaki kimliğin üyelikleri (`adminId`, kiracı adı, rol, `current`); kiracı kimliği yok, en fazla 100 |
+| `POST /api/v1/console/session/switch` | oturum + Origin | ADR-0023: `{ adminId }` (başka kimliğin/olmayan yönetici 404, kendisi 409); yeni oturum çerezi, eski oturum iptal; giriş zamanı ve bitiş korunur; yalnızca IdP MFA'sı taşınır, TOTP taşınmaz; kişi başına 10/dk; `session.switch_out` (kaynak) + `session.switch_in` (hedef) |
+| `GET /api/v1/console/mssp/overview` | oturum; satır başına o kiracıdaki rol (`events:read` + `devices:read`) | ADR-0023: her üyelik için yalnızca toplamlar: plan durumu/adı, kullanıcı sınırı, aktif kullanıcı, son 7 gün olay sayısı türe göre, son olay (tatbikat ve kalp atışı hariç); üyelik başına bir `withTenant`; kişi başına 20/dk |
 
 Plan süresi ve 14 günlük ek süre bitince (ADR-0014) `PUT /console/policy`, SIEM yazma uçları ve
 iki PDF ucu 403 `plan_expired` döner; okuma uçları, cihaz iptali ve cihaz uçları çalışmaya devam eder.
@@ -177,8 +180,11 @@ policies(tenant_id, version, body jsonb, updated_by, updated_at)
 events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümleme, 90 gün saklama (`maintenance` servisi, günlük)
 ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)
 extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)  -- risk_score: ingest'te 0–100 (izin ağırlıkları, tüm siteler, sideload; admin kurulumu yarı)
-admins(id, tenant_id, oidc_issuer, oidc_sub, email, role)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
-console_sessions(id_hash, tenant_id, admin_id, mfa, created_at, expires_at, revoked_at)   -- sadece SHA-256 özeti
+admins(id, tenant_id, oidc_issuer, oidc_sub, email, role, last_login_at)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
+  -- ADR-0023 (0010): (tenant_id, oidc_issuer, oidc_sub) ve (tenant_id, oidc_issuer, lower(email)) tekil;
+  -- aynı kimlik birden çok kiracıda ayrı satır (kendi rolü, kendi TOTP'si) = üyelik
+console_sessions(id_hash, tenant_id, admin_id, mfa, idp_mfa, created_at, expires_at, revoked_at)   -- sadece SHA-256 özeti
+  -- idp_mfa: girişte IdP'den gelen MFA (amr / operatör beyanı); kiracı değiştirmede yalnızca bu taşınır
 admin_totp(admin_id, tenant_id, secret_enc, confirmed_at, last_step)   -- AES-256-GCM, ADR-0007
 admin_recovery_codes(admin_id, tenant_id, code_hash, used_at)   -- sadece SHA-256 özeti
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
@@ -189,6 +195,9 @@ siem_settings(tenant_id, webhook_enabled, webhook_url, webhook_secret_enc, syslo
               last_success_at, last_error_at, last_error_code, last_error_transport, updated_by, updated_at)
   -- ADR-0021 (0009): secret AES-256-GCM; imleç = son teslim edilen events (received_at, id); hata yalnızca kod
 -- siem_due_tenants(limit): SECURITY DEFINER, yalnızca teslim zamanı gelmiş kiracı kimlikleri (siem çalışanı)
+-- console_memberships(session_hash): SECURITY DEFINER (0010, ADR-0023), CANLI oturumun kimliğinin
+--   üyelikleri (admin_id, tenant_id, tenant_name, role); kimlik oturumdan türetilir, serbest parametre yok
+-- admin_login_lookup (0010): bekleyen tüm davetleri bağlar, en son kullanılan üyeliği döndürür
 -- events_tenant_received_idx (tenant_id, received_at, id): SIEM teslim sırası
 ```
 

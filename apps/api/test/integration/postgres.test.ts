@@ -163,6 +163,8 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
     consoleApp = buildServer({
       store: new PgStore(appPool),
       secretKey: key,
+      // Many logins across the console tests; the login limiter itself is covered by unit tests.
+      limits: { consoleLoginPerMinute: 200 },
       console: {
         store: new PgConsoleStore(appPool),
         oidc: new OpenIdService([
@@ -719,8 +721,8 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       const b = await adminOf(B);
       const sessA = randomBytes(32);
       const sessB = randomBytes(32);
-      await store.createSession({ idHash: sessA, tenantId: A.id, adminId: a, mfa: false, expiresAt: new Date(Date.now() + 3_600_000) });
-      await store.createSession({ idHash: sessB, tenantId: B.id, adminId: b, mfa: false, expiresAt: new Date(Date.now() + 3_600_000) });
+      await store.createSession({ idHash: sessA, tenantId: A.id, adminId: a, mfa: false, idpMfa: false, expiresAt: new Date(Date.now() + 3_600_000) });
+      await store.createSession({ idHash: sessB, tenantId: B.id, adminId: b, mfa: false, idpMfa: false, expiresAt: new Date(Date.now() + 3_600_000) });
 
       await store.resetTotp(A.id, a);
       expect(await store.startTotp(A.id, a, Buffer.from('sealed-a'))).toBe(true);
@@ -973,6 +975,163 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       });
     });
 
+    describe('ADR-0023: MSSP memberships, tenant switch, customer overview', () => {
+      const cookieOf = (session: string) => `${SESSION_COOKIE}=${session}`;
+      const switchTo = (session: string, adminId: string) =>
+        consoleApp.inject({
+          method: 'POST',
+          url: '/api/v1/console/session/switch',
+          payload: JSON.stringify({ adminId }),
+          headers: { cookie: cookieOf(session), origin: ORIGIN, 'content-type': 'application/json' },
+        });
+      const sessionRow = async (session: string) =>
+        (
+          await owner.query<{ tenant_id: string; admin_id: string; mfa: boolean; idp_mfa: boolean; created_at: Date; expires_at: Date; revoked: boolean }>(
+            'SELECT tenant_id, admin_id, mfa, idp_mfa, created_at, expires_at, revoked_at IS NOT NULL AS revoked FROM console_sessions WHERE id_hash = $1',
+            [hashSessionToken(session)],
+          )
+        ).rows[0];
+      const insertEvent = (tenant: Tenant, type: string, ago: string) =>
+        owner.query(`INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, $4, now() - $5::interval, '{}')`, [
+          randomUUID(),
+          tenant.id,
+          tenant.deviceId,
+          type,
+          ago,
+        ]);
+
+      it('one identity, several tenants: login claims every invite; memberships, switch and overview stay inside that identity', async () => {
+        const M1 = await seedTenant('mssp-one');
+        const M2 = await seedTenant('mssp-two');
+        // Same e-mail invited in two tenants (per-tenant uniqueness), still unique within one tenant.
+        const inM1 = await invite(M1.id, 'Soc@Mssp.example', 'owner');
+        const inM2 = await invite(M2.id, 'soc@mssp.example', 'viewer');
+        await expect(invite(M1.id, 'SOC@mssp.example', 'viewer')).rejects.toThrow(/duplicate key/);
+
+        const first = await login({ sub: 'u-soc', email: 'soc@mssp.example', emailVerified: true });
+        if (first === null) throw new Error('login failed');
+        const bound = await owner.query<{ oidc_sub: string }>('SELECT oidc_sub FROM admins WHERE id = ANY($1)', [[inM1, inM2]]);
+        expect(bound.rows.map((r) => r.oidc_sub)).toEqual(['u-soc', 'u-soc']);
+        const landed = await sessionRow(first);
+        expect([M1.id, M2.id]).toContain(landed?.tenant_id);
+        const [here, there] = landed?.tenant_id === M1.id ? [inM1, inM2] : [inM2, inM1];
+
+        // Memberships: exactly this identity's two rows, names from the tenants table.
+        const list = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/session/tenants', headers: { cookie: cookieOf(first) } });
+        expect(list.statusCode).toBe(200);
+        expect(list.json()).toEqual({
+          tenants: [
+            { adminId: inM1, tenantName: 'mssp-one', role: 'owner', current: here === inM1 },
+            { adminId: inM2, tenantName: 'mssp-two', role: 'viewer', current: here === inM2 },
+          ],
+        });
+        // The definer function needs a live session hash; it cannot enumerate anything else.
+        expect((await appPool.query('SELECT * FROM console_memberships($1)', [randomBytes(32)])).rowCount).toBe(0);
+        const seededA = (
+          await owner.query<{ id_hash: Buffer }>(
+            "SELECT s.id_hash FROM console_sessions s JOIN admins a ON a.id = s.admin_id WHERE s.tenant_id = $1 AND a.oidc_sub = 'sub-alpha' AND s.revoked_at IS NULL LIMIT 1",
+            [A.id],
+          )
+        ).rows[0];
+        const ofA = await appPool.query<{ tenant_id: string }>('SELECT tenant_id FROM console_memberships($1)', [seededA?.id_hash]);
+        expect(ofA.rows.map((r) => r.tenant_id)).toEqual([A.id]);
+        await expect(appPool.query('SELECT * FROM admins')).rejects.toThrow();
+        await expect(appPool.query('SELECT * FROM tenants')).rejects.toThrow();
+
+        // The soc identity cannot switch into tenant A (an admin id of another identity): 404.
+        const aAdmin = (await owner.query<{ id: string }>("SELECT id FROM admins WHERE tenant_id = $1 AND oidc_sub = 'sub-alpha'", [A.id])).rows[0]?.id ?? '';
+        expect((await switchTo(first, aAdmin)).statusCode).toBe(404);
+        expect((await sessionRow(first))?.revoked).toBe(false);
+
+        // Switch: new session in the target tenant, old one revoked, same login time and expiry.
+        const before = await sessionRow(first);
+        const res = await switchTo(first, there);
+        expect(res.statusCode).toBe(204);
+        const next = cookieFrom(res, SESSION_COOKIE);
+        if (next === null) throw new Error('no cookie');
+        expect(next).not.toBe(first);
+        const after = await sessionRow(next);
+        expect((await sessionRow(first))?.revoked).toBe(true);
+        expect(after).toMatchObject({ admin_id: there, mfa: false, idp_mfa: false, revoked: false });
+        expect(after?.tenant_id).toBe(there === inM1 ? M1.id : M2.id);
+        expect(after?.created_at.getTime()).toBe(before?.created_at.getTime());
+        expect(after?.expires_at.getTime()).toBe(before?.expires_at.getTime());
+        expect((await consoleApp.inject({ method: 'GET', url: '/api/v1/console/me', headers: { cookie: cookieOf(first) } })).statusCode).toBe(401);
+        const me = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/me', headers: { cookie: cookieOf(next) } });
+        expect(me.json()).toMatchObject({ role: there === inM1 ? 'owner' : 'viewer' });
+
+        // Audit in both tenants, chains intact, no detail about the other tenant.
+        const checks: [string, string, string][] = [
+          [landed?.tenant_id ?? '', 'session.switch_out', here],
+          [after?.tenant_id ?? '', 'session.switch_in', there],
+        ];
+        for (const [t, action, admin] of checks) {
+          await withTenant(t, async (c) => {
+            const last = await c.query<{ actor: string; action: string; target: string }>('SELECT actor, action, target FROM audit_log ORDER BY chain_seq DESC LIMIT 1');
+            expect(last.rows[0]).toEqual({ actor: `admin:${admin}`, action, target: '' });
+            expect((await c.query<{ broken: string | null }>('SELECT audit_log_verify() AS broken')).rows[0]?.broken).toBeNull();
+          });
+        }
+
+        // RLS unchanged: the target tenant's context sees only its own admins.
+        await withTenant(after?.tenant_id ?? '', async (c) => {
+          const admins = await c.query<{ tenant_id: string }>('SELECT tenant_id FROM admins');
+          expect(new Set(admins.rows.map((r) => r.tenant_id))).toEqual(new Set([after?.tenant_id]));
+        });
+
+        // Overview: aggregates for the two memberships only (A's events never counted).
+        await insertEvent(M1, 'dlp', '1 hour');
+        await insertEvent(M1, 'drill', '1 hour');
+        await insertEvent(M2, 'clickfix', '10 days');
+        await insertEvent(A, 'dlp', '1 minute');
+        const overview = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/mssp/overview', headers: { cookie: cookieOf(next) } });
+        expect(overview.statusCode).toBe(200);
+        type Row = { tenantName: string; summary: { planState: string; activeSeats: number; eventsByType: Record<string, number>; lastEventAt: string | null } };
+        const rows = overview.json<{ rows: Row[] }>().rows;
+        expect(rows.map((r) => r.tenantName)).toEqual(['mssp-one', 'mssp-two']);
+        expect(rows[0]?.summary).toMatchObject({ planState: 'active', activeSeats: 1, eventsByType: { dlp: 1 } });
+        expect(rows[1]?.summary).toMatchObject({ planState: 'active', activeSeats: 1, eventsByType: {} });
+        expect(Date.parse(rows[1]?.summary.lastEventAt ?? '')).toBeLessThan(Date.now() - 9 * 86_400_000);
+        for (const needle of ['user@mssp-one.example', 'user@alpha.example', A.id, M1.id, M2.id]) expect(overview.body).not.toContain(needle);
+
+        // The next login lands in the tenant used last; a new invite becomes a membership at that login.
+        const M3 = await seedTenant('mssp-three');
+        const inM3 = await invite(M3.id, 'soc@mssp.example', 'admin');
+        const stale = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/session/tenants', headers: { cookie: cookieOf(next) } });
+        expect(stale.json<{ tenants: unknown[] }>().tenants).toHaveLength(2);
+        const again = await login({ sub: 'u-soc', email: 'soc@mssp.example', emailVerified: true });
+        if (again === null) throw new Error('login failed');
+        expect((await sessionRow(again))?.admin_id).toBe(there);
+        const three = await consoleApp.inject({ method: 'GET', url: '/api/v1/console/session/tenants', headers: { cookie: cookieOf(again) } });
+        expect(three.json<{ tenants: { adminId: string }[] }>().tenants.map((t) => t.adminId).sort()).toEqual([inM1, inM2, inM3].sort());
+        // Another identity with the same e-mail cannot take over a bound membership.
+        expect(await login({ sub: 'u-impostor', email: 'soc@mssp.example', emailVerified: true })).toBeNull();
+      });
+
+      it('an IdP-MFA login keeps MFA across a switch; a TOTP step-up does not', async () => {
+        const N1 = await seedTenant('mssp-mfa-one');
+        const N2 = await seedTenant('mssp-mfa-two');
+        await invite(N1.id, 'mfa@mssp.example', 'owner');
+        await invite(N2.id, 'mfa@mssp.example', 'owner');
+        const s = await login({ sub: 'u-mfa', email: 'mfa@mssp.example', emailVerified: true, amr: ['mfa'] });
+        if (s === null) throw new Error('login failed');
+        const tenants = (await consoleApp.inject({ method: 'GET', url: '/api/v1/console/session/tenants', headers: { cookie: cookieOf(s) } })).json<{
+          tenants: { adminId: string; current: boolean }[];
+        }>().tenants;
+        const target = tenants.find((t) => !t.current)?.adminId ?? '';
+        const res = await switchTo(s, target);
+        const next = cookieFrom(res, SESSION_COOKIE) ?? '';
+        expect(await sessionRow(next)).toMatchObject({ mfa: true, idp_mfa: true });
+
+        // Simulate a TOTP step-up on a session without IdP MFA: the flag is not carried over.
+        await owner.query('UPDATE console_sessions SET mfa = true, idp_mfa = false WHERE id_hash = $1', [hashSessionToken(next)]);
+        const back = tenants.find((t) => t.current)?.adminId ?? '';
+        const res2 = await switchTo(next, back);
+        expect(res2.statusCode).toBe(204);
+        expect(await sessionRow(cookieFrom(res2, SESSION_COOKIE) ?? '')).toMatchObject({ mfa: false, idp_mfa: false });
+      });
+    });
+
     it('session lookups are exact-match only and invisible across tenants', async () => {
       await expect(appPool.query('SELECT * FROM console_sessions')).rejects.toThrow();
       const res = await appPool.query('SELECT * FROM console_session_lookup($1)', [randomBytes(32)]);
@@ -1021,7 +1180,7 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       );
       const adminId = res.rows[0]?.id ?? '';
       const token = randomBytes(32).toString('base64url');
-      await new PgConsoleStore(appPool).createSession({ idHash: hashSessionToken(token), tenantId: t.id, adminId, mfa: true, expiresAt: new Date(Date.now() + 3_600_000) });
+      await new PgConsoleStore(appPool).createSession({ idHash: hashSessionToken(token), tenantId: t.id, adminId, mfa: true, idpMfa: true, expiresAt: new Date(Date.now() + 3_600_000) });
       return { cookie: `${SESSION_COOKIE}=${token}`, adminId };
     }
     const send = (cookie: string, method: 'GET' | 'PUT' | 'POST', url: string, payload?: unknown) =>

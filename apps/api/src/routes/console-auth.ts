@@ -105,6 +105,7 @@ export function registerConsoleAuth(app: FastifyInstance, deps: ConsoleAuthDeps)
       tenantId: admin.tenantId,
       adminId: admin.adminId,
       mfa: identity.mfa,
+      idpMfa: identity.mfa,
       expiresAt: new Date(deps.now() + SESSION_TTL_MS),
     });
     await deps.store.audit(

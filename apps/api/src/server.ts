@@ -12,6 +12,7 @@ import { RateLimiter } from './lib/rate-limit.js';
 import { registerConsole } from './routes/console.js';
 import { registerConsoleAuth } from './routes/console-auth.js';
 import { registerConsoleMfa } from './routes/console-mfa.js';
+import { registerConsoleMssp } from './routes/console-mssp.js';
 import { registerConsoleReports } from './routes/console-reports.js';
 import { registerConsoleSiem } from './routes/console-siem.js';
 import { reportFontPaths } from './report/fonts.js';
@@ -31,7 +32,7 @@ export interface ServerDeps {
   trustProxyHops?: number;
   now?: () => number;
   /** Requests per minute. Defaults: events 60/device, enroll 10/IP. */
-  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number; mfaAttemptsPer5Min?: number; siemTestsPerMinute?: number };
+  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number; mfaAttemptsPer5Min?: number; siemTestsPerMinute?: number; sessionSwitchPerMinute?: number; msspOverviewPerMinute?: number };
   /** Admin console API; omitted when no OIDC provider is configured. */
   console?: ConsoleServerDeps;
 }
@@ -142,6 +143,14 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       sessionAuth,
       sameOrigin,
       verifyLimiter: new RateLimiter(deps.limits?.mfaAttemptsPer5Min ?? 5, 5 * 60_000, 10_000, now),
+      now,
+    });
+    registerConsoleMssp(app, {
+      store: c.store,
+      sessionAuth,
+      sameOrigin,
+      switchLimiter: new RateLimiter(deps.limits?.sessionSwitchPerMinute ?? 10, 60_000, 10_000, now),
+      overviewLimiter: new RateLimiter(deps.limits?.msspOverviewPerMinute ?? 20, 60_000, 10_000, now),
       now,
     });
     registerConsoleReports(app, {

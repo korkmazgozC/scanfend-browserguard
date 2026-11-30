@@ -544,7 +544,8 @@ describe('audit log page (PRD F8)', () => {
 describe('report page (S4-03)', () => {
   it('defaults to the last 14 Istanbul days and links to the PDF without any API call', async () => {
     const { host, calls } = await render({ 'GET /api/v1/console/me': () => json(200, ME) }, '/report');
-    expect(calls).toEqual(['GET /api/v1/console/me']);
+    // Only the shell's session and membership (ADR-0023) reads; the report page itself calls nothing.
+    expect(calls).toEqual(['GET /api/v1/console/me', 'GET /api/v1/console/session/tenants']);
     const today = istanbulToday(Date.now());
     const link = host.querySelector<HTMLAnchorElement>('a.button.primary');
     expect(link?.textContent).toBe('PDF indir');

@@ -232,6 +232,10 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     `policies.json` şablonu; Opera yalnızca kişisel kullanım.
   - Açık: AMO hesabı ve `AMO_JWT_ISSUER`/`AMO_JWT_SECRET` sırları (kullanıcı); Firefox'ta elle
     deneme (`docs/MANUAL-TEST.md` §11).
-- [ ] **F2-19 MSSP çoklu kiracı konsolu** (kullanıcı kararı: kiracı değiştirici + müşteri özeti)
+- [x] **F2-19 MSSP çoklu kiracı konsolu** (kullanıcı kararı: kiracı değiştirici + müşteri özeti)
+  - Yapıldı (ADR-0023): aynı OIDC kimliği birden çok kiracıda yönetici olabilir; başlıkta kiracı
+    değiştirici ve "Müşteriler" sekmesi (yalnızca özet sayılar). Geçişte oturum yenilenir, TOTP
+    taşınmaz, süre uzamaz; iki kiracıda da denetim kaydı. Göç 0010.
+  - Açık: konsoldan davet arayüzü yok (operatör CLI); gerçek IdP ile elle deneme.
 
 Diğer: bağımsız pentest.

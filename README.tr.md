@@ -95,6 +95,7 @@ Eklenti kurum yöneticisi tarafından grup ilkesi (GPO), Intune veya Google Yön
 | **Gölge yapay zeka görünürlüğü** | Hangi yapay zeka araçlarının kaç kez kullanıldığı günlük sayı olarak raporlanır (PDF). |
 | **Eklenti envanteri** | Cihazlardaki diğer tarayıcı eklentileri ve izinleri toplanır. En riskli 10 eklenti raporda listelenir. |
 | **SIEM aktarımı** | Olay özetleri SIEM'inize: HTTPS webhook (imzalı JSON) ve/veya TLS üzerinden Syslog (CEF), konsolun Entegrasyonlar sekmesinden. |
+| **MSSP konsolu** | Birden çok müşteri kurumu için tek giriş: kiracı değiştirici ve yalnızca özet sayılar gösteren Müşteriler sekmesi; erişim her kurumda davetle. |
 | **Kimlik avı ve ClickFix tatbikatı** | Konsoldan başlatılan zararsız tatbikat: her cihaz kampanya süresinde bir kez sahte bir oturum açma penceresi veya sahte CAPTCHA görür, ardından Türkçe kısa bir açıklama alır. Sonuçlar yalnızca toplam sayıdır. |
 | **KVKK uyum kanıt paketi** | KVKK m.12 kapsamındaki teknik tedbirlerin, politika geçmişinin ve olay sayılarının yer aldığı PDF (yalnızca sahip ve yönetici). |
 
