@@ -170,7 +170,7 @@ describe('console SIEM API', () => {
     });
     const update = consoleStore.auditLog.find((r) => r.action === 'siem.update');
     expect(update?.target).toBe('webhook=on,syslog=on');
-    expect(JSON.stringify(consoleStore.auditLog).includes('corp-a.example.com')).toBe(false);
+    expect(JSON.stringify(consoleStore.auditLog)).not.toContain('corp-a.example.com');
   });
 
   it('first enable starts the cursor at now (no history dump); later saves keep it', async () => {
