@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { DATA_TYPES, type Event, type SiemEvent, type SiemEventType } from '@sbg/contracts';
 
 /** Product version in the CEF header; a unit test keeps it equal to apps/api/package.json. */
-export const PRODUCT_VERSION = '0.6.0';
+export const PRODUCT_VERSION = '0.7.0';
 export const CEF_VENDOR = 'Scanfend';
 export const CEF_PRODUCT = 'Browser Guard';
 /** RFC 5424 HOSTNAME / APP-NAME of every message. */
