@@ -52,9 +52,11 @@ const entries = [
     entryPoints: [`${root}src/offscreen/ocr.ts`],
     outfile: `${out}/offscreen.js`,
     format: 'iife',
-    loader: { '.wasm': 'binary', '.gz': 'binary' },
     external: ['fs', 'path', 'crypto'],
   },
+  // ADR-0022: engine and model in their own scripts, each under addons.mozilla.org's 5 MB limit.
+  { entryPoints: [`${root}src/offscreen/wasm-script.ts`], outfile: `${out}/ocr-wasm.js`, format: 'iife', loader: { '.wasm': 'binary' } },
+  { entryPoints: [`${root}src/offscreen/model-script.ts`], outfile: `${out}/ocr-model.js`, format: 'iife', loader: { '.gz': 'binary' } },
 ];
 
 function copyStatic() {

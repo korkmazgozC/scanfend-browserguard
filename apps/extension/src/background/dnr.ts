@@ -18,10 +18,12 @@ export function buildRules(domains: readonly string[]): chrome.declarativeNetReq
     rules.push({
       id: FIRST_RULE_ID + rules.length,
       priority: 1,
-      action: { type: chrome.declarativeNetRequest.RuleActionType.BLOCK },
+      // String values, not the chrome.declarativeNetRequest enums: Firefox does not expose those
+      // objects (ADR-0022), and the values are the same everywhere.
+      action: { type: 'block' as chrome.declarativeNetRequest.RuleActionType },
       condition: {
         requestDomains: clean.slice(i, i + DOMAINS_PER_RULE),
-        resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME, chrome.declarativeNetRequest.ResourceType.SUB_FRAME],
+        resourceTypes: ['main_frame', 'sub_frame'] as chrome.declarativeNetRequest.ResourceType[],
       },
     });
   }

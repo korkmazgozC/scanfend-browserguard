@@ -75,3 +75,14 @@ describe('OCR host', () => {
     expect(document.querySelector('iframe')).toBeNull();
   });
 });
+
+describe('OCR assets (ADR-0022)', () => {
+  it('are taken from the two asset scripts and refused when one is missing', async () => {
+    const { provideModel, provideWasm, takeAssets } = await import('../src/offscreen/assets.js');
+    expect(() => takeAssets()).toThrow('ocr_assets');
+    provideWasm(new Uint8Array([0, 97, 115, 109]));
+    expect(() => takeAssets()).toThrow('ocr_assets');
+    provideModel(new Uint8Array([31, 139]));
+    expect(takeAssets()).toEqual({ wasm: new Uint8Array([0, 97, 115, 109]), modelGz: new Uint8Array([31, 139]) });
+  });
+});

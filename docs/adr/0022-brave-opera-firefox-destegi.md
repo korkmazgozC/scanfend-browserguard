@@ -34,6 +34,12 @@ Manifest V3'ü destekler ama birkaç noktada ayrılır:
 2. **OCR Firefox'ta:** `chrome.offscreen` yoksa OCR sayfası (`pages/offscreen.html`) olay
    sayfasının belgesinde gizli bir çerçevede açılır; mesajlaşma ve doğrulama aynıdır (sekmesi
    olmayan eklenti göndericisi). 2 dakika boşta kalınca çerçeve kaldırılır.
+   - Mozilla'nın denetleyicisi 5 MB'tan büyük dosyayı ayrıştırmaz ve hata sayar. Bu yüzden OCR
+     motoru üç betiğe bölündü: `ocr-wasm.js` (WebAssembly, ~3,7 MB), `ocr-model.js` (Türkçe model,
+     ~2,7 MB) ve `offscreen.js` (kod). İlk ikisi baytlarını sayfanın genel nesnesine bırakır;
+     `fetch` kuralı (CLAUDE.md kural 2) değişmez. Tüm tarayıcılarda aynı yapı kullanılır.
+   - `chrome.declarativeNetRequest` sabit listeleri (`RuleActionType`, `ResourceType`) Firefox'ta
+     yoktur; kurallar aynı değerleri düz metin olarak kullanır.
 3. **Dağıtım:**
    - Brave: Chromium politikaları (`BraveSoftware\Brave`), imzalı CRX ve aynı kimlik.
      `deploy/windows/scanfend-policy.ps1 -Browser Brave`.

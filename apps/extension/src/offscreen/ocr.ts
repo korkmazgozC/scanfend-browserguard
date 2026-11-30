@@ -1,10 +1,9 @@
 // Offscreen document: on-device text recognition (OCR) for images uploaded or pasted into AI tools
 // (ADR-0019). Tesseract (tesseract.js-core, WebAssembly) and its Turkish model are bundled into
-// this file, so nothing is downloaded. Only the service worker may ask; the image and the text
-// live only for the duration of one request.
-import turGz from '@tesseract.js-data/tur/4.0.0_best_int/tur.traineddata.gz';
+// the package (ocr-wasm.js, ocr-model.js; ADR-0022), so nothing is downloaded. Only the service
+// worker may ask; the image and the text live only for the duration of one request.
 import TesseractCore from 'tesseract.js-core/tesseract-core-simd-lstm.js';
-import wasm from 'tesseract.js-core/tesseract-core-simd-lstm.wasm';
+import { takeAssets } from './assets.js';
 import { OffscreenRequest, type OcrImage, type OcrReply } from '../shared/messages.js';
 
 /** Larger images are not decoded (memory); 40 megapixels covers a 600 dpi A4 scan. */
@@ -25,8 +24,9 @@ let engine: Promise<{ core: Engine; api: InstanceType<Engine['TessBaseAPI']> }> 
 
 function getEngine() {
   engine ??= (async () => {
+    const { wasm, modelGz } = takeAssets();
     const core = await TesseractCore({ wasmBinary: wasm, print: () => undefined, printErr: () => undefined });
-    core.FS.writeFile('/tur.traineddata', await gunzip(turGz));
+    core.FS.writeFile('/tur.traineddata', await gunzip(modelGz));
     const api = new core.TessBaseAPI();
     if (api.Init(null, 'tur', OEM_LSTM_ONLY) !== 0) throw new Error('ocr_init');
     return { core, api };
