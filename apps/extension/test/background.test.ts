@@ -214,6 +214,45 @@ describe('blocklist navigation', () => {
   });
 });
 
+describe('AiTM proxy block (ADR-0020)', () => {
+  const PROXY = { id: EXT_ID, url: 'https://login.m1crosoft-sso.example.net/common/oauth2/authorize?x=1', tab: { id: 11 }, frameId: 0 };
+  const block = (sender: object = PROXY) => callMessageListener(fake, { kind: 'aitmBlock', brand: 'microsoft' }, sender);
+  const withPhishing = (phishing: object, password: object = {}) => {
+    fake.store.policy = {
+      etag: '"va"',
+      policy: { ...DEFAULT_POLICY, version: 10, phishing: { ...DEFAULT_POLICY.phishing, ...phishing }, password: { ...DEFAULT_POLICY.password, ...password } },
+    };
+  };
+  beforeEach(() => {
+    fake.store.queue = [];
+    fake.tabsUpdated.length = 0;
+    withPhishing({});
+  });
+
+  it('moves the tab to the blocked page and records a page block with the registrable domain', async () => {
+    await block();
+    expect(fake.tabsUpdated).toEqual([
+      { tabId: 11, url: `chrome-extension://${EXT_ID}/pages/blocked.html?d=login.m1crosoft-sso.example.net&r=aitm_microsoft` },
+    ]);
+    const ev = queue().find((e) => e.type === 'phishing_block');
+    expect(ev).toMatchObject({ action: 'block', channel: 'page', domain: 'example.net' });
+    expect(JSON.stringify(queue())).not.toContain('oauth2');
+  });
+
+  it('does nothing for frames, official or allowed hosts, warn, or phishing off', async () => {
+    await block({ ...PROXY, frameId: 2 });
+    await block({ ...PROXY, url: 'https://login.microsoftonline.com/common/login' });
+    withPhishing({}, { allowDomains: ['example.net'] });
+    await block();
+    withPhishing({ aitm: 'warn' });
+    await block();
+    withPhishing({ enabled: false });
+    await block();
+    expect(fake.tabsUpdated).toEqual([]);
+    expect(queue().filter((e) => e.type === 'phishing_block')).toEqual([]);
+  });
+});
+
 describe('drill (ADR-0013)', () => {
   const CAMPAIGN = '0b6d1d5e-3c1f-4b8e-9a51-6f3a7e2d9c10';
   const NEWS = { id: EXT_ID, url: 'https://haber.example.com/gundem/1?u=42', tab: { id: 5 }, frameId: 0 };

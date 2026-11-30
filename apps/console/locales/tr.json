@@ -98,6 +98,8 @@
   "policy_allow_domains": "İzin verilen alan adları (uyarı verilmez)",
   "policy_domains_hint": "Her satıra bir alan adı yazın, örn. login.example.com",
   "policy_phishing": "Kimlik avı koruması",
+  "policy_aitm": "Araya giren sahte giriş sayfası (AiTM)",
+  "policy_aitm_hint": "Gerçek Microsoft veya Google giriş sayfası resmi olmayan bir adresten aktarılıyorsa (Evilginx türü vekil sunucu). Engelle (önerilen) sayfayı engel sayfasına çevirir, Uyar kart gösterir. Kendi alan adınızda Microsoft girişi kullanıyorsanız (Entra External ID özel alan adı) o adresi şifre korumasındaki izinli alan adlarına ekleyin. Eklenti 0.7.0 ve sonrası gerekir; eski eklentiler Uyar seçiminde önceki politikayı kullanmaya devam eder.",
   "policy_blocklist_version": "Engel listesi sürümü: {0} (sunucu yönetir)",
   "policy_clickfix": "ClickFix koruması",
   "policy_clickfix_action": "Komut panoya yazılınca",

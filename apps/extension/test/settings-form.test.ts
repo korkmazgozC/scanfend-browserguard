@@ -45,6 +45,20 @@ describe('options form', () => {
     expect(PersonalPolicy.safeParse(back.policy).success).toBe(true);
   });
 
+  it('stores the AiTM action, leaving block as the absent default (ADR-0020)', () => {
+    const warn: Policy = { ...DEFAULT_POLICY, phishing: { ...DEFAULT_POLICY.phishing, aitm: 'warn' } };
+    fillForm(document, warn, false);
+    const select = document.getElementById('aitm') as HTMLSelectElement;
+    expect(select.value).toBe('warn');
+    const kept = readForm(document, warn);
+    expect(kept.ok && kept.policy.phishing.aitm).toBe('warn');
+    select.value = 'block';
+    const back = readForm(document, warn);
+    if (!back.ok) throw new Error('expected ok');
+    expect('aitm' in back.policy.phishing).toBe(false);
+    expect(PersonalPolicy.safeParse(back.policy).success).toBe(true);
+  });
+
   it('reads changed values and drops organisation-only fields', () => {
     const managed: Policy = { ...DEFAULT_POLICY, version: 12, privacyNoticeUrl: 'https://example.com/n' };
     fillForm(document, managed, false);

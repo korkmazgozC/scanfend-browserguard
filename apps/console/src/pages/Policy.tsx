@@ -335,6 +335,23 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
             />{' '}
             {t('policy_enabled')}
           </label>
+          <label className="field">
+            <span>{t('policy_aitm')}</span>
+            <select
+              name="phishing.aitm"
+              value={p.phishing.aitm ?? 'block'}
+              onChange={(e) => {
+                // Block is the default: stored as an absent field, which older extensions accept.
+                const phishing = { ...p.phishing };
+                delete phishing.aitm;
+                set({ ...p, phishing: e.target.value === 'warn' ? { ...phishing, aitm: 'warn' } : phishing });
+              }}
+            >
+              <option value="block">{t('policy_action_block')}</option>
+              <option value="warn">{t('policy_action_warn')}</option>
+            </select>
+          </label>
+          <p className="hint">{t('policy_aitm_hint')}</p>
           <p className="hint">{t('policy_blocklist_version', p.phishing.blocklistVersion)}</p>
         </fieldset>
 

@@ -115,6 +115,8 @@ export const test = base.extend<{ mode: Mode; context: BrowserContext; sw: Worke
     await route('https://clickfix.sbg-test.com/**', fixture(join(malicious, 'clickfix.html')));
     await route('https://micros0ft-login.sbg-test.com/**', fixture(join(malicious, 'fake-login.html')));
     await route('https://login.microsoftonline.com/**', fixture(join(malicious, 'fake-login.html')));
+    await route('https://login.m1crosoft-sso.sbg-test.com/**', fixture(join(malicious, 'aitm-microsoft.html')));
+    await route('https://login.live.com/**', fixture(join(malicious, 'aitm-microsoft.html')));
     await route('https://evil.sbg-test.com/**', fixture(join(malicious, 'fake-login.html')));
     await route('https://xss.sbg-test.com/**', fixture(join(malicious, 'xss-event.html')));
     await route('https://realms.sbg-test.com/**', fixture(join(malicious, 'clickfix-realms.html')));

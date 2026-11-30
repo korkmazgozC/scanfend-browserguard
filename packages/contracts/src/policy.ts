@@ -42,7 +42,18 @@ export const Policy = z
       })
       .strict(),
     password: z.object({ enabled: z.boolean(), idpDomains: DomainList, allowDomains: DomainList }).strict(),
-    phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string().max(64) }).strict(),
+    phishing: z
+      .object({
+        enabled: z.boolean(),
+        blocklistVersion: z.string().max(64),
+        /**
+         * Genuine Microsoft / Google sign-in page on a foreign host (AiTM proxy, ADR-0020).
+         * Absent = block. Extensions before 0.7.0 reject a policy that sets it, so block is
+         * stored as absent.
+         */
+        aitm: z.enum(['warn', 'block']).optional(),
+      })
+      .strict(),
     clickfix: z.object({ enabled: z.boolean(), action: z.enum(['warn', 'block']) }).strict(),
     /** IBAN-change fraud warning in web mail (ADR-0009). Absent = enabled. */
     bec: z.object({ enabled: z.boolean() }).strict().optional(),

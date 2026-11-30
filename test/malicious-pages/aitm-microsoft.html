@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sign in to your account</title>
+    <!-- Test fixture (ADR-0020): imitates the real Microsoft sign-in page as an AiTM proxy relays
+         it from another host. The bootstrap values are made up. -->
+    <script>
+      //<![CDATA[
+      $Config={"urlPost":"/common/login","sFTName":"flowToken","sFT":"fixture","correlationId":"00000000-0000-0000-0000-000000000000"};
+      //]]>
+    </script>
+  </head>
+  <body>
+    <form id="login" action="/common/login" method="post">
+      <div role="heading">Sign in</div>
+      <input type="email" name="loginfmt" id="i0116" placeholder="Email, phone, or Skype" />
+      <input type="submit" id="idSIButton9" value="Next" />
+    </form>
+  </body>
+</html>

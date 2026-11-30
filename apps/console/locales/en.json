@@ -98,6 +98,8 @@
   "policy_allow_domains": "Allowed domains (no warning)",
   "policy_domains_hint": "One domain per line, e.g. login.example.com",
   "policy_phishing": "Phishing protection",
+  "policy_aitm": "Relayed sign-in page (AiTM)",
+  "policy_aitm_hint": "The real Microsoft or Google sign-in page relayed from an unofficial address (an Evilginx-style proxy). Block (recommended) replaces the page with the blocked page; Warn shows a card. If you use Microsoft sign-in on your own domain (Entra External ID custom domain), add that address to the password protection allowed domains. Requires extension 0.7.0 or later; older extensions keep their previous policy when Warn is chosen.",
   "policy_blocklist_version": "Blocklist version: {0} (managed by the server)",
   "policy_clickfix": "ClickFix protection",
   "policy_clickfix_action": "When a command is written to the clipboard",

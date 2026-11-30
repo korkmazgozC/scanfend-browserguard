@@ -18,6 +18,7 @@ const PAGES = {
   'clickfix.localhost': join(malicious, 'clickfix.html'),
   'realms.localhost': join(malicious, 'clickfix-realms.html'),
   'micros0ft-login.localhost': join(malicious, 'fake-login.html'),
+  'm1crosoft-sso.localhost': join(malicious, 'aitm-microsoft.html'),
   'edevlet-dogrulama.localhost': join(malicious, 'fake-edevlet.html'),
   'yurtici-teslimat.localhost': join(malicious, 'fake-cargo.html'),
   'haber.localhost': join(malicious, 'bank-news.html'),

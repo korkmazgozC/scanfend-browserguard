@@ -52,6 +52,16 @@
     "placeholders": { "domain": { "content": "$1" } }
   },
 
+  "aitm_title": { "message": "Fake sign-in page in the middle" },
+  "aitm_body_microsoft": {
+    "message": "This is the real Microsoft sign-in page relayed through another address ($DOMAIN$). A password and verification code entered here go to the attacker, who takes over your session. Close the page; if you entered anything, change your password and tell your IT team.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "aitm_body_google": {
+    "message": "This is the real Google sign-in page relayed through another address ($DOMAIN$). A password and verification code entered here go to the attacker, who takes over your session. Close the page; if you entered anything, change your password and tell your IT team.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+
   "phish_tr_body": {
     "message": "This page looks like a $BRAND$ page but is not one of its official addresses ($DOMAIN$). Do not enter a password, national ID number, card details or SMS code; type the official address yourself instead.",
     "placeholders": { "brand": { "content": "$1" }, "domain": { "content": "$2" } }
@@ -157,6 +167,7 @@
   "opt_phishing": {"message": "Warn on fake sign-in, e-Devlet, bank and delivery pages"},
   "opt_bec": {"message": "Warn on IBAN-change fraud in web mail"},
   "opt_clickfix": {"message": "Check pages that write commands to the clipboard (ClickFix)"},
+  "opt_aitm": {"message": "On a relayed sign-in page (AiTM)"},
   "opt_clickfix_action": {"message": "On a ClickFix page"},
   "opt_save": {"message": "Save"},
   "opt_reset": {"message": "Restore defaults"},

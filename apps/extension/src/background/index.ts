@@ -13,6 +13,7 @@ import {
   type SettingsReply,
   type WelcomeInfoReply,
 } from '../shared/messages.js';
+import { isOfficialHost } from '../shared/official-hosts.js';
 import { PersonalPolicy } from '../shared/settings.js';
 import { errorCode, logCode } from '../shared/logger.js';
 import { getItem, removeItem, setItem, type DeviceCreds } from '../shared/storage.js';
@@ -252,6 +253,20 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
     case 'drillOutcome':
       if (sender.frameId === 0 && sender.tab !== undefined) await record(await drillOutcome(msg.outcome));
       return undefined;
+    // ADR-0020: only the top frame of a tab; the host and the policy are checked again here.
+    case 'aitmBlock': {
+      const tabId = sender.tab?.id;
+      if (sender.frameId !== 0 || tabId === undefined || !host) return undefined;
+      if (!policy.phishing.enabled || (policy.phishing.aitm ?? 'block') !== 'block') return undefined;
+      if (isOfficialHost(host, [...policy.password.idpDomains, ...policy.password.allowDomains])) return undefined;
+      const page = new URL(chrome.runtime.getURL('pages/blocked.html'));
+      page.searchParams.set('d', host);
+      page.searchParams.set('r', `aitm_${msg.brand}`);
+      await chrome.tabs.update(tabId, { url: page.toString() });
+      const domain = registrableDomain(host); // events carry eTLD+1 only
+      await record(systemEvent('phishing_block', { channel: 'page', action: 'block', ...(domain ? { domain } : {}) }));
+      return undefined;
+    }
   }
 }
 

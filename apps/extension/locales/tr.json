@@ -52,6 +52,16 @@
     "placeholders": { "domain": { "content": "$1" } }
   },
 
+  "aitm_title": { "message": "Araya giren sahte giriş sayfası" },
+  "aitm_body_microsoft": {
+    "message": "Bu, gerçek Microsoft giriş sayfasının başka bir adresten ($DOMAIN$) aktarılan kopyası. Buraya girilen şifre ve doğrulama kodu saldırgana geçer, oturumunuz ele geçirilir. Sayfayı kapatın; bir şey girdiyseniz şifrenizi değiştirin ve BT ekibinize haber verin.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "aitm_body_google": {
+    "message": "Bu, gerçek Google giriş sayfasının başka bir adresten ($DOMAIN$) aktarılan kopyası. Buraya girilen şifre ve doğrulama kodu saldırgana geçer, oturumunuz ele geçirilir. Sayfayı kapatın; bir şey girdiyseniz şifrenizi değiştirin ve BT ekibinize haber verin.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+
   "phish_tr_body": {
     "message": "Bu sayfa $BRAND$ sayfasına benziyor ama resmi adreslerinden biri değil ($DOMAIN$). Şifre, T.C. kimlik numarası, kart bilgisi veya SMS kodu girmeyin; siteye adresi kendiniz yazarak gidin.",
     "placeholders": { "brand": { "content": "$1" }, "domain": { "content": "$2" } }
@@ -157,6 +167,7 @@
   "opt_phishing": {"message": "Sahte giriş, e-Devlet, banka ve kargo sayfalarında uyar"},
   "opt_bec": {"message": "Web postada IBAN değişikliği dolandırıcılığında uyar"},
   "opt_clickfix": {"message": "Sayfaların panoya komut yazmasını (ClickFix) denetle"},
+  "opt_aitm": {"message": "Araya giren sahte giriş sayfasında (AiTM)"},
   "opt_clickfix_action": {"message": "ClickFix sayfasında"},
   "opt_save": {"message": "Kaydet"},
   "opt_reset": {"message": "Varsayılana dön"},

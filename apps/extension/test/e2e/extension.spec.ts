@@ -299,6 +299,31 @@ test.describe('Phishing', () => {
     expect(await cardShown(page)).toBe(0);
   });
 
+  test('AiTM (ADR-0020): the real Microsoft page relayed from another host is blocked', async ({ page, sw }) => {
+    await page.goto('https://login.m1crosoft-sso.sbg-test.com/common/oauth2/authorize');
+    await expect(page).toHaveURL(/\/pages\/blocked\.html\?d=login\.m1crosoft-sso\.sbg-test\.com&r=aitm_microsoft$/);
+    await expect(page.locator('#title')).toHaveText(/Araya giren sahte giriş sayfası|Fake sign-in page in the middle/);
+    await expect(page.locator('#body')).toContainText('login.m1crosoft-sso.sbg-test.com');
+    const types = await sw.evaluate(async () => {
+      const { queue } = (await chrome.storage.local.get('queue')) as { queue?: { type: string; channel?: string; domain?: string }[] };
+      return (queue ?? []).map((e) => `${e.type}:${e.channel ?? ''}:${e.domain ?? ''}`);
+    });
+    expect(types).toContain('phishing_block:page:sbg-test.com');
+  });
+
+  test('AiTM (ADR-0020): warn shows a card instead; the official host is left alone', async ({ page, sw }) => {
+    await sw.evaluate(async (policy) => {
+      await chrome.storage.local.set({ policy: { policy, etag: 'test-aitm-warn' } });
+    }, { ...DEFAULT_TEST_POLICY, phishing: { ...DEFAULT_TEST_POLICY.phishing, aitm: 'warn' } });
+    await page.goto('https://login.m1crosoft-sso.sbg-test.com/');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    expect(page.url()).toContain('login.m1crosoft-sso.sbg-test.com');
+    await page.goto('https://login.live.com/');
+    await page.waitForTimeout(3000);
+    expect(page.url()).toBe('https://login.live.com/');
+    expect(await cardShown(page)).toBe(0);
+  });
+
   test('Turkish brands (ADR-0010): e-Devlet and cargo look-alikes warn', async ({ page, sw }) => {
     await page.goto('https://edevlet-dogrulama.sbg-test.com/');
     await expect.poll(() => cardShown(page)).toBe(1);

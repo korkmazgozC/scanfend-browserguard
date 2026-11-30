@@ -257,13 +257,16 @@ describe('policy page (S4-01)', () => {
     const unmaskable = host.querySelector('select[name="dlp.unmaskableFiles"]') as HTMLSelectElement;
     expect(unmaskable.value).toBe('block');
     await act(async () => setValue(unmaskable, 'warn'));
+    const aitm = host.querySelector('select[name="phishing.aitm"]') as HTMLSelectElement;
+    expect(aitm.value).toBe('block');
+    await act(async () => setValue(aitm, 'warn'));
     expect(button(host, 'Kaydet')?.disabled).toBe(false);
     await act(async () => button(host, 'Kaydet')?.click());
     await settle();
     expect(saved).toBe(true);
     expect(bodies[0]).toMatchObject({
       expectedVersion: 3,
-      policy: { mode: 'monitor_only', dlp: { actions: { tckn: 'mask' }, allowedAiTools: ['chatgpt'], oversize: 'warn', unmaskableFiles: 'warn' } },
+      policy: { mode: 'monitor_only', dlp: { actions: { tckn: 'mask' }, allowedAiTools: ['chatgpt'], oversize: 'warn', unmaskableFiles: 'warn' }, phishing: { aitm: 'warn' } },
     });
     expect(host.querySelector('[role="status"]')?.textContent).toContain('sürüm 4');
   });

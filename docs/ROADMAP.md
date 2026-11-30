@@ -212,5 +212,14 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     hatası taranamadı sayılır; maskele → engelle; e2e testi (ekran görüntüsü, metinli ve taranmış
     PDF, `.doc`).
 
-Diğer: Firefox/Opera/Brave, SIEM (Syslog/CEF, webhook), MSSP çoklu kiracı konsolu,
-bağımsız pentest, AiTM tespiti.
+- [x] **F2-16 AiTM vekil giriş sayfası tespiti** (ADR-0020)
+  - Kabul: gerçek Microsoft/Google sayfasının başlangıç verisi resmi olmayan alan adında → engel
+    sayfası (varsayılan) veya uyarı (`phishing.aitm`); resmi, kimlik sağlayıcı ve izinli alan
+    adlarında hiçbir şey; servis çalışanı alan adını ve politikayı yeniden kontrol eder; yeni izin
+    ve olay alanı yok; e2e testi.
+- [ ] **F2-17 SIEM aktarımı** (kullanıcı kararı, 2026-11-30: webhook ve Syslog/CEF ikisi de)
+- [ ] **F2-18 Brave, Opera ve Firefox desteği** (kullanıcı kararı: Firefox için paket + AMO imza
+  adımı; hesap kullanıcıda)
+- [ ] **F2-19 MSSP çoklu kiracı konsolu** (kullanıcı kararı: kiracı değiştirici + müşteri özeti)
+
+Diğer: bağımsız pentest.

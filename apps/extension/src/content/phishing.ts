@@ -2,24 +2,7 @@
 // DOM so it can be unit-tested against test/malicious-pages/fake-login.html.
 import { type TrPageSignals, classifyInputs } from '../shared/tr-brands.js';
 
-/** Official sign-in / brand domains where a Microsoft or Google login page is expected. */
-export const OFFICIAL_LOGIN_DOMAINS = [
-  'microsoftonline.com',
-  'microsoft.com',
-  'live.com',
-  'office.com',
-  'office365.com',
-  'microsoft365.com',
-  'cloud.microsoft',
-  'outlook.com',
-  'sharepoint.com',
-  'windows.net',
-  'azure.com',
-  'google.com',
-  'google.com.tr',
-  'gmail.com',
-  'youtube.com',
-];
+export { OFFICIAL_LOGIN_DOMAINS, isOfficialHost } from '../shared/official-hosts.js';
 
 export interface PageSignals {
   title: string;
@@ -111,8 +94,4 @@ export function collectTrSignals(doc: Document, host: string): TrPageSignals | n
     logos.push(el.getAttribute('src') ?? '', el.getAttribute('alt') ?? '', el.getAttribute('href') ?? '');
   }
   return { host, title: doc.title.slice(0, 300), text: pageText(doc, 20_000), logos: logos.join(' ').slice(0, 20_000), sensitive };
-}
-
-export function isOfficialHost(host: string, extra: readonly string[]): boolean {
-  return [...OFFICIAL_LOGIN_DOMAINS, ...extra].some((d) => host === d || host.endsWith(`.${d}`));
 }

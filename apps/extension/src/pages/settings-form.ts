@@ -31,6 +31,7 @@ export function fillForm(doc: Document, policy: Policy, readOnly: boolean): void
   field(doc, 'pw-idp').value = policy.password.idpDomains.join('\n');
   field(doc, 'pw-allow').value = policy.password.allowDomains.join('\n');
   checkbox(doc, 'phishing-enabled').checked = policy.phishing.enabled;
+  field(doc, 'aitm').value = policy.phishing.aitm ?? 'block';
   checkbox(doc, 'bec-enabled').checked = policy.bec?.enabled !== false;
   checkbox(doc, 'clickfix-enabled').checked = policy.clickfix.enabled;
   field(doc, 'clickfix-action').value = policy.clickfix.action;
@@ -57,6 +58,8 @@ export function readForm(doc: Document, base: Policy): FormResult {
   delete rest.privacyNoticeUrl;
   const baseDlp = { ...base.dlp };
   delete baseDlp.unmaskableFiles; // set below from the form; block is stored as absent
+  const basePhishing = { ...base.phishing };
+  delete basePhishing.aitm; // likewise (ADR-0020)
   return {
     ok: true,
     policy: {
@@ -71,7 +74,11 @@ export function readForm(doc: Document, base: Policy): FormResult {
         messaging: checkbox(doc, 'messaging').checked,
       },
       password: { enabled: checkbox(doc, 'pw-enabled').checked, idpDomains: idp.domains, allowDomains: allow.domains },
-      phishing: { ...base.phishing, enabled: checkbox(doc, 'phishing-enabled').checked },
+      phishing: {
+        ...basePhishing,
+        enabled: checkbox(doc, 'phishing-enabled').checked,
+        ...(field(doc, 'aitm').value === 'warn' ? { aitm: 'warn' as const } : {}),
+      },
       bec: { enabled: checkbox(doc, 'bec-enabled').checked },
       clickfix: {
         enabled: checkbox(doc, 'clickfix-enabled').checked,

@@ -56,6 +56,9 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   // ADR-0019: an image the user is uploading or pasting into an AI tool, read on the device by the
   // offscreen OCR document. The image and the recognised text are never stored, queued or logged.
   z.object({ kind: z.literal('ocr'), image: OcrImage }).strict(),
+  // ADR-0020: the top frame of a tab found a proxied Microsoft / Google sign-in page. The service
+  // worker re-checks the host and the policy before it moves the tab to the blocked page.
+  z.object({ kind: z.literal('aitmBlock'), brand: z.enum(['microsoft', 'google']) }).strict(),
 ]);
 export type ContentMessage = z.infer<typeof ContentMessage>;
 

@@ -136,9 +136,16 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Konsolda plan satırı ve bandı (%90, sınır aşımı, ek süre, süre bitti), cihaz iptali.
 - Plan yalnızca operatör komutuyla değişir.
 
+### F16 — Araya giren (AiTM) vekil giriş sayfası tespiti (ADR-0020)
+- Gerçek Microsoft (Entra, Microsoft hesabı) veya Google giriş sayfasının başlangıç verisi resmi
+  olmayan bir alan adında görülürse sayfa vekil sayılır (Evilginx türü).
+- Varsayılan: sekme engel sayfasına yönlendirilir, şifre yazılamaz. Yönetici `phishing.aitm` ile
+  uyar'a çevirebilir. Kimlik sağlayıcı ve izinli alan adları hariç.
+- Olay `phishing_block` / `phishing_warn`; yeni alan yok.
+
 ## Kapsam dışı (v1.0)
 
-Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; AiTM proxy tespiti; oturum
+Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; oturum
 çalma tespiti; yapay zeka ajanı denetimi; mobil; SIEM çıkışı (Faz 2).
 
 ## Başarı ölçütleri

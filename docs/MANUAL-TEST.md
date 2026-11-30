@@ -72,6 +72,7 @@ test vektörüdür, sorun yoktur; yine de mesajı göndermeden silebilirsiniz.
 | # | Adım | Beklenen | Olay |
 | --- | --- | --- | --- |
 | 3.1 | `micros0ft-login.localhost` | Microsoft taklidi giriş sayfası için uyarı kartı | `phishing_warn` |
+| 3.1d | `m1crosoft-sso.localhost` (gerçek Microsoft sayfasının başlangıç verisi) | Sayfa yerine "Araya giren sahte giriş sayfası" engel sayfası gelir (ADR-0020). Konsolda **Politika → AiTM: Uyar** yapılırsa engel yerine uyarı kartı | `phishing_block` (Uyar'da `phishing_warn`) |
 | 3.1a | `edevlet-dogrulama.localhost` | "Bu sayfa e-Devlet sayfasına benziyor…" kartı (ADR-0010) | `phishing_warn` |
 | 3.1b | `yurtici-teslimat.localhost` | "…Yurtiçi Kargo sayfasına benziyor…" kartı | `phishing_warn` |
 | 3.1c | `haber.localhost` (banka haberi + site girişi) | Kart **çıkmaz** | — |

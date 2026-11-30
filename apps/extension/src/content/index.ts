@@ -2,7 +2,8 @@
 // reported as an `error` event and the page keeps working (CLAUDE.md rule 10).
 import { findAiTool, findMessagingApp } from '@sbg/ai-catalog';
 import { t } from '../shared/i18n.js';
-import { loadPolicy, policyRef, reportError, sendEvent } from './bus.js';
+import { aitmAction, collectBootScripts, collectLoginFields, detectProxiedLogin } from './aitm.js';
+import { loadPolicy, policyRef, reportError, sendEvent, sendRaw } from './bus.js';
 import { isWebmailHost } from '../shared/bec.js';
 import { installBecGuard } from './bec.js';
 import { installClickfixBridge } from './clickfix-bridge.js';
@@ -21,13 +22,25 @@ function guard(code: string, fn: () => void): void {
   }
 }
 
-function schedulePhishingCheck(host: string): void {
+function schedulePhishingCheck(host: string, policyReady: Promise<void>): void {
   let done = false;
   const run = () =>
     guard('phishing', () => {
       const p = policyRef.current;
       if (done || !p.phishing.enabled) return;
       if (isOfficialHost(host, [...p.password.idpDomains, ...p.password.allowDomains])) return;
+      // ADR-0020: the genuine page on this host is an AiTM proxy; checked before look-alikes.
+      const proxied = detectProxiedLogin(collectBootScripts(document), collectLoginFields(document));
+      if (proxied) {
+        done = true;
+        if (aitmAction(p) === 'block') {
+          void sendRaw({ kind: 'aitmBlock', brand: proxied });
+          return;
+        }
+        sendEvent({ type: 'phishing_warn', action: 'warn', channel: 'page' });
+        void showCard({ variant: 'block', title: t('aitm_title'), body: t(`aitm_body_${proxied}`, [host]) });
+        return;
+      }
       let body: string | undefined;
       let title = t('phish_title');
       if (scoreLookalike(collectSignals(document)) >= PHISHING_THRESHOLD) body = t('phish_body', [host]);
@@ -44,10 +57,12 @@ function schedulePhishingCheck(host: string): void {
       sendEvent({ type: 'phishing_warn', action: 'warn', channel: 'page' });
       void showCard({ variant: 'block', title, body });
     });
-  const start = () => {
-    run();
-    setTimeout(run, 2500); // SPA login pages render late
-  };
+  // Decide with the real policy, not the defaults: AiTM may be set to warn (ADR-0020).
+  const start = () =>
+    void policyReady.then(() => {
+      run();
+      setTimeout(run, 2500); // SPA login pages render late
+    });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
 }
@@ -56,7 +71,7 @@ function main(): void {
   const host = location.hostname.toLowerCase();
   if (!host) return; // about:blank, data:, file: etc.
   const isTop = window === window.top;
-  void loadPolicy();
+  const policyReady = loadPolicy();
 
   guard('card_shield_init', installCardShield); // first: must precede page listeners
 
@@ -71,7 +86,7 @@ function main(): void {
   const messaging = tool ? undefined : findMessagingApp(host);
   if (messaging) guard('dlp_messaging_init', () => installDlp(messaging, 'messaging'));
   if (isTop && isWebmailHost(host)) guard('bec_init', installBecGuard);
-  if (isTop && !tool && !messaging) schedulePhishingCheck(host);
+  if (isTop && !tool && !messaging) schedulePhishingCheck(host, policyReady);
   // ADR-0013: the service worker decides whether this page gets the drill.
   if (isTop && !tool && !messaging && !isWebmailHost(host)) guard('drill_init', () => scheduleDrill(() => reportError('drill')));
 }

@@ -4,6 +4,15 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [Unreleased]
+
+### Added
+
+- AiTM proxy detection (ADR-0020): the real Microsoft or Google sign-in page relayed from another
+  host (Evilginx-style) is recognised by the page's own bootstrap data and blocked before a
+  password is typed. Policy `phishing.aitm` (console and options page) can switch it to a warning.
+  Extensions before 0.7.0 reject a policy that sets it and keep their previous policy.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
