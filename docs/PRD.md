@@ -145,7 +145,7 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 
 ## Kapsam dışı (v1.0)
 
-Firefox, Safari, Opera, Brave; ikili dosya içeriği taraması; oturum
+Safari (Firefox, Brave ve Opera: ADR-0022); ikili dosya içeriği taraması; oturum
 çalma tespiti; yapay zeka ajanı denetimi; mobil; SIEM çıkışı (Faz 2).
 
 ## Başarı ölçütleri

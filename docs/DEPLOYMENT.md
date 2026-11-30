@@ -11,12 +11,16 @@ seçin, aynı cihaza birden fazlasını uygulamayın.
 | Google Yönetici Konsolu (Chrome Enterprise Core, ChromeOS) | [Google Admin](#4-google-yönetici-konsolu) | ✓ | — |
 | macOS (Jamf, Intune, Kandji…) | [macOS](#5-macos) | ✓ | ✓ |
 
+Brave, Chrome ile aynı politikaları okur (§5a); Firefox kendi `policies.json` dosyasıyla kurulur
+(§5b). Opera kurumsal politika desteklemez: yalnızca kişisel kullanım (§5c).
+
 Hazır şablonlar `deploy/` klasöründedir:
 
 - `deploy/windows/scanfend-policy.ps1`: Chrome ve Edge için zorunlu kurulum ve yapılandırma
   (Intune betiği, GPO başlangıç betiği veya elle).
 - `deploy/google-admin/policy-for-extensions.json`: Google Yönetici Konsolu'na yapıştırılacak JSON.
 - `deploy/macos/scanfend-browser-guard.mobileconfig`: macOS yapılandırma profili.
+- `deploy/firefox/policies.json`: Firefox için zorunlu kurulum ve yapılandırma (ADR-0022).
 
 ## 0. Ne dağıtılıyor?
 
@@ -224,6 +228,39 @@ Kandji…) **cihaz** kapsamıyla dağıtın.
 Profilde Chrome için zorunlu kurulum ve yapılandırma, Edge için zorunlu kurulum vardır. Edge
 yapılandırması için `com.microsoft.Edge.extensions.<KIMLIK>` türünde aynı üç anahtarlı bir
 yük ekleyin.
+
+## 5a. Brave
+
+Brave, Chromium politikalarını kendi anahtarı altında okur ve imzalı paketi (§1.1) aynı kimlikle
+kurar. Windows'ta `deploy/windows/scanfend-policy.ps1 -Browser Chrome,Edge,Brave …` yeterlidir
+(anahtar: `HKLM\Software\Policies\BraveSoftware\Brave`). macOS'ta yük türü
+`com.brave.Browser`, Linux'ta politika klasörü `/etc/brave/policies/managed/`. Doğrulama
+`brave://policy` sayfasından yapılır.
+
+## 5b. Firefox (ADR-0022)
+
+Firefox 140 (ESR) ve sonrası. Mozilla, kendi dağıttığınız eklentiyi de imzalar; imzalı `.xpi`
+sürüm sayfasında yalnızca projenin CI'ında AMO API anahtarları tanımlıysa bulunur.
+
+1. `deploy/firefox/policies.json` dosyasında `<SURUM>` (ör. `v0.7.0`), `<KURUM_KIMLIGI>`,
+   `<KAYIT_JETONU>` ve `<SUNUCU_ADRESI>` alanlarını doldurun.
+2. Dosyayı Firefox'un kurulum klasöründeki `distribution/` altına koyun
+   (Windows: `C:\Program Files\Mozilla Firefox\distribution\policies.json`, macOS:
+   `Firefox.app/Contents/Resources/distribution/`, Linux: `/etc/firefox/policies/`). Windows'ta
+   aynı politikalar GPO ile de verilebilir (Mozilla'nın ADMX şablonları).
+3. Eklenti kimliği `browser-guard@scanfend`. Kurulumdan sonra eklenti yeni sürümleri
+   `updates-firefox.json` adresinden kendisi alır.
+4. Doğrulama: `about:policies` sayfasında `ExtensionSettings` ve `3rdparty` görünmeli;
+   `about:addons` sayfasında eklenti kurulu olmalı.
+
+Firefox'ta tarayıcı profilinin e-postası okunamaz; konsolda e-posta sütunu boş kalır.
+
+## 5c. Opera
+
+Opera, Chrome uzantılarını çalıştırır ama kurumsal politika (zorunlu kurulum, yönetilen
+yapılandırma) desteklemez. Eklenti Opera'da yalnızca **kişisel kullanım** modunda çalışır:
+sürüm sayfasındaki `.zip` dosyasını açın, `opera://extensions` sayfasında **Geliştirici modu**
+ile **Paketlenmemiş uzantı yükle**.
 
 ## 6. Doğrulama
 

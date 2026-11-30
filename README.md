@@ -37,7 +37,10 @@ about, masked or blocked. Nothing is sent anywhere.
 - Until then: download `scanfend-browser-guard-<version>.zip` from the
   [latest release](https://github.com/korkmazgozC/scanfend-browserguard/releases/latest), unzip it, open `chrome://extensions` (or `edge://extensions`), turn on
   **Developer mode** and click **Load unpacked**. An unpacked extension does not update itself:
-  repeat this for each release.
+  repeat this for each release. The same zip works in **Brave** (`brave://extensions`) and
+  **Opera** (`opera://extensions`).
+- **Firefox** 140 or later: install the signed `.xpi` from the release when it is listed there; the
+  `-firefox.zip` can only be loaded temporarily from `about:debugging` (ADR-0022).
 
 **For your organisation.**
 

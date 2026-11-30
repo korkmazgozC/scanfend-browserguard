@@ -4,6 +4,7 @@ import { context, build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { toFirefoxManifest } from './tools/firefox.mjs';
 
 const dev = process.argv.includes('--dev');
 const watch = process.argv.includes('--watch');
@@ -12,10 +13,16 @@ const drillNow = process.argv.includes('--drill-now');
 // `--channel=crx`: the self-hosted package (ADR-0016) carries the public key (fixed extension id)
 // and the update URL. Store and unpacked builds carry neither: the stores reject both fields.
 const crx = process.argv.includes('--channel=crx');
+// `--browser=firefox` (ADR-0022): Firefox manifest and target; `--channel=xpi` adds the update URL
+// of the self-distributed signed .xpi.
+const firefox = process.argv.includes('--browser=firefox');
+const xpi = process.argv.includes('--channel=xpi');
+if (crx && firefox) throw new Error('--channel=crx is for Chromium builds');
+if (xpi && !firefox) throw new Error('--channel=xpi needs --browser=firefox');
 const root = fileURLToPath(new URL('.', import.meta.url));
 // `--out=<dir>` builds elsewhere (the e2e tests use a dev build in dist-e2e next to the release dist).
 const outArg = process.argv.find((a) => a.startsWith('--out='));
-const out = outArg ? resolve(root, outArg.slice('--out='.length)) : `${root}dist`;
+const out = outArg ? resolve(root, outArg.slice('--out='.length)) : `${root}${firefox ? 'dist-firefox' : 'dist'}`;
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/pages`, { recursive: true });
@@ -24,7 +31,7 @@ const common = {
   bundle: true,
   minify: !dev,
   sourcemap: dev ? 'inline' : false,
-  target: ['chrome120'],
+  target: [firefox ? 'firefox128' : 'chrome120'],
   legalComments: 'none',
   jsx: 'automatic',
   jsxImportSource: 'preact',
@@ -51,15 +58,19 @@ const entries = [
 ];
 
 function copyStatic() {
-  const manifest = JSON.parse(readFileSync(`${root}manifest.json`, 'utf8'));
+  let manifest = JSON.parse(readFileSync(`${root}manifest.json`, 'utf8'));
   manifest.version = JSON.parse(readFileSync(`${root}package.json`, 'utf8')).version;
+  const signing = JSON.parse(readFileSync(`${root}signing.json`, 'utf8'));
   if (crx) {
-    const signing = JSON.parse(readFileSync(`${root}signing.json`, 'utf8'));
     manifest.key = signing.publicKey;
     manifest.update_url = signing.updateUrl;
   }
+  if (firefox) {
+    const updateUrl = xpi ? signing.updateUrl.replace(/updates\.xml$/, 'updates-firefox.json') : undefined;
+    manifest = toFirefoxManifest(manifest, updateUrl ? { updateUrl } : {});
+  }
   writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest, null, 2));
-  cpSync(`${root}managed_schema.json`, `${out}/managed_schema.json`);
+  if (!firefox) cpSync(`${root}managed_schema.json`, `${out}/managed_schema.json`);
   cpSync(`${root}src/pages/blocked.html`, `${out}/pages/blocked.html`);
   cpSync(`${root}src/pages/welcome.html`, `${out}/pages/welcome.html`);
   cpSync(`${root}src/pages/options.html`, `${out}/pages/options.html`);

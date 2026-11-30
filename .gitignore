@@ -2,6 +2,8 @@ node_modules/
 dist/
 dist-e2e/
 dist-crx/
+dist-firefox/
+*.xpi
 apps/extension/crx.zip
 *.crx
 *.pem

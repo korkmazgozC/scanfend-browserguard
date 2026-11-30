@@ -171,6 +171,15 @@ başlar başlamaz çıkar. Bitince normal derlemeye (`node apps/extension/build.
 | 10.6 | Politika → **Kampanyayı durdur**, yalnızca "ClickFix sahte CAPTCHA" ile yeni kampanya → Kaydet; politikayı alınca 10.2 | "Robot olmadığınızı doğrulayın"; kutuyu işaretleyin → Win+R talimatı; × ile kapatın → "Doğru davrandınız" açıklaması; panoda değişiklik yok |
 | 10.7 | ChatGPT, WhatsApp Web, Gmail, `turkiye.gov.tr` | Tatbikat hiç çıkmaz |
 
+## 11. Brave, Opera ve Firefox (ADR-0022)
+
+| # | Adım | Beklenen |
+| --- | --- | --- |
+| 11.1 | Brave veya Opera: `dist` klasörünü paketlenmemiş yükleyin, 1.1 ve 3.1'i tekrarlayın | Chrome ile aynı kartlar |
+| 11.2 | Firefox: `node build.mjs --browser=firefox`, `about:debugging` → **Bu Firefox** → **Geçici eklenti yükle** → `dist-firefox/manifest.json` | Eklenti yüklenir, hata yok |
+| 11.3 | Firefox'ta 1.1 (yapıştırma) ve 3.1 (taklit sayfa) | Chrome ile aynı kartlar |
+| 11.4 | Firefox'ta ChatGPT'ye `scanfend-test-ekran.png` yükleyin | Resim OCR ile okunur (ilk resimde 1-2 sn); politika eylemi uygulanır |
+
 ## Bittiğinde
 
 - Test sunucusunu durdurun (Ctrl+C).

@@ -1,0 +1,19 @@
+{
+  "policies": {
+    "ExtensionSettings": {
+      "browser-guard@scanfend": {
+        "installation_mode": "force_installed",
+        "install_url": "https://github.com/korkmazgozC/scanfend-browserguard/releases/download/<SURUM>/scanfend-browser-guard-<SURUM>.xpi"
+      }
+    },
+    "3rdparty": {
+      "Extensions": {
+        "browser-guard@scanfend": {
+          "tenantId": "<KURUM_KIMLIGI>",
+          "enrollmentToken": "<KAYIT_JETONU>",
+          "apiBaseUrl": "https://<SUNUCU_ADRESI>"
+        }
+      }
+    }
+  }
+}

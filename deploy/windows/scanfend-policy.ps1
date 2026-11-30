@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Scanfend Browser Guard: force-installs the extension in Chrome and Edge and writes its managed
+  Scanfend Browser Guard: force-installs the extension in Chrome, Edge and Brave and writes its managed
   configuration (tenantId, enrollmentToken, apiBaseUrl) to the policy registry.
 
 .DESCRIPTION
@@ -13,7 +13,8 @@
   (fixed id nboopkbmmaeimchbhnadgfjmaobiobpl, updates itself from the latest release; ADR-0016).
   Chrome and Edge install such packages only on domain-joined, Entra-joined or MDM-managed
   Windows devices. -Source Store installs from the Chrome Web Store / Edge Add-ons instead and
-  needs the store ids.
+  needs the store ids. Brave reads the same Chromium policies under BraveSoftware\Brave and installs
+  from the Chrome Web Store, so with -Source Store it uses -ChromeExtensionId (ADR-0022).
 
 .EXAMPLE
   .\scanfend-policy.ps1 -TenantId <tenant-uuid> -EnrollmentToken <token> -ApiBaseUrl https://guard.example.com
@@ -21,6 +22,9 @@
 .EXAMPLE
   .\scanfend-policy.ps1 -Source Store -ChromeExtensionId <chrome-store-id> -EdgeExtensionId <edge-store-id> `
       -TenantId <tenant-uuid> -EnrollmentToken <token> -ApiBaseUrl https://guard.example.com
+
+.EXAMPLE
+  .\scanfend-policy.ps1 -Browser Chrome,Edge,Brave -TenantId <tenant-uuid> -EnrollmentToken <token> -ApiBaseUrl https://guard.example.com
 
 .EXAMPLE
   .\scanfend-policy.ps1 -Remove
@@ -32,7 +36,7 @@ param(
   [string]$ApiBaseUrl,
   [string]$PrivacyNoticeUrl,
   [ValidateSet('SelfHosted', 'Store')][string]$Source = 'SelfHosted',
-  [ValidateSet('Chrome', 'Edge')][string[]]$Browser = @('Chrome', 'Edge'),
+  [ValidateSet('Chrome', 'Edge', 'Brave')][string[]]$Browser = @('Chrome', 'Edge'),
   [string]$ChromeExtensionId,
   [string]$EdgeExtensionId,
   [ValidateSet('Machine', 'User')][string]$Scope = 'Machine',
@@ -54,9 +58,15 @@ if ($Source -eq 'SelfHosted') {
   if ($Browser -contains 'Edge') {
     $browsers += @{ Name = 'Edge'; Id = $SelfHostedId; Base = "$hive\Software\Policies\Microsoft\Edge"; Update = $SelfHostedUpdate }
   }
+  if ($Browser -contains 'Brave') {
+    $browsers += @{ Name = 'Brave'; Id = $SelfHostedId; Base = "$hive\Software\Policies\BraveSoftware\Brave"; Update = $SelfHostedUpdate }
+  }
 } else {
   if ($ChromeExtensionId) {
     $browsers += @{ Name = 'Chrome'; Id = $ChromeExtensionId; Base = "$hive\Software\Policies\Google\Chrome"; Update = 'https://clients2.google.com/service/update2/crx' }
+    if ($Browser -contains 'Brave') {
+      $browsers += @{ Name = 'Brave'; Id = $ChromeExtensionId; Base = "$hive\Software\Policies\BraveSoftware\Brave"; Update = 'https://clients2.google.com/service/update2/crx' }
+    }
   }
   if ($EdgeExtensionId) {
     $browsers += @{ Name = 'Edge'; Id = $EdgeExtensionId; Base = "$hive\Software\Policies\Microsoft\Edge"; Update = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }

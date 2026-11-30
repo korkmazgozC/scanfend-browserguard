@@ -42,6 +42,11 @@ jobs:
           out=$(node apps/api/dist/bundle/index.js 2>&1 || true)
           echo "$out"
           grep -q 'invalid environment' <<<"$out"
+      # ADR-0022: the Firefox build of the same sources, checked with Mozilla's own linter.
+      - name: Firefox build and web-ext lint
+        run: |
+          cd apps/extension && node build.mjs --browser=firefox
+          npx --yes web-ext@10.8.0 lint --source-dir dist-firefox --self-hosted
 
   e2e:
     runs-on: ubuntu-latest
@@ -254,18 +259,46 @@ jobs:
           node tools/crx.mjs pack --zip crx.zip --out "../../$name"
           node tools/crx.mjs update --id "$(node -p "require('./signing.json').extensionId")" --version "${GITHUB_REF_NAME#v}"             --codebase "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$name" --out ../../updates.xml
           cat ../../updates.xml
+      # ADR-0022: Firefox. The zip is always built; the .xpi only when the AMO API keys are set
+      # (Mozilla signs every add-on, also self-distributed ones: channel "unlisted").
+      - name: Firefox package (.xpi and updates-firefox.json, ADR-0022)
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          cd apps/extension
+          node build.mjs --browser=firefox --channel=xpi --out=dist-xpi
+          (cd dist-xpi && zip -r -X "../../../scanfend-browser-guard-${GITHUB_REF_NAME}-firefox.zip" . -x '*.map')
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::notice::AMO_JWT_ISSUER / AMO_JWT_SECRET are not set: the Firefox package is not signed"; exit 0
+          fi
+          npx --yes web-ext@10.8.0 sign --source-dir dist-xpi --channel unlisted             --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir xpi-out
+          name="scanfend-browser-guard-${GITHUB_REF_NAME}.xpi"
+          mv xpi-out/*.xpi "../../$name"
+          node tools/firefox.mjs updates --version "${GITHUB_REF_NAME#v}"             --link "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$name" --out ../../updates-firefox.json
+          cat ../../updates-firefox.json
+      - name: List release files
+        run: |
+          shopt -s nullglob
+          files=(scanfend-browser-guard-*.zip scanfend-browser-guard-*.crx scanfend-browser-guard-*.xpi updates.xml)
+          [ -f updates-firefox.json ] && files+=(updates-firefox.json)
+          printf '%s\n' "${files[@]}" > release-files.txt && cat release-files.txt
       - uses: actions/upload-artifact@v7
         with:
           name: extension-${{ github.ref_name }}
           path: |
             scanfend-browser-guard-*.zip
             scanfend-browser-guard-*.crx
+            scanfend-browser-guard-*.xpi
             updates.xml
+            updates-firefox.json
       - uses: actions/download-artifact@v7
         with:
           name: sbom
       - name: Checksums
-        run: sha256sum scanfend-browser-guard-*.zip scanfend-browser-guard-*.crx updates.xml sbom-*.cdx.json > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: |
+          mapfile -t files < release-files.txt
+          sha256sum "${files[@]}" sbom-*.cdx.json > SHA256SUMS.txt && cat SHA256SUMS.txt
       # Only full releases become "latest", which the self-hosted update URL follows
       # (releases/latest/download/updates.xml); -suffixed tags (v1.2.0-rc.1) are pre-releases.
       - name: GitHub Release
@@ -274,4 +307,5 @@ jobs:
         run: |
           pre=""
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag $pre             --title "Scanfend Browser Guard $GITHUB_REF_NAME"             --notes-file "docs/releases/${GITHUB_REF_NAME}.md"             scanfend-browser-guard-*.zip scanfend-browser-guard-*.crx updates.xml sbom-*.cdx.json SHA256SUMS.txt
+          mapfile -t files < release-files.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag $pre             --title "Scanfend Browser Guard $GITHUB_REF_NAME"             --notes-file "docs/releases/${GITHUB_REF_NAME}.md"             "${files[@]}" sbom-*.cdx.json SHA256SUMS.txt

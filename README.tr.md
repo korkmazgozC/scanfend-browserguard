@@ -37,7 +37,10 @@ araç çubuğundaki simgesine tıklayarak seçersiniz. Hiçbir yere veri gönder
 - O zamana kadar: [son sürümden](https://github.com/korkmazgozC/scanfend-browserguard/releases/latest) `scanfend-browser-guard-<sürüm>.zip` dosyasını indirip
   açın, `chrome://extensions` (veya `edge://extensions`) sayfasında **Geliştirici modu**nu açın ve
   **Paketlenmemiş öğe yükle**'ye tıklayın. Paketlenmemiş eklenti kendini güncellemez: her sürümde
-  tekrarlayın.
+  tekrarlayın. Aynı zip **Brave** (`brave://extensions`) ve **Opera** (`opera://extensions`) ile de
+  çalışır.
+- **Firefox** 140 ve sonrası: sürüm sayfasında imzalı `.xpi` varsa onu kurun; `-firefox.zip`
+  yalnızca `about:debugging` üzerinden geçici yüklenebilir (ADR-0022).
 
 **Kurumunuz için.**
 

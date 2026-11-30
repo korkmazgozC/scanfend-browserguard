@@ -218,8 +218,14 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     adlarında hiçbir şey; servis çalışanı alan adını ve politikayı yeniden kontrol eder; yeni izin
     ve olay alanı yok; e2e testi.
 - [ ] **F2-17 SIEM aktarımı** (kullanıcı kararı, 2026-11-30: webhook ve Syslog/CEF ikisi de)
-- [ ] **F2-18 Brave, Opera ve Firefox desteği** (kullanıcı kararı: Firefox için paket + AMO imza
-  adımı; hesap kullanıcıda)
+- [x] **F2-18 Brave, Opera ve Firefox desteği** (ADR-0022; kullanıcı kararı: Firefox için paket +
+  AMO imza adımı; hesap kullanıcıda)
+  - Kabul: Firefox manifesti Chromium'dakinden üretilir ve fazla izin taşımaz; OCR Firefox'ta
+    olay sayfasındaki çerçevede çalışır; CI'da `web-ext lint`; sürümde Firefox zip'i ve AMO sırları
+    varsa imzalı `.xpi` + `updates-firefox.json`; Brave için dağıtım betiği, Firefox için
+    `policies.json` şablonu; Opera yalnızca kişisel kullanım.
+  - Açık: AMO hesabı ve `AMO_JWT_ISSUER`/`AMO_JWT_SECRET` sırları (kullanıcı); Firefox'ta elle
+    deneme (`docs/MANUAL-TEST.md` §11).
 - [ ] **F2-19 MSSP çoklu kiracı konsolu** (kullanıcı kararı: kiracı değiştirici + müşteri özeti)
 
 Diğer: bağımsız pentest.
