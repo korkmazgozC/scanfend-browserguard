@@ -4,7 +4,7 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-01
 
 ### Added
 
@@ -18,6 +18,12 @@ Release notes with download instructions: `docs/releases/`.
   owners cannot change or remove themselves. Writes check Origin and MFA, are rate limited per
   admin and audited with the CLI's action names. New permissions `admins:read`, `tokens:read`,
   `tokens:write`. The operator CLI stays for set-up and recovery. No migration.
+
+### Security
+
+- The API image no longer contains npm, npx, corepack or yarn (only `node dist/*.js` runs), which
+  removes their bundled dependencies from the image (cross-spawn, CVE-2026-137199, reported by
+  Trivy).
 
 ## [0.7.0] - 2026-11-30
 
