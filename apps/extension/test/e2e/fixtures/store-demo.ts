@@ -9,7 +9,8 @@ const css = `
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f4f5f7; color: #1f2430; }
 `;
 
-export function aiChatDemo(lang: 'tr' | 'en'): string {
+/** `attach`: adds a paper-clip file input (#file) to the composer (update demo video). */
+export function aiChatDemo(lang: 'tr' | 'en', attach = false): string {
   const t =
     lang === 'tr'
       ? { title: 'Yapay zeka asistanı', hello: 'Merhaba! Size nasıl yardımcı olabilirim?', ask: 'Bu müşteri listesini özetler misin?', placeholder: 'Mesajınızı yazın…', send: 'Gönder' }
@@ -27,7 +28,7 @@ export function aiChatDemo(lang: 'tr' | 'en'): string {
   </style></head><body>
   <header>${t.title}</header>
   <main><div class="msg bot">${t.hello}</div><div class="msg me">${t.ask}</div></main>
-  <form id="composer" onsubmit="return false"><textarea id="prompt-textarea" rows="2" placeholder="${t.placeholder}"></textarea><button type="button">${t.send}</button></form>
+  <form id="composer" onsubmit="return false">${attach ? '<label style="display:flex;align-items:center;padding:0 6px;font-size:22px;cursor:pointer">📎<input type="file" id="file" style="display:none"></label>' : ''}<textarea id="prompt-textarea" rows="2" placeholder="${t.placeholder}"></textarea><button type="button">${t.send}</button></form>
   </body></html>`;
 }
 
