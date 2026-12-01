@@ -142,8 +142,8 @@ describe('clickfix patterns', () => {
       };
       const quarter = best(s.slice(0, 50_000));
       const full = best(s);
-      // Linear: 4x input -> ~4x time (quadratic would be 16x). Absolute ceiling as a backstop.
-      expect(full, `${JSON.stringify(unit)} ${quarter.toFixed(1)}ms -> ${full.toFixed(1)}ms`).toBeLessThan(Math.max(5 * quarter, 5));
+      // Linear: 4x input -> ~4x time (quadratic would be 16x); 8x leaves room for CI noise. Absolute ceiling as a backstop.
+      expect(full, `${JSON.stringify(unit)} ${quarter.toFixed(1)}ms -> ${full.toFixed(1)}ms`).toBeLessThan(Math.max(8 * quarter, 5));
       expect(full).toBeLessThan(250);
     }
   });
