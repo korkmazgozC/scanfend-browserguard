@@ -17,6 +17,10 @@ COPY --from=build --chown=root:root /repo/apps/api/dist/bundle/index.js /repo/ap
 COPY --from=build --chown=root:root /repo/apps/api/dist/bundle/fonts /app/dist/fonts
 COPY --from=build --chown=root:root /repo/packages/db/migrations /app/migrations
 ENV MIGRATIONS_DIR=/app/migrations
+# The services only run `node dist/*.js`: drop the package managers shipped with the base image
+# (npm, npx, corepack, yarn) so their bundled dependencies are not part of the attack surface.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
