@@ -7,6 +7,7 @@ import { runMigrations } from '@sbg/db';
 import pg from 'pg';
 import { OpenIdService } from '../../src/auth/oidc.js';
 import { PgConsoleStore } from '../../src/db/console-store.js';
+import { PgManageStore } from '../../src/db/manage-store.js';
 import { createPool } from '../../src/db/pool.js';
 import { PgStore } from '../../src/db/store.js';
 import { loggerOptions } from '../../src/lib/logger.js';
@@ -130,6 +131,7 @@ const app = buildServer({
     store: new PgConsoleStore(pool),
     oidc: new OpenIdService([{ id: 'generic', kind: 'generic', issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, allowInsecureIssuer: true }]),
     publicOrigin: CONSOLE_ORIGIN,
+    manage: { store: new PgManageStore(pool), providers: [{ id: 'generic', issuer: idp.issuer }] },
   },
 });
 await app.listen({ port: 3000, host: '127.0.0.1' });

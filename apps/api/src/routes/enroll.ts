@@ -1,9 +1,10 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { EnrollRequest, type EnrollResponse } from '@sbg/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Store } from '../db/store.js';
 import { sendError } from '../lib/errors.js';
 import type { RateLimiter } from '../lib/rate-limit.js';
+import { hashEnrollmentToken } from '../lib/enrollment-token.js';
 import { sealSecret } from '../lib/secret-box.js';
 
 export interface EnrollDeps {
@@ -12,9 +13,7 @@ export interface EnrollDeps {
   ipLimiter: RateLimiter;
 }
 
-export function hashEnrollmentToken(token: string): Buffer {
-  return createHash('sha256').update(token, 'utf8').digest();
-}
+export { hashEnrollmentToken };
 
 export function registerEnroll(app: FastifyInstance, deps: EnrollDeps): void {
   app.post('/api/v1/enroll', async (request, reply) => {

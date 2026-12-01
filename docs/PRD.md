@@ -169,6 +169,21 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
 - Değiştirme her iki kurumun denetim kaydına yazılır (`session.switch_out`, `session.switch_in`);
   kaynak kurum hedef kurumun adını görmez. Süresi dolmuş kurumda konsol salt okunurdur.
 
+### F19 — Konsoldan yönetici ve kayıt jetonu yönetimi (ADR-0024)
+
+- İlk sahip operatör CLI'si ile oluşturulduktan sonra kurum yöneticilerini ve kayıt jetonlarını
+  konsoldan yönetir; CLI ilk kurulum ve kurtarma için kalır.
+- **Yöneticiler** sekmesi (sahip ve yönetici görür): e-posta, giriş sağlayıcısı, rol, durum
+  (davet edildi / etkin), iki adımlı doğrulama, son giriş. Sahip, MFA'lı oturumla davet eder
+  (yalnızca sunucuda tanımlı sağlayıcılar), rol değiştirir ve kaldırır; kaldırma bekleyen daveti de
+  iptal eder. Rol değişikliği ve kaldırma kişinin bu kurumdaki oturumunu hemen kapatır. Kurumda her
+  zaman en az bir sahip kalır; sahip kendi rolünü değiştiremez, kendini kaldıramaz.
+- **Dağıtım** sekmesi (sahip ve yönetici): `tenantId` ve `apiBaseUrl`; kayıt jetonları listesi
+  (kısa kimlik, tarihler, durum, o jetonla kaydolan cihaz sayısı); 1–365 gün geçerli jeton
+  oluşturma (varsayılan 90) ve iptal. Yeni jeton yalnızca bir kez gösterilir; kopyalanabilir
+  dağıtım değerleri ve dolu Windows betik komutu ile birlikte.
+- Tüm değişiklikler MFA, aynı köken kontrolü, hız sınırı ve denetim kaydıyla.
+
 ## Kapsam dışı (v1.0)
 
 Safari (Firefox, Brave ve Opera: ADR-0022); ikili dosya içeriği taraması; oturum

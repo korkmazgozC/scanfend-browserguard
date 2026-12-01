@@ -19,13 +19,20 @@ export const PERMISSIONS = {
   /** ADR-0021: SIEM export settings (targets and the webhook secret are sensitive: no viewer). */
   'siem:read': ['owner', 'admin'],
   'siem:write': ['owner', 'admin'],
+  /** ADR-0024: admin list (e-mails, roles, 2FA state) - not for viewers. */
+  'admins:read': ['owner', 'admin'],
+  /** ADR-0024: invite, change role, remove. Owner only (a role grant must not exceed the granter's). */
   'admins:manage': ['owner'],
+  /** ADR-0024: enrollment token list and the deployment values (tenant id, API URL). */
+  'tokens:read': ['owner', 'admin'],
+  /** ADR-0024: creating a token hands out the right to enroll devices; revoking stops new enrollments. */
+  'tokens:write': ['owner', 'admin'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
 
 /** Permissions that change tenant state; they additionally require an MFA-backed session. */
-export const MFA_REQUIRED: ReadonlySet<Permission> = new Set<Permission>(['policy:write', 'devices:write', 'siem:write', 'admins:manage']);
+export const MFA_REQUIRED: ReadonlySet<Permission> = new Set<Permission>(['policy:write', 'devices:write', 'siem:write', 'admins:manage', 'tokens:write']);
 
 export function can(role: Role, permission: Permission): boolean {
   return (PERMISSIONS[permission] as readonly Role[]).includes(role);

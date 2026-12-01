@@ -4,8 +4,10 @@ import { ApiFailure, type Api } from './api.js';
 import { formatLastDay } from './format.js';
 import { translate, type Lang, type MessageKey } from './i18n.js';
 import { planBanner } from './plan.js';
+import { AdminsPage } from './pages/Admins.js';
 import { AuditPage } from './pages/Audit.js';
 import { CustomersPage } from './pages/Customers.js';
+import { DeploymentPage } from './pages/Deployment.js';
 import { DevicesPage } from './pages/Devices.js';
 import { DrillsPage } from './pages/Drills.js';
 import { EventsPage } from './pages/Events.js';
@@ -33,7 +35,7 @@ export function useApp(): Ctx {
   return ctx;
 }
 
-type Route = 'events' | 'devices' | 'extensions' | 'policy' | 'drills' | 'report' | 'audit' | 'integrations' | 'security' | 'customers';
+type Route = 'events' | 'devices' | 'extensions' | 'policy' | 'drills' | 'report' | 'audit' | 'integrations' | 'deployment' | 'admins' | 'security' | 'customers';
 const ROUTES: Record<Route, string> = {
   events: '/',
   devices: '/devices',
@@ -43,6 +45,8 @@ const ROUTES: Record<Route, string> = {
   report: '/report',
   audit: '/audit',
   integrations: '/integrations',
+  deployment: '/deployment',
+  admins: '/admins',
   security: '/security',
   customers: '/customers',
 };
@@ -55,6 +59,8 @@ const NAV_LABEL = {
   report: 'nav_report',
   audit: 'nav_audit',
   integrations: 'nav_integrations',
+  deployment: 'nav_deployment',
+  admins: 'nav_admins',
   security: 'nav_security',
   customers: 'nav_customers',
 } as const satisfies Record<
@@ -211,9 +217,12 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
         {state.kind === 'ready' && (
           <>
             <nav className="tabs" aria-label={t('nav_label')}>
-              {(['events', 'devices', 'extensions', 'policy', 'drills', 'report', 'audit', 'integrations', 'security', 'customers'] as const)
+              {(['events', 'devices', 'extensions', 'policy', 'drills', 'report', 'audit', 'integrations', 'deployment', 'admins', 'security', 'customers'] as const)
                 // ADR-0021: SIEM settings are owner/admin only; the tab is hidden for viewers.
                 .filter((r) => r !== 'integrations' || state.me.permissions.includes('siem:read'))
+                // ADR-0024: deployment values/tokens and the admin list are owner/admin only.
+                .filter((r) => r !== 'deployment' || state.me.permissions.includes('tokens:read'))
+                .filter((r) => r !== 'admins' || state.me.permissions.includes('admins:read'))
                 // ADR-0023: the customer overview only exists for people with two or more tenants.
                 .filter((r) => r !== 'customers' || multiTenant)
                 .map((r) => (
@@ -266,6 +275,8 @@ export function App({ api, initialLang, path }: { api: Api; initialLang: Lang; p
             {route === 'report' && <ReportPage me={state.me} />}
             {route === 'audit' && <AuditPage />}
             {route === 'integrations' && state.me.permissions.includes('siem:read') && <IntegrationsPage me={state.me} />}
+            {route === 'deployment' && state.me.permissions.includes('tokens:read') && <DeploymentPage me={state.me} />}
+            {route === 'admins' && state.me.permissions.includes('admins:read') && <AdminsPage me={state.me} />}
             {route === 'security' && <SecurityPage onSessionChange={refreshMe} />}
             {route === 'customers' && multiTenant && <CustomersPage onSwitch={switchTenant} switching={switching} />}
           </>

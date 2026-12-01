@@ -8,6 +8,10 @@ export type ErrorCode =
   | 'reauth_required'
   | 'invalid_code'
   | 'conflict'
+  /** ADR-0024: the change would leave the tenant without an owner. */
+  | 'last_owner'
+  /** ADR-0024: owners cannot change their own role or remove themselves from the console. */
+  | 'self_change'
   | 'not_found'
   | 'payload_too_large'
   | 'unsupported_media_type'

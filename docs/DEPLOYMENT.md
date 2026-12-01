@@ -63,7 +63,21 @@ yeni sürümü GitHub'daki en son sürümden kendisi alır. Aşağıdaki örnekl
 
 ### 1.2 Kurum, yönetici ve kayıt jetonu
 
-Scanfend sunucusunda (operatör) bir kez çalıştırılır:
+**Konsol birincil yoldur (ADR-0024).** Sunucuda yalnızca kurum ve **ilk sahip** oluşturulur. İlk
+sahip giriş yapıp iki adımlı doğrulamayı tamamladıktan sonra:
+
+- **Yöneticiler** sekmesi (sahip): e-posta, giriş sağlayıcısı (yalnızca bu sunucuda tanımlı olanlar)
+  ve rol ile davet; rol değiştirme; kaldırma (bekleyen daveti de iptal eder). Rol değişikliği ve
+  kaldırma kişinin bu kurumdaki oturumunu hemen kapatır. Kurumda her zaman en az bir sahip kalır;
+  kimse kendi rolünü konsoldan değiştiremez veya kendini kaldıramaz.
+- **Dağıtım** sekmesi (sahip ve yönetici): `tenantId` ve `apiBaseUrl` değerleri; 1–365 gün geçerli
+  kayıt jetonu oluşturma (varsayılan 90). Jeton **yalnızca bir kez** gösterilir; yanında kopyalanabilir
+  `tenantId`, `apiBaseUrl` ve doldurulmuş `deploy/windows/scanfend-policy.ps1` komut satırı vardır.
+  Liste jetonun kendisini değil, kısa kimliğini, tarihlerini, durumunu ve o jetonla kaydolan cihaz
+  sayısını gösterir.
+
+Operatör komutu ilk kurulum, yeni kurum ve kurtarma (ör. tek sahip erişimini kaybettiyse) için
+kalır. Scanfend sunucusunda (operatör) bir kez çalıştırılır:
 
 ```bash
 cd /opt/sbg
@@ -71,7 +85,7 @@ alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate 
 
 sbg-admin tenant:create "Örnek A.Ş."                                # → tenantId (kendi kurulumu: sınırsız)
 sbg-admin admin:invite <tenantId> google it@ornek.com.tr owner      # veya Entra issuer adresi
-sbg-admin token:create <tenantId> 90                                # → enrollmentToken (bir kez gösterilir)
+sbg-admin token:create <tenantId> 90                                # isteğe bağlı: konsoldaki Dağıtım sekmesi de üretir
 ```
 
 Kendi kurulumunuzda plan gerekmez: kiracı sınırsızdır. Barındırılan hizmette deneme
@@ -90,7 +104,8 @@ Cihazlar sekmesinden iptal edin.
 
 **Hizmet sağlayıcı (MSSP) erişimi (ADR-0023).** Bir sağlayıcı personeline birden çok müşteri
 kurumunda erişim vermek için kişiyi her müşteri kurumuna ayrı ayrı, **aynı e-posta** ve **aynı
-giriş sağlayıcısıyla** davet edin; rol kurum başınadır:
+giriş sağlayıcısıyla** davet edin; rol kurum başınadır. Müşteri kurumunun sahibi bunu kendi
+konsolundaki Yöneticiler sekmesinden de yapabilir:
 
 ```bash
 sbg-admin admin:invite <musteriA-tenantId> google soc@saglayici.com.tr admin
@@ -99,12 +114,14 @@ sbg-admin admin:invite <musteriB-tenantId> google soc@saglayici.com.tr viewer
 
 Davet, kişinin bir sonraki konsol girişinde bağlanır; iki veya daha fazla kurumu olan kişi başlıkta
 kurum seçicisini ve Müşteriler sayfasını görür. Erişimi geri almak için o kurumdaki yönetici
-satırını kaldırın; oturum o kurumda hemen geçersiz olur. Tüm müşteriler tek bir IdP hesabına
+satırını kaldırın (o kurumun Yöneticiler sekmesi); oturum o kurumda hemen geçersiz olur, diğer
+kurumlardaki erişimi değişmez. Tüm müşteriler tek bir IdP hesabına
 bağlandığından sağlayıcı hesaplarında IdP MFA'sını zorunlu tutun (`SBG_OIDC_*_MFA_ENFORCED`
 yalnızca bu doğruysa) ve hassas kurumlarda konsolda TOTP kurulmasını isteyin.
 
-`enrollmentToken` yalnızca bu çıktıda görünür, sunucuda saklanmaz (yalnızca SHA-256 özeti tutulur).
-Doğrudan dağıtım aracına yapıştırın. E-posta, sohbet veya bilet sistemine yazmayın.
+`enrollmentToken` (konsolda veya CLI çıktısında) yalnızca bir kez görünür, sunucuda saklanmaz
+(yalnızca SHA-256 özeti tutulur). Doğrudan dağıtım aracına yapıştırın. E-posta, sohbet veya bilet
+sistemine yazmayın.
 
 ### 1.3 Önce pilot
 
@@ -294,20 +311,29 @@ Pilot cihazda tarayıcıyı yeniden başlatın ve sırayla kontrol edin:
 
 ## 7. Kayıt jetonu yönetimi
 
-- **Süre:** `token:create <tenantId> [gün]`, varsayılan 90 gün. Süre dolunca **yeni cihazlar**
-  kaydolamaz. Kayıtlı cihazlar kendi cihaz anahtarlarıyla çalışmaya devam eder.
+Jetonlar konsolun **Dağıtım** sekmesinden yönetilir (sahip ve yönetici, iki adımlı doğrulamalı
+oturum; ADR-0024). Operatör komutları (`token:create`, `token:revoke`) aynı işi yapar ve kurtarma
+için kalır.
+
+- **Süre:** Konsolda 1–365 gün (CLI: `token:create <tenantId> [gün]`), varsayılan 90 gün. Süre
+  dolunca **yeni cihazlar** kaydolamaz. Kayıtlı cihazlar kendi cihaz anahtarlarıyla çalışmaya devam
+  eder. Liste her jetonla kaç cihazın kaydolduğunu gösterir.
 - **Yenileme:**
-  1. `token:create` ile yeni jeton alın.
+  1. Dağıtım sekmesinde yeni jeton oluşturun (gösterilen komut satırı veya değerler).
   2. Dağıtım aracındaki değeri değiştirin.
-  3. Yayıldıktan sonra eskisini `token:revoke <tokenId>` ile iptal edin.
+  3. Yayıldıktan sonra eskisini listeden **İptal et** ile iptal edin (CLI: `token:revoke <tokenId>`).
+- Planın süresi ve ek süresi bitmişse (ADR-0014) yeni jeton oluşturulamaz; iptal her zaman
+  çalışır.
 - **Gizlilik düzeyi:** Jeton bir parola değildir, ama gizli tutulmalıdır.
   - Cihazdaki kullanıcı `chrome://policy` ve kayıt defterinde görebilir; GPO değerleri SYSVOL'da
     etki alanı kullanıcılarınca okunabilir.
   - Jetonu ele geçiren biri kurumunuza **sahte cihaz kaydedip sahte olay gönderebilir**. Konsola
     giremez, mevcut verileri okuyamaz, politikayı değiştiremez.
-  - Sızdığından şüphelenirseniz hemen `token:revoke` ile iptal edip yenisini dağıtın.
+  - Sızdığından şüphelenirseniz hemen Dağıtım sekmesinden (veya `token:revoke` ile) iptal edip
+    yenisini dağıtın.
 - Jeton oluşturma ve iptal işlemleri denetim kaydına (`audit_log`) yazılır
-  (`enrollment_token.create`, `enrollment_token.revoke`).
+  (`enrollment_token.create`, `enrollment_token.revoke`; hedef yalnızca jeton kimliği, jeton asla).
+  Konsoldan yapılanlarda yapan, yöneticinin kendisidir.
 
 ## 8. Kaldırma
 

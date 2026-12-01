@@ -47,10 +47,14 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | Info disclosure | SIEM'e gönderilen veri | Yalnızca `SiemEvent` şeması (olay özeti, cihaz kimliği, kullanıcı e-postası); tatbikat olayları gönderilmez; açma/değiştirme/anahtar yenileme denetim kaydında |
 | DoS | Olay yağmuru | Cihaz 60 istek/dk, toplu 200 olay, gövde 256 KB |
 | EoP | `viewer` rolünün politika değiştirmesi | Her konsol ucunda RBAC; rol başına yetki testi |
-| Info disclosure | MSSP üyelik sorgusuyla başka kimliklerin veya kiracıların listelenmesi | `console_memberships` yalnızca canlı oturum özeti alır, kimliği oturumdan türetir; serbest kimlik/kiracı parametresi yok; API kiracı kimliği döndürmez (ADR-0023) |
+| Info disclosure | MSSP üyelik sorgusuyla başka kimliklerin veya kiracıların listelenmesi | `console_memberships` yalnızca canlı oturum özeti alır, kimliği oturumdan türetir; serbest kimlik/kiracı parametresi yok; MSSP uçları kiracı kimliği döndürmez (ADR-0023). Yalnızca Dağıtım sayfası oturumun **kendi** kiracı kimliğini owner/admin'e gösterir (yönetilen politikada zaten dağıtılan, gizli olmayan değer; ADR-0024) |
 | EoP | Kiracı değiştirmeyle üye olunmayan kiracıya geçmek | Gövdede yalnızca `adminId`; hedef oturumdaki kimliğin üyeliklerinden aranır, başka kimliğin veya olmayan yöneticinin kimliği aynı 404; hedef kiracı kimliği üyelik satırından; Origin kontrolü; kişi başına 10/dk; entegrasyon testi (ADR-0023) |
 | EoP | Kaynak kiracıdaki MFA ile hedefte yazma / değiştirerek oturum uzatma | Yeni oturumda yalnızca girişteki IdP MFA'sı (`idp_mfa`), TOTP adım yükseltmesi taşınmaz; giriş zamanı ve mutlak bitiş korunur; yeni belirteç, eski oturum iptal (sabitleme yok) (ADR-0023) |
 | Info disclosure | Müşteri özetinde veya denetim kaydında başka müşterilerin sızması | Özet yalnızca kimliğin üyeliklerine ait toplamlar (sayılar), üyelik başına RLS altında; `session.switch_out`/`switch_in` kayıtlarında hedef kiracı yok (ADR-0023) |
+| EoP | Yöneticinin kendisinden yüksek rol vermesi, sahibi düşürmesi veya başka kiracının yöneticisine dokunması | Davet/rol/kaldırma yalnızca `admins:manage` (owner) + MFA + Origin; yönetici kimliği yol parametresi, sorgu `withTenant` + `tenant_id` ile; başka kiracının kimliği bilinmeyenle aynı 404; gövde `.strict()`, `tenantId` 400; birim + PostgreSQL testleri (ADR-0024) |
+| DoS / EoP | Kurumun sahipsiz kalması (kendini kaldırma, iki sahibin aynı anda birbirini düşürmesi) | Sahip kendi rolünü değiştiremez, kendini kaldıramaz (409); sahip satırları `FOR UPDATE` ile kilitlenip işlem yapanın hâlâ sahip olduğu ve son sahip kontrolü aynı işlemde; yarış entegrasyon testi; CLI kurtarma yolu (ADR-0024) |
+| EoP | Kaldırılan veya rolü değişen yöneticinin açık oturumla devam etmesi | Rol her istekte yeniden okunur; ayrıca rol değişikliği ve kaldırma o kiracıdaki oturumları hemen iptal eder, kaldırmada TOTP ve kurtarma kodları silinir; MSSP kişisinin diğer kiracılardaki satırları etkilenmez (ADR-0024) |
+| Spoofing / Info disclosure | Konsoldan oluşturulan kayıt jetonunun sızması | Yalnızca `tokens:write` (owner, admin) + MFA + Origin; jeton yanıtta bir kez (`no-store`), yalnızca SHA-256 saklanır; liste, denetim kaydı ve log jetonu/özeti içermez (test); iptal anında yeni kayıtları durdurur; yönetici başına 20 yazma/dk (ADR-0024) |
 | EoP | Konsol oturum çalma | HttpOnly, Secure, SameSite=Strict çerez; 8 saat; yönetici işlemleri için MFA zorunlu: OIDC `amr` içinde `mfa` veya IdP'de zorunlu MFA beyanı (ADR-0006) ya da konsolda TOTP adım yükseltme; tekrar oynatma koruması, kurtarma kodları sadece özet, yönetici başına 5 deneme/5 dk (ADR-0007) |
 
 ## 4. API ve konsol kuralları
@@ -62,6 +66,9 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 - Güvenlik başlıkları: HSTS, CSP (`default-src 'self'`), `X-Content-Type-Options`,
   `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`.
 - Loglarda içerik, token, `deviceSecret`, e-posta (tam) yok; kullanıcı kimliği HMAC ile takma ad.
+- Konsoldan üretilen kayıt jetonu (ADR-0024) yalnızca oluşturma yanıtında döner; istek logu yöntem,
+  sorgusuz yol ve korelasyon kimliğinden ibarettir, yanıt gövdesi loglanmaz. Denetim kaydında
+  yalnızca jeton kimliği, yönetici işlemlerinde yalnızca yönetici kimliği ve rol (e-posta değil).
 - **Sunucudan dışarı bağlantılar** yalnızca şunlardır: OIDC sağlayıcıları (API) ve SIEM aktarımı
   (ADR-0021; `siem` servisi ve konsoldaki test düğmesi için API). SIEM hedefi bir kez çözülür,
   dönen her adres genel tekil yayın adresi olmalıdır (geri döngü, RFC 1918, bağlantı yerel, CGNAT,

@@ -41,7 +41,7 @@ apps/
 packages/
   detectors-tr/       tckn.ts vkn.ts iban.ts card.ts bulk.ts scan.ts index.ts
   ai-catalog/         catalog.ts (alan adı → araç adı, giriş seçicileri)
-  contracts/          event.ts policy.ts enroll.ts siem.ts (Zod, eklenti, API ve konsol ortak)
+  contracts/          event.ts policy.ts enroll.ts siem.ts manage.ts (Zod, eklenti, API ve konsol ortak)
   db/                 migrations/*.sql
 infra/                docker-compose.yml Caddyfile backup.sh
 test/malicious-pages/ fake-login.html clickfix.html xss-event.html
@@ -160,9 +160,18 @@ sayfa başlığı, DOM parçası.
 | `GET /api/v1/console/session/tenants` | oturum (tüm roller) | ADR-0023: oturumdaki kimliğin üyelikleri (`adminId`, kiracı adı, rol, `current`); kiracı kimliği yok, en fazla 100 |
 | `POST /api/v1/console/session/switch` | oturum + Origin | ADR-0023: `{ adminId }` (başka kimliğin/olmayan yönetici 404, kendisi 409); yeni oturum çerezi, eski oturum iptal; giriş zamanı ve bitiş korunur; yalnızca IdP MFA'sı taşınır, TOTP taşınmaz; kişi başına 10/dk; `session.switch_out` (kaynak) + `session.switch_in` (hedef) |
 | `GET /api/v1/console/mssp/overview` | oturum; satır başına o kiracıdaki rol (`events:read` + `devices:read`) | ADR-0023: her üyelik için yalnızca toplamlar: plan durumu/adı, kullanıcı sınırı, aktif kullanıcı, son 7 gün olay sayısı türe göre, son olay (tatbikat ve kalp atışı hariç); üyelik başına bir `withTenant`; kişi başına 20/dk |
+| `GET /api/v1/console/admins` | `admins:read` (owner, admin) | ADR-0024: kiracının yöneticileri (e-posta, sağlayıcı veya `other`, rol, `invited`/`active`, 2FA, son giriş, `self`) ve bu sunucuda tanımlı giriş sağlayıcıları (yalnızca kimlikler); en fazla 500 |
+| `POST /api/v1/console/admins` | `admins:manage` (owner) + MFA + Origin | ADR-0024: `{ email, provider, role }` (sıkı e-posta, yalnızca tanımlı sağlayıcı; `tenantId` 400); aynı kiracı + issuer + e-posta 409; `admin.invite` (`<adminId>:<rol>`) |
+| `POST /api/v1/console/admins/:id/role`, `…/:id/remove` | `admins:manage` + MFA + Origin | ADR-0024: başka kiracının/olmayan yönetici 404; kendisi 409 `self_change`; sahip satırları `FOR UPDATE` ile kilitli, son sahip 409 `last_owner`, yarışta düşürülen işlem yapan 403; hedefin bu kiracıdaki oturumları iptal, kaldırmada TOTP + kurtarma kodları silinir; `admin.role_change` (`<id>:<eski>-><yeni>`) / `admin.remove` (`<id>:<rol>`) |
+| `GET /api/v1/console/enrollment-tokens` | `tokens:read` (owner, admin) | ADR-0024: `deployment` (`tenantId`, `apiBaseUrl` = genel köken) ve jetonlar: kimlik, oluşturma, bitiş, iptal, kaydolan cihaz sayısı; jeton/özet asla; en yeni önce, en fazla 200 |
+| `POST /api/v1/console/enrollment-tokens` | `tokens:write` + MFA + Origin + yazılabilir plan | ADR-0024: `{ days }` 1–365 (varsayılan 90); jeton CLI ile aynı üretilir (32 bayt base64url, yalnızca SHA-256 saklanır), yanıtta **bir kez**; `enrollment_token.create` (`<tokenId>`) |
+| `POST /api/v1/console/enrollment-tokens/:id/revoke` | `tokens:write` + MFA + Origin | ADR-0024: başka kiracının/olmayan 404, zaten iptal 409; kayıtlı cihazlar çalışır; `enrollment_token.revoke` (`<tokenId>`) |
+
+ADR-0024 yönetim yazmaları yönetici başına dakikada 20 ile sınırlıdır (`manageWritesPerMinute`).
 
 Plan süresi ve 14 günlük ek süre bitince (ADR-0014) `PUT /console/policy`, SIEM yazma uçları ve
-iki PDF ucu 403 `plan_expired` döner; okuma uçları, cihaz iptali ve cihaz uçları çalışmaya devam eder.
+iki PDF ucu ve kayıt jetonu oluşturma 403 `plan_expired` döner; okuma uçları, cihaz iptali, jeton
+iptali, yönetici yönetimi (ADR-0024) ve cihaz uçları çalışmaya devam eder.
 
 Cihaz kimlik doğrulaması: `Authorization: Device <deviceId>.<HMAC-SHA256(deviceSecret, method|path|ts|sha256(body))>`
 ve `X-Ts` başlığı; ±5 dakika saat toleransı; `deviceSecret` sunucuda Argon2id özeti olarak saklanır.
@@ -181,6 +190,7 @@ events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümlem
 ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)
 extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)  -- risk_score: ingest'te 0–100 (izin ağırlıkları, tüm siteler, sideload; admin kurulumu yarı)
 admins(id, tenant_id, oidc_issuer, oidc_sub, email, role, last_login_at)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
+  -- ADR-0024: konsoldan davet/rol/kaldırma RLS altında (sbg_app); son sahip koruması sahip satırlarında FOR UPDATE
   -- ADR-0023 (0010): (tenant_id, oidc_issuer, oidc_sub) ve (tenant_id, oidc_issuer, lower(email)) tekil;
   -- aynı kimlik birden çok kiracıda ayrı satır (kendi rolü, kendi TOTP'si) = üyelik
 console_sessions(id_hash, tenant_id, admin_id, mfa, idp_mfa, created_at, expires_at, revoked_at)   -- sadece SHA-256 özeti

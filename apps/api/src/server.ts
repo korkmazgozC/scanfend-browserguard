@@ -4,6 +4,7 @@ import { createConsoleAuth, requireSameOrigin } from './auth/console-session.js'
 import { createDeviceAuth, ReplayCache } from './auth/device.js';
 import type { OidcService } from './auth/oidc.js';
 import type { ConsoleStore } from './db/console-store.js';
+import type { ManageStore } from './db/manage-store.js';
 import type { SiemStore } from './db/siem-store.js';
 import type { Transports } from './siem/transport.js';
 import type { Store } from './db/store.js';
@@ -11,6 +12,7 @@ import { type ErrorCode, sendError } from './lib/errors.js';
 import { RateLimiter } from './lib/rate-limit.js';
 import { registerConsole } from './routes/console.js';
 import { registerConsoleAuth } from './routes/console-auth.js';
+import { registerConsoleManage, type ManageProvider } from './routes/console-manage.js';
 import { registerConsoleMfa } from './routes/console-mfa.js';
 import { registerConsoleMssp } from './routes/console-mssp.js';
 import { registerConsoleReports } from './routes/console-reports.js';
@@ -32,7 +34,7 @@ export interface ServerDeps {
   trustProxyHops?: number;
   now?: () => number;
   /** Requests per minute. Defaults: events 60/device, enroll 10/IP. */
-  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number; mfaAttemptsPer5Min?: number; siemTestsPerMinute?: number; sessionSwitchPerMinute?: number; msspOverviewPerMinute?: number };
+  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number; mfaAttemptsPer5Min?: number; siemTestsPerMinute?: number; sessionSwitchPerMinute?: number; msspOverviewPerMinute?: number; manageWritesPerMinute?: number };
   /** Admin console API; omitted when no OIDC provider is configured. */
   console?: ConsoleServerDeps;
 }
@@ -44,6 +46,11 @@ export interface ConsoleServerDeps {
   publicOrigin: string;
   /** SIEM export settings (ADR-0021); the routes are absent when omitted. */
   siem?: { store: SiemStore; transports: Transports };
+  /**
+   * ADR-0024: admin and enrollment token management; the routes are absent when omitted.
+   * providers: the sign-in providers configured on this server (id + issuer, no secrets).
+   */
+  manage?: { store: ManageStore; providers: readonly ManageProvider[] };
 }
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -160,6 +167,18 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       fonts: reportFontPaths(),
       now,
     });
+    if (c.manage !== undefined) {
+      registerConsoleManage(app, {
+        store: c.store,
+        manage: c.manage.store,
+        providers: c.manage.providers,
+        // The API and the console share one public origin (Caddy); devices use it as apiBaseUrl.
+        apiBaseUrl: c.publicOrigin,
+        sessionAuth,
+        sameOrigin,
+        writeLimiter: new RateLimiter(deps.limits?.manageWritesPerMinute ?? 20, 60_000, 10_000, now),
+      });
+    }
     if (c.siem !== undefined) {
       registerConsoleSiem(app, {
         store: c.store,

@@ -145,3 +145,14 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .integrations .field-error { color: var(--text); font-weight: 600; font-size: 13px; }
 .integrations .secret-once { margin-top: 10px; }
 .integrations .secret { overflow-wrap: anywhere; }
+
+/* ADR-0024: Admins and Deployment pages. Black, grey and white only. */
+.manage .primary { background: var(--text); border-color: var(--text); color: var(--panel); }
+.manage fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.manage .field input { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); max-width: 420px; }
+.manage .field-error { color: var(--text); font-weight: 600; font-size: 13px; }
+.manage .kv { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 8px 0; }
+.manage .kv > .muted { min-width: 120px; }
+.manage .secret { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; letter-spacing: 0; }
+.manage .secret-once { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--text); border-radius: 8px; }
+.manage button.link { color: var(--text); text-decoration: underline; }

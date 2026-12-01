@@ -9,10 +9,11 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { getContainerRuntimeClient } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SESSION_COOKIE, STATE_COOKIE, hashSessionToken, readCookie } from '../../src/auth/console-session.js';
+import { SESSION_COOKIE, STATE_COOKIE, hashSessionToken, newSessionToken, readCookie } from '../../src/auth/console-session.js';
 import { OpenIdService } from '../../src/auth/oidc.js';
 import { CliError, parseCommand, runCommand, type Command } from '../../src/cli/admin.js';
 import { PgConsoleStore } from '../../src/db/console-store.js';
+import { PgManageStore } from '../../src/db/manage-store.js';
 import { PgSiemStore } from '../../src/db/siem-store.js';
 import { createPool } from '../../src/db/pool.js';
 import { PgStore } from '../../src/db/store.js';
@@ -1319,6 +1320,272 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'idle' });
       // A stale cursor (settings re-saved meanwhile) is not written.
       expect(await store.markDelivered(A.id, s.cursor, rows[0]?.cursor ?? s.cursor)).toBe(false);
+    });
+  });
+
+  describe('console management against PostgreSQL (ADR-0024)', () => {
+    const SEED_ISSUER = 'https://seed.idp.test';
+    const GOOGLE = 'https://accounts.google.com';
+    let manage: PgManageStore;
+    let mgmtApp: FastifyInstance;
+
+    beforeAll(async () => {
+      manage = new PgManageStore(appPool);
+      mgmtApp = buildServer({
+        store: new PgStore(appPool),
+        secretKey: key,
+        console: {
+          store: new PgConsoleStore(appPool),
+          oidc: new OpenIdService([]),
+          publicOrigin: ORIGIN,
+          manage: { store: manage, providers: [{ id: 'google', issuer: GOOGLE }] },
+        },
+      });
+      await mgmtApp.ready();
+    });
+    afterAll(async () => {
+      await mgmtApp?.close();
+    });
+
+    const ownerIdOf = async (tenantId: string): Promise<string> =>
+      (await owner.query<{ id: string }>("SELECT id FROM admins WHERE tenant_id = $1 AND role = 'owner' ORDER BY created_at LIMIT 1", [tenantId])).rows[0]?.id ?? '';
+    const addAdmin = async (tenantId: string, role: string, sub: string | null, email = `${randomUUID().slice(0, 8)}@mgmt.example`): Promise<string> =>
+      (
+        await owner.query<{ id: string }>('INSERT INTO admins (tenant_id, oidc_issuer, oidc_sub, email, role) VALUES ($1, $2, $3, $4, $5) RETURNING id', [
+          tenantId,
+          SEED_ISSUER,
+          sub,
+          email,
+          role,
+        ])
+      ).rows[0]?.id ?? '';
+    /** A live MFA session for an admin; returns the cookie header value. */
+    const sessionFor = async (tenantId: string, adminId: string): Promise<string> => {
+      const token = newSessionToken();
+      await owner.query("INSERT INTO console_sessions (id_hash, tenant_id, admin_id, mfa, expires_at) VALUES ($1, $2, $3, true, now() + interval '1 hour')", [
+        hashSessionToken(token),
+        tenantId,
+        adminId,
+      ]);
+      return `${SESSION_COOKIE}=${token}`;
+    };
+    const postAs = (cookie: string, url: string, payload: unknown = {}) =>
+      mgmtApp.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' } });
+
+    it('RLS: the app role cannot see, change or create admins and tokens of another tenant', async () => {
+      const M = await seedTenant('mgmt-rls-a');
+      const N = await seedTenant('mgmt-rls-b');
+      const mOwner = await ownerIdOf(M.id);
+      const nOwner = await ownerIdOf(N.id);
+      expect((await manage.listAdmins(M.id, 500)).map((a) => a.adminId)).toEqual([mOwner]);
+      expect(await manage.changeAdminRole(M.id, mOwner, nOwner, 'viewer')).toEqual({ ok: false, reason: 'not_found' });
+      expect(await manage.removeAdmin(M.id, mOwner, nOwner)).toEqual({ ok: false, reason: 'not_found' });
+      const nTokens = await owner.query<{ id: string }>('SELECT id FROM enrollment_tokens WHERE tenant_id = $1', [N.id]);
+      for (const t of nTokens.rows) expect(await manage.revokeEnrollmentToken(M.id, t.id, `admin:${mOwner}`)).toBe('not_found');
+      expect((await manage.listEnrollmentTokens(M.id, 200)).some((t) => nTokens.rows.some((n) => n.id === t.tokenId))).toBe(false);
+
+      // Raw statements under M's RLS context cannot touch N, whatever the WHERE clause says.
+      await withTenant(M.id, async (c) => {
+        expect((await c.query("UPDATE admins SET role = 'viewer' WHERE id = $1", [nOwner])).rowCount).toBe(0);
+        expect((await c.query('DELETE FROM admins WHERE id = $1', [nOwner])).rowCount).toBe(0);
+        expect((await c.query('UPDATE enrollment_tokens SET revoked_at = now() WHERE tenant_id = $1', [N.id])).rowCount).toBe(0);
+        expect((await c.query("UPDATE console_sessions SET revoked_at = now() WHERE tenant_id = $1", [N.id])).rowCount).toBe(0);
+        expect((await c.query('DELETE FROM admin_totp WHERE tenant_id = $1', [N.id])).rowCount).toBe(0);
+      });
+      await expect(
+        withTenant(M.id, (c) => c.query("INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, 'x@n.example', 'owner')", [N.id, GOOGLE])),
+      ).rejects.toThrow(/row-level security/);
+      await expect(
+        withTenant(M.id, (c) => c.query("INSERT INTO enrollment_tokens (tenant_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 day')", [N.id, randomBytes(32)])),
+      ).rejects.toThrow(/row-level security/);
+      const nState = await owner.query<{ role: string; revoked: number; sessions: number }>(
+        `SELECT a.role,
+                (SELECT count(*)::int FROM enrollment_tokens t WHERE t.tenant_id = a.tenant_id AND t.revoked_at IS NOT NULL) AS revoked,
+                (SELECT count(*)::int FROM console_sessions s WHERE s.tenant_id = a.tenant_id AND s.revoked_at IS NULL) AS sessions
+         FROM admins a WHERE a.id = $1`,
+        [nOwner],
+      );
+      // Seed: one revoked token and one live session in N, unchanged.
+      expect(nState.rows[0]).toEqual({ role: 'owner', revoked: 1, sessions: 1 });
+    });
+
+    it('invite, role change and removal: duplicate invite refused, sessions revoked, 2FA rows deleted, other tenants untouched', async () => {
+      const M = await seedTenant('mgmt-admins-a');
+      const N = await seedTenant('mgmt-admins-b');
+      const mOwner = await ownerIdOf(M.id);
+      const actor = `admin:${mOwner}`;
+      const inv = await manage.inviteAdmin(M.id, { issuer: GOOGLE, email: 'new@mgmt.example', role: 'viewer' }, actor);
+      expect(inv).toMatchObject({ ok: true, admin: { email: 'new@mgmt.example', role: 'viewer', bound: false, totp: false, lastLoginAt: null } });
+      expect(await manage.inviteAdmin(M.id, { issuer: GOOGLE, email: 'NEW@mgmt.example'.toLowerCase(), role: 'admin' }, actor)).toEqual({ ok: false, reason: 'duplicate' });
+      await expect(owner.query("INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, 'New@Mgmt.example', 'admin')", [M.id, GOOGLE])).rejects.toThrow(/duplicate key/);
+      expect((await manage.inviteAdmin(N.id, { issuer: GOOGLE, email: 'new@mgmt.example', role: 'admin' }, actor)).ok).toBe(true);
+      if (inv.ok) {
+        expect(await manage.removeAdmin(M.id, mOwner, inv.admin.adminId)).toEqual({ ok: true, changed: true });
+      }
+
+      // The same person (same issuer + sub) is admin in M and owner in N (ADR-0023).
+      const sub = `sub-${randomUUID()}`;
+      const target = await addAdmin(M.id, 'admin', sub, 'soc@msp.example');
+      const elsewhere = await addAdmin(N.id, 'owner', sub, 'soc@msp.example');
+      const targetCookie = await sessionFor(M.id, target);
+      const elsewhereCookie = await sessionFor(N.id, elsewhere);
+      await owner.query('INSERT INTO admin_totp (admin_id, tenant_id, secret_enc, confirmed_at) VALUES ($1, $2, $3, now())', [target, M.id, randomBytes(48)]);
+      await owner.query('INSERT INTO admin_recovery_codes (admin_id, tenant_id, code_hash) VALUES ($1, $2, $3)', [target, M.id, randomBytes(32)]);
+      await owner.query('INSERT INTO admin_totp (admin_id, tenant_id, secret_enc, confirmed_at) VALUES ($1, $2, $3, now())', [elsewhere, N.id, randomBytes(48)]);
+      expect((await manage.listAdmins(M.id, 500)).find((a) => a.adminId === target)).toMatchObject({ bound: true, totp: true, role: 'admin' });
+
+      const me = (cookie: string) => mgmtApp.inject({ method: 'GET', url: '/api/v1/console/me', headers: { cookie } });
+      expect((await me(targetCookie)).statusCode).toBe(200);
+      expect(await manage.changeAdminRole(M.id, mOwner, target, 'admin')).toEqual({ ok: true, changed: false });
+      expect((await me(targetCookie)).statusCode).toBe(200);
+      expect(await manage.changeAdminRole(M.id, mOwner, target, 'viewer')).toEqual({ ok: true, changed: true });
+      expect((await me(targetCookie)).statusCode).toBe(401);
+      const revoked = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM console_sessions WHERE admin_id = $1 AND revoked_at IS NOT NULL', [target]);
+      expect(revoked.rows[0]?.n).toBe(1);
+
+      const again = await sessionFor(M.id, target);
+      expect(await manage.removeAdmin(M.id, mOwner, target)).toEqual({ ok: true, changed: true });
+      expect((await me(again)).statusCode).toBe(401);
+      const left = await owner.query<{ admins: number; totp: number; codes: number; sessions: number }>(
+        `SELECT (SELECT count(*)::int FROM admins WHERE id = $1) AS admins,
+                (SELECT count(*)::int FROM admin_totp WHERE admin_id = $1) AS totp,
+                (SELECT count(*)::int FROM admin_recovery_codes WHERE admin_id = $1) AS codes,
+                (SELECT count(*)::int FROM console_sessions WHERE admin_id = $1) AS sessions`,
+        [target],
+      );
+      expect(left.rows[0]).toEqual({ admins: 0, totp: 0, codes: 0, sessions: 0 });
+      // N: the same person's row, 2FA and session are untouched.
+      expect((await me(elsewhereCookie)).json()).toMatchObject({ role: 'owner' });
+      const kept = await owner.query<{ totp: number }>('SELECT count(*)::int AS totp FROM admin_totp WHERE admin_id = $1', [elsewhere]);
+      expect(kept.rows[0]?.totp).toBe(1);
+
+      const audit = await owner.query<{ actor: string; action: string; target: string }>(
+        "SELECT actor, action, target FROM audit_log WHERE tenant_id = $1 AND action LIKE 'admin.%' ORDER BY chain_seq",
+        [M.id],
+      );
+      expect(audit.rows.map((r) => [r.action, r.target])).toEqual([
+        ['admin.invite', `${inv.ok ? inv.admin.adminId : ''}:viewer`],
+        ['admin.remove', `${inv.ok ? inv.admin.adminId : ''}:viewer`],
+        ['admin.role_change', `${target}:admin->viewer`],
+        ['admin.remove', `${target}:viewer`],
+      ]);
+      expect(audit.rows.every((r) => r.actor === actor)).toBe(true);
+      expect(JSON.stringify(audit.rows)).not.toContain('@');
+      expect(await withTenant(M.id, async (c) => (await c.query<{ bad: string | null }>('SELECT audit_log_verify() AS bad')).rows[0]?.bad)).toBeNull();
+    });
+
+    it('two owners demoting or removing each other at the same time: exactly one wins, one owner always remains', async () => {
+      const T = await seedTenant('mgmt-race');
+      const seedOwner = await ownerIdOf(T.id);
+      // Leave the two racing owners as the only owners of the tenant.
+      await owner.query("UPDATE admins SET role = 'admin' WHERE id = $1", [seedOwner]);
+      const o1 = await addAdmin(T.id, 'owner', `sub-${randomUUID()}`);
+      const o2 = await addAdmin(T.id, 'owner', `sub-${randomUUID()}`);
+      for (let round = 0; round < 8; round++) {
+        await owner.query("UPDATE admins SET role = 'owner' WHERE id = ANY($1::uuid[])", [[o1, o2]]);
+        const [r1, r2] =
+          round % 2 === 0
+            ? await Promise.all([manage.changeAdminRole(T.id, o1, o2, 'admin'), manage.changeAdminRole(T.id, o2, o1, 'viewer')])
+            : await Promise.all([manage.changeAdminRole(T.id, o2, o1, 'admin'), manage.changeAdminRole(T.id, o1, o2, 'admin')]);
+        expect([r1, r2].filter((r) => r.ok)).toHaveLength(1);
+        expect([r1, r2].filter((r) => !r.ok)).toEqual([{ ok: false, reason: 'not_owner' }]);
+        const owners = await owner.query<{ n: number }>("SELECT count(*)::int AS n FROM admins WHERE tenant_id = $1 AND role = 'owner'", [T.id]);
+        expect(owners.rows[0]?.n, `round ${round}`).toBe(1);
+      }
+      // Removal races the same way.
+      await owner.query("UPDATE admins SET role = 'owner' WHERE id = ANY($1::uuid[])", [[o1, o2]]);
+      const [d1, d2] = await Promise.all([manage.removeAdmin(T.id, o1, o2), manage.removeAdmin(T.id, o2, o1)]);
+      expect([d1, d2].filter((r) => r.ok)).toHaveLength(1);
+      const remaining = await owner.query<{ n: number }>("SELECT count(*)::int AS n FROM admins WHERE tenant_id = $1 AND role = 'owner'", [T.id]);
+      expect(remaining.rows[0]?.n).toBe(1);
+    });
+
+    it('API: token created once, enrolls devices (counted), never listed; revoke stops new enrollments only', async () => {
+      const M = await seedTenant('mgmt-tokens-a');
+      const N = await seedTenant('mgmt-tokens-b');
+      const mOwner = await ownerIdOf(M.id);
+      const cookie = await sessionFor(M.id, mOwner);
+      const created = await postAs(cookie, '/api/v1/console/enrollment-tokens', { days: 30 });
+      expect(created.statusCode).toBe(201);
+      const body = created.json<{ tokenId: string; token: string; expiresAt: string; deployment: { tenantId: string; apiBaseUrl: string } }>();
+      expect(body.deployment).toEqual({ tenantId: M.id, apiBaseUrl: ORIGIN });
+      const stored = await owner.query<{ tenant_id: string; token_hash: Buffer; days: number }>(
+        'SELECT tenant_id, token_hash, round(extract(epoch FROM expires_at - now()) / 86400)::int AS days FROM enrollment_tokens WHERE id = $1',
+        [body.tokenId],
+      );
+      expect(stored.rows[0]).toMatchObject({ tenant_id: M.id, days: 30 });
+      expect(stored.rows[0]?.token_hash.equals(hashEnrollmentToken(body.token))).toBe(true);
+
+      const enroll = (tenantId: string, t: string, ip: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/enroll',
+          remoteAddress: ip,
+          payload: { tenantId, enrollmentToken: t, deviceInfo: { browser: 'chrome', browserVersion: '142', extensionVersion: '0.1.0', os: 'win' } },
+        });
+      expect((await enroll(M.id, body.token, '10.24.0.1')).statusCode).toBe(201);
+      expect((await enroll(M.id, body.token, '10.24.0.2')).statusCode).toBe(201);
+      // A token of M never enrolls into N.
+      expect((await enroll(N.id, body.token, '10.24.0.3')).statusCode).toBe(401);
+
+      const list = await mgmtApp.inject({ method: 'GET', url: '/api/v1/console/enrollment-tokens', headers: { cookie } });
+      expect(list.statusCode).toBe(200);
+      expect(list.body).not.toContain(body.token);
+      expect(list.body).not.toContain(stored.rows[0]?.token_hash.toString('hex') ?? 'x');
+      const tokens = list.json<{ tokens: { tokenId: string; devices: number; revokedAt: string | null }[] }>().tokens;
+      expect(tokens[0]).toMatchObject({ tokenId: body.tokenId, devices: 2, revokedAt: null });
+      const nIds = (await owner.query<{ id: string }>('SELECT id FROM enrollment_tokens WHERE tenant_id = $1', [N.id])).rows.map((r) => r.id);
+      expect(tokens.some((t) => nIds.includes(t.tokenId))).toBe(false);
+      // Seeded tokens of M: the seeded device has no token, so all count 0.
+      expect(tokens.slice(1).every((t) => t.devices === 0)).toBe(true);
+
+      expect((await postAs(cookie, `/api/v1/console/enrollment-tokens/${nIds[0] ?? randomUUID()}/revoke`)).statusCode).toBe(404);
+      expect((await postAs(cookie, `/api/v1/console/enrollment-tokens/${body.tokenId}/revoke`)).statusCode).toBe(204);
+      expect((await postAs(cookie, `/api/v1/console/enrollment-tokens/${body.tokenId}/revoke`)).statusCode).toBe(409);
+      expect((await enroll(M.id, body.token, '10.24.0.4')).statusCode).toBe(401);
+      const devices = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM devices WHERE enrollment_token_id = $1 AND revoked_at IS NULL', [body.tokenId]);
+      expect(devices.rows[0]?.n).toBe(2);
+
+      const audit = await owner.query<{ action: string; target: string }>(
+        "SELECT action, target FROM audit_log WHERE tenant_id = $1 AND action LIKE 'enrollment_token.%' ORDER BY chain_seq",
+        [M.id],
+      );
+      expect(audit.rows).toEqual([
+        { action: 'enrollment_token.create', target: body.tokenId },
+        { action: 'enrollment_token.revoke', target: body.tokenId },
+      ]);
+      expect(JSON.stringify(audit.rows)).not.toContain(body.token);
+    });
+
+    it('API: invite through the console, cross-tenant admin id 404, self change 409', async () => {
+      const M = await seedTenant('mgmt-api-a');
+      const N = await seedTenant('mgmt-api-b');
+      const mOwner = await ownerIdOf(M.id);
+      const nOwner = await ownerIdOf(N.id);
+      const cookie = await sessionFor(M.id, mOwner);
+      const inv = await postAs(cookie, '/api/v1/console/admins', { email: 'Invitee@Mgmt.example', provider: 'google', role: 'admin' });
+      expect(inv.statusCode).toBe(201);
+      const row = await owner.query<{ tenant_id: string; oidc_issuer: string; email: string; oidc_sub: string | null }>(
+        'SELECT tenant_id, oidc_issuer, email, oidc_sub FROM admins WHERE id = $1',
+        [inv.json<{ adminId: string }>().adminId],
+      );
+      expect(row.rows[0]).toEqual({ tenant_id: M.id, oidc_issuer: GOOGLE, email: 'invitee@mgmt.example', oidc_sub: null });
+      // The invite is claimed by the next Google login with that verified e-mail.
+      expect(await new PgConsoleStore(appPool).adminLogin(GOOGLE, `g-${randomUUID()}`, 'invitee@mgmt.example')).toMatchObject({ tenantId: M.id, role: 'admin' });
+      expect((await postAs(cookie, '/api/v1/console/admins', { email: 'invitee@mgmt.example', provider: 'google', role: 'viewer' })).statusCode).toBe(409);
+      expect((await postAs(cookie, '/api/v1/console/admins', { email: 'x@mgmt.example', provider: 'google', role: 'viewer', tenantId: N.id })).statusCode).toBe(400);
+      for (const url of [`/api/v1/console/admins/${nOwner}/role`, `/api/v1/console/admins/${nOwner}/remove`]) {
+        const res = await postAs(cookie, url, url.endsWith('role') ? { role: 'viewer' } : {});
+        expect(res.statusCode, url).toBe(404);
+      }
+      expect((await owner.query<{ role: string }>('SELECT role FROM admins WHERE id = $1', [nOwner])).rows[0]?.role).toBe('owner');
+      const self = await postAs(cookie, `/api/v1/console/admins/${mOwner}/remove`);
+      expect(self.statusCode).toBe(409);
+      expect(self.json<{ error: string }>().error).toBe('self_change');
+      const listed = await mgmtApp.inject({ method: 'GET', url: '/api/v1/console/admins', headers: { cookie } });
+      const admins = listed.json<{ admins: { email: string; provider: string; self: boolean }[] }>().admins;
+      expect(admins.map((a) => a.email).sort()).toEqual(['admin@mgmt-api-a.example', 'invitee@mgmt.example']);
+      expect(admins.find((a) => a.self)?.provider).toBe('other');
     });
   });
 });

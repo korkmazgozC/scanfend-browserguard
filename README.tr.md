@@ -195,7 +195,9 @@ Servisler:
 | `migrate` | Şema güncellemesi; açılışta bir kez çalışır. |
 | `maintenance` | Günlük bakım: bölümleri açar, 90 günden eski olayları siler. |
 
-**Başka kurum, yönetici ve kayıt jetonları** (operatör komutu):
+**Başka kurum, ilk sahip ve ilk kayıt jetonu** (operatör komutu). İlk sahip giriş yaptıktan sonra
+yöneticiler ve kayıt jetonları konsoldan yönetilir (Yöneticiler ve Dağıtım sekmeleri, ADR-0024);
+komut satırı kurulum ve kurtarma için kalır:
 
 ```bash
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
@@ -245,11 +247,14 @@ Konsol adresi `https://<alan-adınız>/`.
 
 | Rol | Görür | Değiştirir |
 | --- | --- | --- |
-| **Sahip** (owner) | Her şey | Politika, yöneticiler |
-| **Yönetici** (admin) | Her şey | Politika |
-| **İzleyici** (viewer) | KVKK kanıt paketi dışında her şey | Hiçbir şey |
+| **Sahip** (owner) | Her şey | Politika, yöneticiler, kayıt jetonları |
+| **Yönetici** (admin) | Her şey | Politika, kayıt jetonları |
+| **İzleyici** (viewer) | KVKK kanıt paketi, yönetici listesi ve Dağıtım sekmesi dışında her şey | Hiçbir şey |
 
-Yönetici ekleme şimdilik operatör komutuyla yapılır (`admin:invite`).
+Sahip, **Yöneticiler** sekmesinde yönetici davet eder, rolünü değiştirir ve kaldırır. Sahip ve
+yönetici, **Dağıtım** sekmesinde kayıt jetonu oluşturur ve iptal eder; sekme `tenantId` ve
+`apiBaseUrl` değerlerini ve yeni jetonu bir kez, hazır Windows komut satırıyla gösterir (ADR-0024).
+Operatör komutu (`admin:invite`, `token:create`) çalışmaya devam eder.
 
 #### 8.2 İki adımlı doğrulama (Güvenlik sekmesi)
 

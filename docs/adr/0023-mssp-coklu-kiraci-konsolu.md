@@ -51,7 +51,8 @@ bugünkü kadar sıkı kalır.
   çalarak görülebilir; bu da zaten o kişinin oturumudur.
 - Dönen: `(admin_id, tenant_id, tenant_name, role)`, en fazla 100 satır. Bekleyen davetler üyelik
   değildir. Kiracı kimliği API'den tarayıcıya hiç gönderilmez; konsol üyelikleri **yönetici
-  kimliğiyle** (`adminId`) tanır.
+  kimliğiyle** (`adminId`) tanır. (ADR-0024: yalnızca Dağıtım sayfası, oturumun **kendi** kiracısının
+  kimliğini dağıtım için sahip/yöneticiye gösterir; başka kiracıların kimlikleri dönmez.)
 
 ### 4. Kiracı değiştirme: `POST /api/v1/console/session/switch`
 

@@ -2,6 +2,7 @@ import { OpenIdService } from './auth/oidc.js';
 import { loadConfig } from './config.js';
 import { createPool } from './db/pool.js';
 import { PgConsoleStore } from './db/console-store.js';
+import { PgManageStore } from './db/manage-store.js';
 import { PgSiemStore } from './db/siem-store.js';
 import { PgStore } from './db/store.js';
 import { createTransports } from './siem/transport.js';
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
             oidc: new OpenIdService(config.console.providers),
             publicOrigin: config.console.publicOrigin,
             siem: { store: new PgSiemStore(pool), transports: createTransports({ allowPrivate: config.siemAllowPrivateNetworks }) },
+            manage: { store: new PgManageStore(pool), providers: config.console.providers.map((p) => ({ id: p.kind, issuer: p.issuer })) },
           },
         }
       : {}),

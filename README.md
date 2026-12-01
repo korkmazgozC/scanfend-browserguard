@@ -195,7 +195,9 @@ Services:
 | `migrate` | Schema updates; runs once at start-up. |
 | `maintenance` | Daily maintenance: creates partitions, deletes events older than 90 days. |
 
-**More organisations, administrators and enrolment tokens** (operator CLI):
+**More organisations, the first owner and the first enrolment token** (operator CLI). After the
+first owner has signed in, administrators and enrolment tokens are managed in the console
+(Admins and Deployment tabs, ADR-0024); the CLI remains for set-up and recovery:
 
 ```bash
 alias sbg-admin='docker compose -f infra/docker-compose.yml run --rm -T migrate node dist/admin.js'
@@ -245,11 +247,14 @@ The console is at `https://<your-domain>/`.
 
 | Role | Can see | Can change |
 | --- | --- | --- |
-| **Owner** | Everything | Policy, administrators |
-| **Admin** | Everything | Policy |
-| **Viewer** | Everything except the KVKK evidence pack | Nothing |
+| **Owner** | Everything | Policy, administrators, enrolment tokens |
+| **Admin** | Everything | Policy, enrolment tokens |
+| **Viewer** | Everything except the KVKK evidence pack, the admin list and the Deployment tab | Nothing |
 
-Administrators are currently added with the operator CLI (`admin:invite`).
+Owners invite, re-role and remove administrators on the **Admins** tab; owners and admins create
+and revoke enrolment tokens on the **Deployment** tab, which also shows `tenantId` and `apiBaseUrl`
+and the token once, with a ready Windows command line (ADR-0024). The operator CLI
+(`admin:invite`, `token:create`) still works.
 
 #### 8.2 Two-step verification (Security tab)
 

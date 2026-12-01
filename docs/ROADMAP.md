@@ -236,6 +236,17 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
   - Yapıldı (ADR-0023): aynı OIDC kimliği birden çok kiracıda yönetici olabilir; başlıkta kiracı
     değiştirici ve "Müşteriler" sekmesi (yalnızca özet sayılar). Geçişte oturum yenilenir, TOTP
     taşınmaz, süre uzamaz; iki kiracıda da denetim kaydı. Göç 0010.
-  - Açık: konsoldan davet arayüzü yok (operatör CLI); gerçek IdP ile elle deneme.
+  - Açık: gerçek IdP ile elle deneme. (Konsoldan davet arayüzü F2-20 ile geldi.)
+- [x] **F2-20 Konsoldan yönetici ve kayıt jetonu yönetimi** (ADR-0024)
+  - Kabul: "Yöneticiler" sekmesi (owner/admin görür; davet, rol değiştirme, kaldırma yalnızca
+    sahip + MFA); yalnızca sunucuda tanımlı sağlayıcılarla davet, aynı kiracıda aynı davet 409;
+    rol değişikliği/kaldırma o kiracıdaki oturumları hemen iptal eder, kaldırma TOTP ve kurtarma
+    kodlarını siler; son sahip korunur (sahip satırları kilitli, yarış testi), sahip kendine
+    dokunamaz; başka kiracının yöneticisi 404; MSSP kişisinin diğer kiracılardaki satırları
+    değişmez. "Dağıtım" sekmesi (owner/admin): `tenantId`, `apiBaseUrl`, jeton listesi (cihaz
+    sayısıyla), 1–365 gün jeton oluşturma (bir kez gösterilir, kopyala + Windows komut satırı),
+    iptal; yeni `admins:read`, `tokens:read`, `tokens:write` (MFA) izinleri; Origin, sıkı gövde,
+    yönetici başına hız sınırı, CLI ile aynı denetim eylemleri. Göç gerekmedi.
+  - Açık: gerçek IdP ile elle deneme; tarayıcıda elle görsel kontrol.
 
 Diğer: bağımsız pentest.

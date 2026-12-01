@@ -1,13 +1,14 @@
-// Operator CLI for a fresh installation (until the console has management screens).
+// Operator CLI: first set-up (tenant, first owner) and recovery. Day-to-day admin and enrollment
+// token management is in the console (docs/adr/0024-konsoldan-yonetici-ve-jeton-yonetimi.md).
 // Runs with the OWNER connection like the migration runner, inside the stack:
 //   docker compose -f infra/docker-compose.yml run --rm migrate node dist/admin.js <command>
 // Enrollment tokens are printed ONCE and only their SHA-256 is stored.
-import { createHash, randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { MAX_SEATS, PlanName, SEAT_WINDOW_MS, TRIAL_DAYS, TRIAL_SEATS, planState, seatAllowance } from '@sbg/contracts';
 import pg from 'pg';
 import { z } from 'zod';
 import { Role } from '../auth/rbac.js';
+import { newEnrollmentToken } from '../lib/enrollment-token.js';
 
 export const GOOGLE_ISSUER = 'https://accounts.google.com';
 const ENTRA_ISSUER = /^https:\/\/login\.microsoftonline\.com\/[0-9a-f-]{36}\/v2\.0$/;
@@ -164,8 +165,7 @@ export async function runCommand(db: Query, cmd: Command, out: (line: string) =>
       return;
     }
     case 'token:create': {
-      const token = randomBytes(32).toString('base64url');
-      const hash = createHash('sha256').update(token, 'utf8').digest();
+      const { token, hash } = newEnrollmentToken();
       const r = await db.query<{ id: string }>(
         `INSERT INTO enrollment_tokens (tenant_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(days => $3)) RETURNING id`,
         [cmd.tenantId, hash, cmd.days],

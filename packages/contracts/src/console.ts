@@ -10,7 +10,7 @@ import { MAX_DRILL_DAYS, Policy } from './policy.js';
 export const ConsoleRole = z.enum(['owner', 'admin', 'viewer']);
 export type ConsoleRole = z.infer<typeof ConsoleRole>;
 
-export const ConsolePermission = z.enum(['events:read', 'devices:read', 'reports:read', 'compliance:read', 'audit:read', 'policy:read', 'policy:write', 'devices:write', 'siem:read', 'siem:write', 'admins:manage']);
+export const ConsolePermission = z.enum(['events:read', 'devices:read', 'reports:read', 'compliance:read', 'audit:read', 'policy:read', 'policy:write', 'devices:write', 'siem:read', 'siem:write', 'admins:read', 'admins:manage', 'tokens:read', 'tokens:write']);
 export type ConsolePermission = z.infer<typeof ConsolePermission>;
 
 export const ConsoleProviders = z.object({ providers: z.array(z.enum(['entra', 'google', 'generic'])).max(3) }).strict();

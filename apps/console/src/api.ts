@@ -1,7 +1,12 @@
 // The console's only network module. Every response is parsed with the shared Zod contract;
 // anything that does not match is treated as an error and never rendered.
 import {
+  ApiError,
+  ConsoleAdmin,
+  ConsoleAdminsResponse,
   ConsoleAuditResponse,
+  ConsoleEnrollmentTokenCreated,
+  ConsoleEnrollmentTokensResponse,
   ConsoleDevicesResponse,
   ConsoleDrillsResponse,
   ConsoleExtensionsResponse,
@@ -20,6 +25,8 @@ import {
   ConsoleSiemSettings,
   ConsoleSiemTestResult,
   ConsoleTenants,
+  type ConsoleAdminInvite,
+  type ConsoleRole,
   type ConsoleSiemUpdate,
   type DeviceHealth,
   type EventType,
@@ -29,9 +36,23 @@ import {
 import type { z } from 'zod';
 
 export class ApiFailure extends Error {
-  constructor(readonly status: number) {
+  /** status 0 = the response did not match the contract; code = the API's stable error code, if any. */
+  constructor(
+    readonly status: number,
+    readonly code: string | null = null,
+  ) {
     super(`api ${status}`);
     this.name = 'ApiFailure';
+  }
+}
+
+/** Failure with the API's error code ({ error, requestId }) when the body carries one. */
+async function failure(res: Response): Promise<ApiFailure> {
+  try {
+    const body = ApiError.safeParse(await res.json());
+    return new ApiFailure(res.status, body.success ? body.data.error : null);
+  } catch {
+    return new ApiFailure(res.status);
   }
 }
 
@@ -40,7 +61,7 @@ type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 export function createApi(fetchImpl: FetchLike) {
   async function get<T extends z.ZodTypeAny>(path: string, schema: T): Promise<z.infer<T>> {
     const res = await fetchImpl(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, redirect: 'error' });
-    if (!res.ok) throw new ApiFailure(res.status);
+    if (!res.ok) throw await failure(res);
     const parsed = schema.safeParse(await res.json());
     if (!parsed.success) throw new ApiFailure(0);
     return parsed.data;
@@ -55,7 +76,7 @@ export function createApi(fetchImpl: FetchLike) {
       body: JSON.stringify(body ?? {}),
       redirect: 'error',
     });
-    if (!res.ok) throw new ApiFailure(res.status);
+    if (!res.ok) throw await failure(res);
     if (schema === null) return undefined;
     const parsed = schema.safeParse(await res.json());
     if (!parsed.success) throw new ApiFailure(0);
@@ -131,6 +152,23 @@ export function createApi(fetchImpl: FetchLike) {
     },
     rotateSiemSecret: async () => (await post('/api/v1/console/siem/rotate-secret', {}, ConsoleSiemSecret)) as ConsoleSiemSecret,
     testSiem: async () => (await post('/api/v1/console/siem/test', {}, ConsoleSiemTestResult)) as ConsoleSiemTestResult,
+    /** ADR-0024: admins of the tenant and the sign-in providers an invite can use. */
+    admins: () => get('/api/v1/console/admins', ConsoleAdminsResponse),
+    inviteAdmin: async (input: ConsoleAdminInvite) => (await post('/api/v1/console/admins', input, ConsoleAdmin)) as ConsoleAdmin,
+    setAdminRole: async (adminId: string, role: ConsoleRole) => {
+      await post(`/api/v1/console/admins/${encodeURIComponent(adminId)}/role`, { role }, null);
+    },
+    removeAdmin: async (adminId: string) => {
+      await post(`/api/v1/console/admins/${encodeURIComponent(adminId)}/remove`, {}, null);
+    },
+    /** ADR-0024: enrollment tokens (never the token itself) and the deployment values. */
+    enrollmentTokens: () => get('/api/v1/console/enrollment-tokens', ConsoleEnrollmentTokensResponse),
+    /** The response is the only time the token is ever shown. */
+    createEnrollmentToken: async (days: number) =>
+      (await post('/api/v1/console/enrollment-tokens', { days }, ConsoleEnrollmentTokenCreated)) as ConsoleEnrollmentTokenCreated,
+    revokeEnrollmentToken: async (tokenId: string) => {
+      await post(`/api/v1/console/enrollment-tokens/${encodeURIComponent(tokenId)}/revoke`, {}, null);
+    },
     logout: async () => {
       const res = await fetchImpl('/api/v1/console/auth/logout', { method: 'POST', credentials: 'same-origin', redirect: 'error' });
       if (!res.ok && res.status !== 401) throw new ApiFailure(res.status);

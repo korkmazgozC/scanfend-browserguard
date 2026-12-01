@@ -5,3 +5,4 @@ export * from './enroll.js';
 export * from './console.js';
 export * from './plan.js';
 export * from './siem.js';
+export * from './manage.js';

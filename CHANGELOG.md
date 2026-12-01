@@ -4,6 +4,21 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [Unreleased]
+
+### Added
+
+- Console management of administrators and enrolment tokens (ADR-0024). New **Admins** tab
+  (owners and admins see e-mail, sign-in provider, role, invited/active, 2FA and last sign-in;
+  owners with an MFA session invite, change roles and remove) and **Deployment** tab (tenantId,
+  apiBaseUrl, enrolment tokens with the number of devices enrolled; owners and admins create a
+  1–365 day token, shown once with copy buttons and a filled Windows script command line, and
+  revoke it). Role changes and removals sign the person out of that organisation at once and
+  removal deletes their 2FA; an organisation always keeps an owner (row locks, race-tested) and
+  owners cannot change or remove themselves. Writes check Origin and MFA, are rate limited per
+  admin and audited with the CLI's action names. New permissions `admins:read`, `tokens:read`,
+  `tokens:write`. The operator CLI stays for set-up and recovery. No migration.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added
