@@ -24,8 +24,8 @@
   "devDependencies": {
     "@lexical/plain-text": "0.53.0",
     "@playwright/test": "1.65.1",
-    "@types/chrome": "0.3.7",
-    "@types/react": "19.3.0",
+    "@types/chrome": "0.3.9",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
     "lexical": "0.53.0",
@@ -34,7 +34,7 @@
     "prosemirror-model": "1.25.13",
     "prosemirror-schema-basic": "1.2.5",
     "prosemirror-state": "1.4.4",
-    "prosemirror-view": "1.42.9",
+    "prosemirror-view": "1.44.0",
     "quill": "2.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
