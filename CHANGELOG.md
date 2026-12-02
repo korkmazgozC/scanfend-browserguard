@@ -6,6 +6,8 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-02
+
 ### Security
 
 - Pentest finding BG-001 (low): a device that holds its secret could skip the extension and store
@@ -26,6 +28,16 @@ Release notes with download instructions: `docs/releases/`.
   - With `SIEM_ALLOW_PRIVATE_NETWORKS=true`, network error codes are shown to tenants as
     `connect_failed` (detail only in the server log).
   - Device requests signed before the API process started are refused (no replay after a restart).
+- Code review of the extension:
+  - Password reuse: only a password the user typed, pasted or had autofilled by the browser is
+    checked. A page could set a value with a script, fire an input event and see from the cleared
+    field whether its guess was the corporate password. Each tab may also ask for at most 20 checks
+    a minute (`pw_rate_limited` error event).
+  - DLP: approving a warning covers the approved values only. Before, approving one TCKN let
+    another TCKN of the same count through without a warning.
+  - DLP: a paste or drop that carries only rich text (`text/html`) is scanned too.
+  - Tabs that open the same AI tool at once count as one visit in the AI usage report.
+  - The extension's message schema accepts only the file extensions the event contract accepts.
 
 ## [0.8.0] - 2026-12-01
 
