@@ -126,17 +126,20 @@ jobs:
     permissions:
       actions: read
       contents: read
+      # Read-only: lets the action read its feature flags and default CLI version (no uploads).
+      security-events: read
     steps:
       - uses: actions/checkout@v7
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
           queries: security-extended
-      # Results are not uploaded to code scanning (not enabled on the repository); the SARIF is
-      # gated below and kept as an artifact instead.
-      - uses: github/codeql-action/analyze@v3
+      # Results and the database are not uploaded to code scanning (not enabled on the
+      # repository); the SARIF is gated below and kept as an artifact instead.
+      - uses: github/codeql-action/analyze@v4
         with:
           upload: never
+          upload-database: false
           output: codeql-results
       - name: Fail on CodeQL findings not accepted in .github/codeql/accepted-findings.tsv
         run: python3 .github/codeql/gate.py codeql-results
