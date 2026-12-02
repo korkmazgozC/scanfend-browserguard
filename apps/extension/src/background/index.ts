@@ -25,12 +25,13 @@ import { ensureEnrolled } from './enroll.js';
 import { buildEvent, hostOf, registrableDomain, systemEvent } from './events.js';
 import { collectInventory } from './inventory.js';
 import { OCR_IDLE_ALARM, closeOffscreen, recogniseImage } from './ocr.js';
-import { capturePassword, isReusedPassword } from './password.js';
+import { PW_CHECKS_PER_MINUTE, capturePassword, createCheckBudget, isReusedPassword } from './password.js';
 import { currentPolicy, refreshPolicy } from './policy.js';
 import { FLUSH_THRESHOLD, enqueue, flush } from './queue.js';
 
 const ALARMS: Record<string, number> = { flush: 0.5, heartbeat: 1, policy: 5, inventory: 24 * 60 };
 const AI_VISIT_WINDOW_MS = 30 * 60_000;
+const pwBudget = createCheckBudget(PW_CHECKS_PER_MINUTE, 60_000);
 // Chrome may wake the worker with several onInstalled / storage.managed.onChanged events in a row
 // (seen as 2-13 heartbeats and up to 4 inventories within seconds of one reload).
 const BOOT_DEDUPE_MS = 10_000;
@@ -181,7 +182,15 @@ function isOwnPage(sender: chrome.runtime.MessageSender): boolean {
   return sender.url?.startsWith(chrome.runtime.getURL('')) === true;
 }
 
-async function aiVisitAllowed(senderUrl: string | undefined): Promise<boolean> {
+let aiVisitLock: Promise<unknown> = Promise.resolve();
+/** One ai_usage per host per window; serialized so tabs reporting at once count once. */
+function aiVisitAllowed(senderUrl: string | undefined): Promise<boolean> {
+  const next = aiVisitLock.then(() => aiVisitCheck(senderUrl), () => aiVisitCheck(senderUrl));
+  aiVisitLock = next.catch(() => undefined);
+  return next;
+}
+
+async function aiVisitCheck(senderUrl: string | undefined): Promise<boolean> {
   const host = hostOf(senderUrl);
   if (!host) return false;
   const visits = (await getItem('aiVisits')) ?? {};
@@ -231,7 +240,13 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       return undefined;
     case 'pwCheck': {
       const allowed = hostInList(host, policy.password.idpDomains) || hostInList(host, policy.password.allowDomains);
-      if (!policy.password.enabled || allowed) return { reuse: false };
+      const tabId = sender.tab?.id;
+      if (!policy.password.enabled || allowed || tabId === undefined) return { reuse: false };
+      const budget = pwBudget(tabId);
+      if (budget !== 'ok') {
+        if (budget === 'first_denial') await recordError('pw_rate_limited');
+        return { reuse: false };
+      }
       return { reuse: await isReusedPassword(msg.password) };
     }
     // Only web mail pages may query or grow the sender memory (ADR-0009).

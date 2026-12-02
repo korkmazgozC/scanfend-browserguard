@@ -5,8 +5,9 @@ import type { Action, EventChannel } from '@sbg/contracts';
 import { mask, type Counts } from '@sbg/detectors-tr';
 import { describeCounts, t } from '../shared/i18n.js';
 import { policyRef, reportError, sendEvent } from './bus.js';
-import { addCounts, coveredBy, detectedTypes, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, unmaskableAction, type DlpSiteKind, type Evaluation } from './dlp-core.js';
+import { addCounts, allApproved, approveValues, detectedTypes, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, unmaskableAction, type DlpSiteKind, type Evaluation } from './dlp-core.js';
 import { extractFileText } from './file-text.js';
+import { transferText } from './transfer-text.js';
 import { editableFrom, insertText, readText, replaceAll, saveSelection, type Editable } from './editing.js';
 import { isOwnUiEvent, showCard } from './ui/card.js';
 
@@ -17,8 +18,8 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
   /** Messaging apps: only the message composer is guarded (not search or other fields). */
   const composerSelector = tool.inputSelectors.join(',');
   const inScope = (el: Editable): boolean => kind === 'ai' || el.closest(composerSelector) !== null;
-  /** Counts the user explicitly approved with a reason in this page; avoids double prompts on send. */
-  let approved: Counts = {};
+  /** Values the user explicitly approved with a reason in this page; avoids double prompts on send. */
+  let approved = new Set<string>();
   /** The user approved (warn + reason) sending text too large to scan fully. */
   let approvedOversize = false;
   const bypass = { submit: false, drop: false, paste: false };
@@ -76,7 +77,7 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
       case 'warn': {
         const res = await showCard({ variant: 'warn', ...texts(ev, 'warn') });
         if (res.proceed && res.reason) {
-          approved = addCounts(approved, ev.counts);
+          approved = approveValues(approved, originalText, ev.matches);
           if (ev.oversize) approvedOversize = true;
           report('warn_override', channel, ev.counts, { reason: res.reason });
           onAllow();
@@ -105,7 +106,7 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
     }
     const target = editableFrom(e.target);
     if (kind === 'messaging' && !(target && inScope(target))) return;
-    const text = e.clipboardData.getData('text/plain');
+    const text = transferText(e.clipboardData);
     const ev = evaluate(text, policy());
     if (!ev) return;
     if (ev.action === 'monitor') return void handleText(ev, 'paste', () => undefined, () => undefined, text);
@@ -125,7 +126,7 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
   function trySubmit(e: Event, el: Editable, resend: () => void): void {
     const text = readText(el);
     const ev = evaluate(text, policy());
-    if (!ev || (coveredBy(ev.counts, approved) && (!ev.oversize || approvedOversize))) return;
+    if (!ev || (allApproved(text, ev.matches, approved) && (!ev.oversize || approvedOversize))) return;
     if (ev.action === 'monitor') return void handleText(ev, 'submit', () => undefined, () => undefined, text);
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -304,7 +305,7 @@ export function installDlp(tool: AiTool, kind: DlpSiteKind = 'ai'): void {
       });
       return;
     }
-    const text = e.dataTransfer.getData('text/plain');
+    const text = transferText(e.dataTransfer);
     const ev = evaluate(text, policy());
     if (!ev) return;
     if (ev.action === 'monitor') return void handleText(ev, 'drop', () => undefined, () => undefined, text);

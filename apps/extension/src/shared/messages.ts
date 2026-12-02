@@ -16,7 +16,7 @@ export const EventDraft = z
     channel: EventChannel.optional(),
     counts: Counts.optional(),
     overrideReason: z.string().max(200).optional(),
-    fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int().min(0) }).strict().optional(),
+    fileMeta: z.object({ ext: z.string().regex(/^[a-z0-9]{0,10}$/), sizeKb: z.number().int().min(0) }).strict().optional(),
     errorCode: z.string().max(64).optional(),
   })
   .strict();

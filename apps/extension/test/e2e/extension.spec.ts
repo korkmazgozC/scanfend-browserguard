@@ -365,6 +365,29 @@ test.describe('Password reuse', () => {
     await expect(page.locator('#i0118')).toHaveValue('');
     expect(await page.evaluate(() => (window as unknown as { submitted: number }).submitted)).toBe(0);
   });
+
+  test('a page cannot test its own guesses against the corporate password (code review)', async ({ page }) => {
+    const pw = 'Kurumsal-Sifre-2026!';
+    await page.goto('https://login.microsoftonline.com/');
+    await page.fill('#i0116', 'user@example.com');
+    await page.fill('#i0118', pw);
+    await page.click('#idSIButton9');
+    await page.waitForTimeout(2000);
+
+    await page.goto('https://evil.sbg-test.com/');
+    await page.waitForTimeout(1500);
+    const before = await cardShown(page); // a phishing warning may already be up on this look-alike
+    // The page sets the value itself and fires a synthetic input event, then submits.
+    await page.evaluate((guess) => {
+      const field = document.querySelector<HTMLInputElement>('#i0118');
+      if (!field) return;
+      field.value = guess;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }, pw);
+    await page.waitForTimeout(3000);
+    expect(await cardShown(page)).toBe(before);
+    await expect(page.locator('#i0118')).toHaveValue(pw);
+  });
 });
 
 test.describe('ClickFix warn action (ADR-0008)', () => {

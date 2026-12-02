@@ -359,6 +359,7 @@ Zorunlu kurulum kalkınca tarayıcı eklentiyi bir sonraki politika yenilemesind
 | Eklenti kurulu ama konsolda cihaz yok | `apiBaseUrl` `https://` değil, jeton süresi dolmuş/iptal, sunucuya erişim yok | `chrome://policy` değerlerini kontrol edin, yeni jeton dağıtın, güvenlik duvarında `apiBaseUrl` adresine 443 açın |
 | Politika "Hata" durumunda | JSON biçimi yanlış (Google Admin) | Her değer `{ "Value": … }` içinde olmalı |
 | E-posta sütunu boş | Tarayıcı profili kurumsal hesapla oturum açmamış | Chrome: `BrowserSignin` politikasıyla oturum açmayı zorunlu kılabilirsiniz |
+| Sunucu yeniden başladıktan sonra bazı cihazların olayları birkaç dakika gecikiyor (API logunda `before_start`) | Cihaz saati sunucudan geride; yeniden başlamadan önce imzalanmış sayılan istekler tekrar oynatmaya karşı reddedilir | Beklenen davranış: eklenti bekleyip yeniden dener, olay kaybolmaz. Cihazların saatini NTP ile eşitleyin |
 | Kurumsal TLS denetimi (SSL inspection) sonrası bağlantı yok | Proxy kendi sertifikasını sunuyor | `apiBaseUrl` alan adını TLS denetiminden muaf tutun |
 
 ## 10. SIEM aktarımı (sunucu tarafı)

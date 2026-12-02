@@ -57,3 +57,34 @@ export async function isReusedPassword(password: string, iterations = PBKDF2_ITE
   for (const x of hashes) match = constantTimeEqual(x, h) || match;
   return match;
 }
+
+/**
+ * Checks one tab may ask for per minute. A page could otherwise drive the check with values of
+ * its own and read the verdict (code review: reuse oracle); each check also costs a full PBKDF2
+ * run. Typing a password needs only a few checks (the content script debounces and caches).
+ */
+export const PW_CHECKS_PER_MINUTE = 20;
+
+export type BudgetVerdict = 'ok' | 'first_denial' | 'denied';
+
+/** Sliding-window budget per key (tab id). Kept in memory: a worker restart starts afresh. */
+export function createCheckBudget(max: number, windowMs: number, now: () => number = Date.now) {
+  const tabs = new Map<number, { hits: number[]; denied: boolean }>();
+  return (key: number): BudgetVerdict => {
+    const ts = now();
+    for (const [k, v] of tabs) {
+      v.hits = v.hits.filter((h) => ts - h < windowMs);
+      if (v.hits.length === 0 && k !== key) tabs.delete(k);
+    }
+    const entry = tabs.get(key) ?? { hits: [], denied: false };
+    tabs.set(key, entry);
+    if (entry.hits.length < max) {
+      entry.hits.push(ts);
+      entry.denied = false;
+      return 'ok';
+    }
+    if (entry.denied) return 'denied';
+    entry.denied = true;
+    return 'first_denial';
+  };
+}

@@ -2,6 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_POLICY, type Event } from '@sbg/contracts';
 import { EXT_ID, callMessageListener, installFakeChrome, type FakeChrome } from './fake-chrome.js';
+import { PW_CHECKS_PER_MINUTE, createCheckBudget } from '../src/background/password.js';
 
 const fake: FakeChrome = installFakeChrome();
 (globalThis as unknown as { __DEV__: boolean }).__DEV__ = true;
@@ -148,6 +149,45 @@ describe('events', () => {
     await callMessageListener(fake, { kind: 'event', event: { type: 'ai_usage', channel: 'page' } }, AI);
     await callMessageListener(fake, { kind: 'event', event: { type: 'ai_usage', channel: 'page' } }, AI);
     expect(queue().filter((e) => e.type === 'ai_usage')).toHaveLength(1);
+  });
+  it('counts one visit when several tabs report at once (code review)', async () => {
+    fake.store.aiVisits = {};
+    fake.store.queue = [];
+    const msg = { kind: 'event', event: { type: 'ai_usage', channel: 'page' } };
+    await Promise.all([1, 2, 3].map((id) => callMessageListener(fake, msg, { ...AI, tab: { id } })));
+    expect(queue().filter((e) => e.type === 'ai_usage')).toHaveLength(1);
+  });
+});
+
+describe('password check budget (code review: reuse oracle)', () => {
+  it('allows a fixed number of checks per tab per window', () => {
+    let now = 0;
+    const take = createCheckBudget(2, 60_000, () => now);
+    expect(take(1)).toBe('ok');
+    expect(take(1)).toBe('ok');
+    expect(take(1)).toBe('first_denial');
+    expect(take(1)).toBe('denied');
+    expect(take(2)).toBe('ok'); // other tabs are independent
+    now = 60_000;
+    expect(take(1)).toBe('ok');
+    expect(take(1)).toBe('ok');
+    expect(take(1)).toBe('first_denial');
+  });
+  it('stops checking after too many checks from one tab and records one error', async () => {
+    await callMessageListener(fake, { kind: 'pwCapture', password: PASSWORD }, IDP);
+    const captured = fake.store.pwHashes;
+    fake.store.pwHashes = []; // cheap checks while the budget is used up
+    const SPAM = { id: EXT_ID, url: 'https://spam.example.org/', tab: { id: 77 } };
+    for (let i = 0; i < PW_CHECKS_PER_MINUTE; i++) await callMessageListener(fake, { kind: 'pwCheck', password: `guess-${i}` }, SPAM);
+    fake.store.pwHashes = captured;
+    fake.store.queue = [];
+    expect(await callMessageListener(fake, { kind: 'pwCheck', password: PASSWORD }, SPAM)).toEqual({ reuse: false });
+    expect(await callMessageListener(fake, { kind: 'pwCheck', password: PASSWORD }, SPAM)).toEqual({ reuse: false });
+    expect(queue().filter((e) => e.type === 'error' && e.errorCode === 'pw_rate_limited')).toHaveLength(1);
+  });
+  it('answers no check that does not come from a tab', async () => {
+    await callMessageListener(fake, { kind: 'pwCapture', password: PASSWORD }, IDP);
+    expect(await callMessageListener(fake, { kind: 'pwCheck', password: PASSWORD }, { id: EXT_ID, url: 'https://evil-login.example.net/' })).toEqual({ reuse: false });
   });
 });
 

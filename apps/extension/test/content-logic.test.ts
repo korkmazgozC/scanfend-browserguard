@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { trimQueue } from '../src/background/queue.js';
 import { buildRules, matchBlocked } from '../src/background/dnr.js';
 import { MAX_HOOK_TEXT, createRateLimiter, parseHookDetail } from '../src/content/clickfix-bridge.js';
-import { DLP_MAX_CHARS, addCounts, coveredBy, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, unmaskableAction } from '../src/content/dlp-core.js';
-import { pageRole } from '../src/content/password.js';
+import { DLP_MAX_CHARS, MAX_APPROVED_VALUES, addCounts, allApproved, approveValues, dlpPolicyFor, evaluate, fileExt, isScannableFile, stricter, unmaskableAction } from '../src/content/dlp-core.js';
+import { createTypedTracker, pageRole } from '../src/content/password.js';
 import { collectSignals, isOfficialHost, scoreLookalike, PHISHING_THRESHOLD } from '../src/content/phishing.js';
 import { ContentMessage } from '../src/shared/messages.js';
 import { isSuspiciousCommand, looksLikeClickfixInstructions } from '../src/shared/clickfix-patterns.js';
@@ -62,13 +62,32 @@ describe('dlp-core', () => {
     expect(evaluate(huge, withActions({}, 'monitor_only'))).toMatchObject({ action: 'monitor', oversize: true });
     expect(evaluate(huge, { ...DEFAULT_POLICY, dlp: { ...DEFAULT_POLICY.dlp, enabled: false } })).toBeUndefined();
   });
-  it('tracks approved counts', () => {
-    const a = addCounts({ tckn: 1 }, { tckn: 1, iban: 1 });
-    expect(a).toEqual({ tckn: 2, iban: 1 });
-    expect(coveredBy({ tckn: 2 }, a)).toBe(true);
-    expect(coveredBy({ tckn: 3 }, a)).toBe(false);
+  it('adds counts', () => {
+    expect(addCounts({ tckn: 1 }, { tckn: 1, iban: 1 })).toEqual({ tckn: 2, iban: 1 });
     expect(stricter('warn', 'block')).toBe('block');
     expect(stricter('mask', 'warn')).toBe('mask');
+  });
+  it('an approval covers the approved values only, not other values of the same type (code review)', () => {
+    const first = 'TC 20433218148';
+    const ev = evaluate(first, withActions({ tckn: 'warn' }));
+    if (!ev) throw new Error('expected a detection');
+    const approved = approveValues(new Set<string>(), first, ev.matches);
+    const same = evaluate('kimlik: 20433218148 tekrar', withActions({ tckn: 'warn' }));
+    const other = evaluate('TC 70013389034', withActions({ tckn: 'warn' }));
+    const both = evaluate('TC 20433218148 ve 70013389034', withActions({ tckn: 'warn' }));
+    expect(same && allApproved('kimlik: 20433218148 tekrar', same.matches, approved)).toBe(true);
+    expect(other && allApproved('TC 70013389034', other.matches, approved)).toBe(false);
+    expect(both && allApproved('TC 20433218148 ve 70013389034', both.matches, approved)).toBe(false);
+  });
+  it('keeps at most MAX_APPROVED_VALUES approvals, the newest ones', () => {
+    let approved = new Set<string>();
+    let last = '';
+    for (let i = 0; i < MAX_APPROVED_VALUES + 5; i++) {
+      last = String(10_000_000_000 + i);
+      approved = approveValues(approved, last, [{ type: 'tckn', start: 0, end: last.length }]);
+    }
+    expect(approved.size).toBe(MAX_APPROVED_VALUES);
+    expect(allApproved(last, [{ type: 'tckn', start: 0, end: last.length }], approved)).toBe(true);
   });
   it('classifies files', () => {
     expect(fileExt('Müşteri.Listesi.CSV')).toBe('csv');
@@ -86,6 +105,13 @@ describe('message schema', () => {
     expect(ContentMessage.safeParse({ kind: 'event', event: { type: 'dlp', domain: 'x.com' } }).success).toBe(false);
     expect(ContentMessage.safeParse({ kind: 'event', event: { type: 'heartbeat' } }).success).toBe(false);
     expect(ContentMessage.safeParse({ kind: 'pwCheck', password: '' }).success).toBe(false);
+  });
+  it('accepts only the file extensions the event contract accepts (code review)', () => {
+    const draft = (ext: string) => ({ kind: 'event', event: { type: 'dlp', action: 'block', channel: 'file', fileMeta: { ext, sizeKb: 1 } } });
+    expect(ContentMessage.safeParse(draft('pdf')).success).toBe(true);
+    expect(ContentMessage.safeParse(draft('')).success).toBe(true);
+    expect(ContentMessage.safeParse(draft('PDF')).success).toBe(false);
+    expect(ContentMessage.safeParse(draft('tar.gz')).success).toBe(false);
   });
 });
 
@@ -163,6 +189,26 @@ describe('password page role', () => {
     expect(pageRole('login.microsoftonline.com', p)).toBe('idp');
     expect(pageRole('portal.intranet.example.com', p)).toBe('allowed');
     expect(pageRole('login.microsoftonline.com.evil.tr', p)).toBe('other');
+  });
+});
+
+describe('password typed tracker (code review: reuse oracle)', () => {
+  it('checks only a value the user typed, never one a page script set', () => {
+    const tracker = createTypedTracker();
+    const field = { value: 'Parola-1234' };
+    tracker.note(field, false); // synthetic input event dispatched by the page
+    expect(tracker.isTyped(field)).toBe(false);
+    tracker.note(field, true);
+    expect(tracker.isTyped(field)).toBe(true);
+    field.value = 'Parola-12345'; // changed by a page script afterwards
+    expect(tracker.isTyped(field)).toBe(false);
+    expect(tracker.isTyped({ value: 'x' })).toBe(false);
+  });
+  it('an empty field is never a typed password', () => {
+    const tracker = createTypedTracker();
+    const field = { value: '' };
+    tracker.note(field, true);
+    expect(tracker.isTyped(field)).toBe(false);
   });
 });
 

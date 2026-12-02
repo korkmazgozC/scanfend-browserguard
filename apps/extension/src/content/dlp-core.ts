@@ -21,9 +21,36 @@ export function detectedTypes(counts: Counts): DataType[] {
   return (Object.keys(counts) as DataType[]).filter((k) => (counts[k] ?? 0) > 0);
 }
 
-/** True when every detected count is covered by what the user already approved. */
-export function coveredBy(counts: Counts, approved: Counts): boolean {
-  return detectedTypes(counts).every((k) => (counts[k] ?? 0) <= (approved[k] ?? 0));
+/** Values the user may approve in one page before the oldest approvals are forgotten. */
+export const MAX_APPROVED_VALUES = 500;
+
+/** A detected value as a key: its type and its characters without spaces, dashes or case. */
+function valueKey(text: string, m: Match): string {
+  return `${m.type}:${text.slice(m.start, m.end).replace(/[\s-]/g, '').toLowerCase()}`;
+}
+
+/**
+ * Remembers the values the user approved (warn + reason). Kept only in the content script's
+ * memory: an approval covers those values, never other values of the same type (code review).
+ */
+export function approveValues(approved: ReadonlySet<string>, text: string, matches: readonly Match[]): Set<string> {
+  const next = new Set(approved);
+  for (const m of matches) {
+    const k = valueKey(text, m);
+    next.delete(k); // re-insert as the newest
+    next.add(k);
+  }
+  while (next.size > MAX_APPROVED_VALUES) {
+    const oldest = next.values().next().value;
+    if (oldest === undefined) break;
+    next.delete(oldest);
+  }
+  return next;
+}
+
+/** True when every detected value was approved before. */
+export function allApproved(text: string, matches: readonly Match[], approved: ReadonlySet<string>): boolean {
+  return matches.every((m) => approved.has(valueKey(text, m)));
 }
 
 export function addCounts(a: Counts, b: Counts): Counts {

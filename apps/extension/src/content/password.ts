@@ -22,16 +22,26 @@ export function pageRole(host: string, policy: Policy): PageRole {
   return 'other';
 }
 
-function filledPasswordField(scope: ParentNode = document): HTMLInputElement | undefined {
-  for (const el of Array.from(scope.querySelectorAll('input[type="password"]'))) {
-    if (el instanceof HTMLInputElement && el.value.length > 0) return el;
-  }
-  return undefined;
-}
-
 function clearField(el: HTMLInputElement): void {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, '');
   el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * Remembers, per field, the last value the user put there with a real (trusted) input event:
+ * typing, pasting, the browser's own autofill. Only such a value is checked, so a page cannot
+ * set a guess and read the verdict (code review: reuse oracle). Kept only in this world's memory.
+ */
+export function createTypedTracker() {
+  const typed = new WeakMap<object, string>();
+  return {
+    note(field: { value: string }, trusted: boolean): void {
+      if (trusted) typed.set(field, field.value);
+    },
+    isTyped(field: { value: string }): boolean {
+      return field.value.length > 0 && typed.get(field) === field.value;
+    },
+  };
 }
 
 export function installPasswordGuard(host: string): void {
@@ -40,6 +50,14 @@ export function installPasswordGuard(host: string): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let blockedValue: string | undefined;
   let bypass = false;
+  const tracker = createTypedTracker();
+
+  function typedPasswordField(scope: ParentNode = document): HTMLInputElement | undefined {
+    for (const el of Array.from(scope.querySelectorAll('input[type="password"]'))) {
+      if (el instanceof HTMLInputElement && tracker.isTyped(el)) return el;
+    }
+    return undefined;
+  }
 
   const role = () => (policyRef.current.password.enabled ? pageRole(host, policyRef.current) : 'allowed');
   // monitor_only (trial / Shadow AI report): reuse is recorded, never blocked or shown (S4-03).
@@ -68,12 +86,16 @@ export function installPasswordGuard(host: string): void {
 
   // Check while typing (debounced) so the verdict is usually ready before submit.
   function onInput(e: Event): void {
-    if (role() !== 'other' || !(e.target instanceof HTMLInputElement) || e.target.type !== 'password') return;
+    if (!(e.target instanceof HTMLInputElement) || e.target.type !== 'password') return;
     const field = e.target;
+    tracker.note(field, e.isTrusted);
+    // A value set by a script (also our own clearField) is never checked.
+    if (!e.isTrusted || role() !== 'other') return;
     if (timer) clearTimeout(timer);
     if (field.value.length < MIN_LENGTH) return;
     timer = setTimeout(() => {
       const value = field.value;
+      if (!tracker.isTyped(field)) return;
       check(field)
         .then(async (reuse) => {
           if (reuse && field.value === value) await onReuse(field, value);
@@ -85,7 +107,9 @@ export function installPasswordGuard(host: string): void {
   function onSubmitAttempt(e: Event, resend: () => void): void {
     if (bypass || isOwnUiEvent(e)) return;
     const scope = e.target instanceof Element ? (e.target.closest('form') ?? document) : document;
-    const field = filledPasswordField(scope) ?? filledPasswordField();
+    // Only a password the user typed is checked; a value set by a page script is let through
+    // (checking it would tell the page whether its guess is the corporate password).
+    const field = typedPasswordField(scope) ?? typedPasswordField();
     if (!field) return;
     const r = role();
     if (r === 'idp') {
