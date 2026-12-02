@@ -185,6 +185,14 @@ yok. Oturum, MFA, rol matrisi (100 istek), kurum izolasyonu, MSSP geçişi, CSRF
 SIEM SSRF beklendiği gibi. Ayrıntı ve tekrar komutu: `PENTEST-KONSOL-PLANI.md` §5. Kod incelemesi
 turlarında (API ve eklenti) bulunanlar 0.8.1'de kapatıldı (CHANGELOG).
 
+**Tam kapsam turu (03.12.2026, yerel Docker yığını, gri + beyaz kutu + aktif tarama):** bütün
+yüzeyler (cihaz API'si, konsol, OIDC, MFA, SIEM, yönetim, MSSP, eklenti, altyapı), bulgu yok.
+BG-001 düzeltmesi canlı doğrulandı (gerekçe veritabanında maskeli). Aktif tarama: 50 istek, 0
+gözlem. Kalan tek gözlem bilinçli bırakılan 401/404 farkı. Kapsam sınırı: yığında yalnızca
+Google girişi tanımlı olduğundan kimlikli konsol oturumu canlı kurulamadı; konsol katmanı kod
+incelemesiyle değerlendirildi. Canlı kimlikli konsol testi için `PENTEST-KONSOL-PLANI.md` §1'deki
+sahte IdP ortamı kullanılır (02.12.2026'da 44 vaka otomatik koşuldu).
+
 ### §7 Zafiyet bildirimi
 
 `/.well-known/security.txt`: `Contact` ve `Preferred-Languages` vardı. Şimdi `Expires` da var
