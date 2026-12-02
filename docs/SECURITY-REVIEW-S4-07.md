@@ -180,6 +180,11 @@ yeniden maskeler, katalog dışı `aiTool` düşürülür, `aiTool`/`errorCode` 
 eder. Bilinçli bırakılan: kimliksiz isteğe 404 yerine 401 (uç varlığı açık kaynak kodda zaten
 görünür). Sıradaki tur: konsol oturumu, RBAC ve MSSP kiracı geçişi (IdP girişi kapsamda).
 
+**Konsol yetkilendirme turu (02.12.2026, yerel, gri kutu, sahte IdP):** 44 vaka (K1–K8), bulgu
+yok. Oturum, MFA, rol matrisi (100 istek), kurum izolasyonu, MSSP geçişi, CSRF, iş mantığı ve
+SIEM SSRF beklendiği gibi. Ayrıntı ve tekrar komutu: `PENTEST-KONSOL-PLANI.md` §5. Kod incelemesi
+turlarında (API ve eklenti) bulunanlar 0.8.1'de kapatıldı (CHANGELOG).
+
 ### §7 Zafiyet bildirimi
 
 `/.well-known/security.txt`: `Contact` ve `Preferred-Languages` vardı. Şimdi `Expires` da var

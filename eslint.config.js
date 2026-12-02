@@ -74,4 +74,9 @@ export default tseslint.config(
     files: ['scripts/**', '**/*.config.{js,ts,mjs}', 'apps/extension/build.mjs', 'apps/extension/tools/**', 'apps/api/test/dev/*.mjs'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly', Buffer: 'readonly' } },
   },
+  {
+    // Console pentest scripts (docs/PENTEST-KONSOL-PLANI.md): Node, local dev stack only.
+    files: ['apps/api/test/dev/pentest/*.mjs'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly', Buffer: 'readonly', fetch: 'readonly', setTimeout: 'readonly' } },
+  },
 );

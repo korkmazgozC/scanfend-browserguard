@@ -9,10 +9,12 @@ import { OpenIdService } from '../../src/auth/oidc.js';
 import { PgConsoleStore } from '../../src/db/console-store.js';
 import { PgManageStore } from '../../src/db/manage-store.js';
 import { createPool } from '../../src/db/pool.js';
+import { PgSiemStore } from '../../src/db/siem-store.js';
 import { PgStore } from '../../src/db/store.js';
 import { loggerOptions } from '../../src/lib/logger.js';
 import { sealSecret } from '../../src/lib/secret-box.js';
 import { buildServer } from '../../src/server.js';
+import { createTransports } from '../../src/siem/transport.js';
 import { startFakeIdp } from '../helpers/fake-oidc.js';
 
 const ownerUrl = process.env['SBG_DEV_OWNER_URL'];
@@ -151,6 +153,8 @@ const app = buildServer({
     oidc: new OpenIdService([{ id: 'generic', kind: 'generic', issuer: idp.issuer, clientId: idp.clientId, clientSecret: idp.clientSecret, allowInsecureIssuer: true }]),
     publicOrigin: CONSOLE_ORIGIN,
     manage: { store: new PgManageStore(pool), providers: [{ id: 'generic', issuer: idp.issuer }] },
+    // Production rules: private networks refused (ADR-0021), as SIEM_ALLOW_PRIVATE_NETWORKS=false.
+    siem: { store: new PgSiemStore(pool), transports: createTransports({ allowPrivate: false }), allowPrivate: false },
   },
 });
 await app.listen({ port: 3000, host: '127.0.0.1' });
