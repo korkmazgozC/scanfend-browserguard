@@ -14,6 +14,18 @@ Release notes with download instructions: `docs/releases/`.
   digits, checksum or not), an `aiTool` key outside the server's catalog is dropped, and `aiTool`
   and `errorCode` accept only code characters (`/^[A-Za-z0-9_.:-]{1,64}$/`). The extension
   normalises its own error codes to the same set. Events already stored are not rewritten.
+- Code review of the API after the pentest:
+  - dlp/ai_usage events keep only catalog (or messaging) domains, ai_usage events without a catalog
+    tool are rejected, extension names are masked like a reason and `fileMeta.ext` accepts only
+    letters and digits (the extension strips other characters).
+  - The audit log page verifies the hash chain once a minute per tenant instead of on every page.
+  - Removed admins keep their e-mail in audit, policy history, KVKK pack and SIEM settings
+    (migration 0011, `former_admins` + `admin_emails` view).
+  - Entra: an e-mail with `xms_edov=false` is refused and guest UPNs (`#EXT#`) are not used to
+    claim an invite.
+  - With `SIEM_ALLOW_PRIVATE_NETWORKS=true`, network error codes are shown to tenants as
+    `connect_failed` (detail only in the server log).
+  - Device requests signed before the API process started are refused (no replay after a restart).
 
 ## [0.8.0] - 2026-12-01
 

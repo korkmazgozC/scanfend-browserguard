@@ -36,7 +36,11 @@ export interface ConsoleDeps {
   store: ConsoleStore;
   sessionAuth: preHandlerAsyncHookHandler;
   sameOrigin: preHandlerAsyncHookHandler;
+  now: () => number;
 }
+
+/** audit_log_verify() scans the tenant's whole chain: its result is reused for this long. */
+export const AUDIT_VERIFY_TTL_MS = 60_000;
 
 const AI_CATALOG_KEYS = new Set(AI_CATALOG.map((t) => t.key));
 
@@ -78,6 +82,17 @@ export function toConsoleEvent(row: EventRow): ConsoleEvent {
 export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
   const auth = deps.sessionAuth;
   const writablePlan = requireWritablePlan(deps.store);
+  // Per tenant: paging through the audit log (or a loop of requests) verifies the chain once a minute.
+  const verified = new Map<string, { at: number; brokenAt: number | null }>();
+  const chainBrokenAt = async (tenantId: string): Promise<number | null> => {
+    const t = deps.now();
+    const hit = verified.get(tenantId);
+    if (hit !== undefined && t - hit.at < AUDIT_VERIFY_TTL_MS) return hit.brokenAt;
+    const brokenAt = await deps.store.auditChainBrokenAt(tenantId);
+    if (verified.size >= 10_000) verified.clear();
+    verified.set(tenantId, { at: t, brokenAt });
+    return brokenAt;
+  };
 
   app.get('/api/v1/console/me', { preHandler: auth }, async (request) => {
     const admin = requireAdmin(request);
@@ -167,7 +182,7 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
         target: r.target,
       })),
       next: rows.length > limit && last !== undefined ? { beforeSeq: last.seq } : null,
-      chainBrokenAt: await deps.store.auditChainBrokenAt(admin.tenantId),
+      chainBrokenAt: await chainBrokenAt(admin.tenantId),
     });
   });
 

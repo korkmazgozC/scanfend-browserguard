@@ -69,8 +69,22 @@ describe('device HMAC authentication', () => {
   });
 
   it('accepts skew inside the window', async () => {
-    const res = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, ts: Date.now() - CLOCK_SKEW_MS + 10_000 });
-    expect(res.statusCode).toBe(200);
+    // A server that started earlier than the window (requests signed before a start are refused).
+    let t = Date.now();
+    const running = buildServer({ store, secretKey: key, now: () => t });
+    await running.ready();
+    t += 2 * CLOCK_SKEW_MS;
+    try {
+      const res = await signedInject(running, { method: 'GET', url: '/api/v1/policy', ...device, ts: t - CLOCK_SKEW_MS + 10_000 });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      await running.close();
+    }
+  });
+
+  it('refuses requests signed before the server started (no replay after a restart)', async () => {
+    const before = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, ts: Date.now() - 60_000 });
+    expect(before.statusCode).toBe(401);
   });
 
   it('rejects a revoked or unknown device with 401', async () => {

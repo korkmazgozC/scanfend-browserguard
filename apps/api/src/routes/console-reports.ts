@@ -1,4 +1,6 @@
-// Shadow AI report (S4-03) and KVKK evidence pack (ADR-0012) downloads. Every role may download (counts only, no personal data);
+// Shadow AI report (S4-03): every role (`reports:read`), counts per tool and user count, no content.
+// KVKK evidence pack (ADR-0012): owner and admin only (`compliance:read`); it names the admins who
+// changed the policy. Both stop when the plan is expired;
 // each download is written to the audit log. Tenant from the session; RLS applies.
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';

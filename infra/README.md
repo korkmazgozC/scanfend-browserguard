@@ -84,6 +84,8 @@ pnpm --filter @sbg/console build          # apps/console/dist
 #   SBG_OIDC_ENTRA_ISSUER=https://login.microsoftonline.com/<dizin-kimliği>/v2.0
 #   SBG_OIDC_ENTRA_CLIENT_ID=...  SBG_OIDC_ENTRA_CLIENT_SECRET=...
 #   (veya SBG_OIDC_GOOGLE_CLIENT_ID / SBG_OIDC_GOOGLE_CLIENT_SECRET)
+#   Entra uygulamasında "Token configuration → Add optional claim → ID → xms_edov" ekleyin:
+#   e-posta alanı doğrulanmamış hesaplar daveti alamaz (docs/SECURITY.md, nOAuth satırı).
 docker compose -f infra/docker-compose.yml up -d --build
 ```
 

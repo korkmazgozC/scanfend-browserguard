@@ -22,7 +22,11 @@ async function main(): Promise<void> {
             store: new PgConsoleStore(pool),
             oidc: new OpenIdService(config.console.providers),
             publicOrigin: config.console.publicOrigin,
-            siem: { store: new PgSiemStore(pool), transports: createTransports({ allowPrivate: config.siemAllowPrivateNetworks }) },
+            siem: {
+              store: new PgSiemStore(pool),
+              transports: createTransports({ allowPrivate: config.siemAllowPrivateNetworks }),
+              allowPrivate: config.siemAllowPrivateNetworks,
+            },
             manage: { store: new PgManageStore(pool), providers: config.console.providers.map((p) => ({ id: p.kind, issuer: p.issuer })) },
           },
         }

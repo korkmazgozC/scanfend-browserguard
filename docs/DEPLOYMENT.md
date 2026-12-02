@@ -397,6 +397,9 @@ veya yönetici, iki adımlı doğrulamayla). Sunucuda operatörün yapacakları:
    Bu ayar açıkken de belirtilmemiş (`0.0.0.0`, `::`), çok noktaya yayın ve bulut meta veri
    adresleri (`169.254.169.254` vb.) her zaman reddedilir. Barındırılan (çok kiracılı) hizmette
    bu ayarı açmayın: bir kiracı yöneticisinin sunucunun iç ağına bağlantı açmasına izin verir.
+   Ayar açıkken konsol, ağ düzeyindeki hata kodlarını (`dns_failed`, `timeout`, `tls_failed`,
+   `http_*`) kiracıya `connect_failed` olarak gösterir; ayrıntı yalnızca sunucu günlüğündedir
+   (`docker compose … logs api siem`). Böylece hata kodlarından iç ağ taranamaz.
 
 4. **Sertifika:** Syslog hedefinin sertifikası her zaman doğrulanır (TLS 1.2+, ad eşleşmesi).
    Kurum içi bir CA kullanılıyorsa CA sertifikasını (PEM) konsoldaki "Özel CA sertifikası"

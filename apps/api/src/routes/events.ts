@@ -1,4 +1,4 @@
-import { AI_CATALOG } from '@sbg/ai-catalog';
+import { AI_CATALOG, catalogDomain, messagingDomain } from '@sbg/ai-catalog';
 import { CLOCK_SKEW_MS, DATA_TYPES, Event, MAX_BATCH } from '@sbg/contracts';
 import { redactReason } from '@sbg/detectors-tr';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
@@ -33,17 +33,32 @@ function parseIncomingEvent(raw: unknown): Event | undefined {
   return sanitize(parsed.data);
 }
 
+/** dlp and ai_usage events only ever come from catalogued AI tools or messaging apps (ADR-0011). */
+function isCatalogDomain(domain: string): boolean {
+  return catalogDomain(domain) === domain || messagingDomain(domain) === domain;
+}
+
 /**
  * Defence in depth (pentest finding BG-001): a device holding its secret can skip the extension,
- * so the server repeats the extension's own rules. The reason is masked again, and an AI tool key
- * this server's catalog does not know (a newer extension, or a crafted request) is dropped.
+ * so the server repeats the extension's own rules. The reason is masked again; an AI tool key this
+ * server's catalog does not know (a newer extension, or a crafted request) is dropped, and so is a
+ * non-catalog domain on dlp/ai_usage events. Other event types keep their registrable domain
+ * (a phishing domain is the point of the event).
  */
-function sanitize(event: Event): Event {
-  const { aiTool, overrideReason, ...rest } = event;
+function sanitize(event: Event): Event | undefined {
+  const { aiTool, overrideReason, domain, extensions, ...rest } = event;
+  const tool = aiTool !== undefined && KNOWN_AI_TOOLS.has(aiTool) ? aiTool : undefined;
+  const catalogOnly = event.type === 'dlp' || event.type === 'ai_usage';
+  // An ai_usage event names a catalogued tool by definition; without one it carries nothing.
+  if (event.type === 'ai_usage' && tool === undefined) return undefined;
+  const keepDomain = domain !== undefined && (!catalogOnly || isCatalogDomain(domain));
   return {
     ...rest,
-    ...(aiTool !== undefined && KNOWN_AI_TOOLS.has(aiTool) ? { aiTool } : {}),
+    ...(tool !== undefined ? { aiTool: tool } : {}),
+    ...(keepDomain ? { domain } : {}),
     ...(overrideReason !== undefined ? { overrideReason: redactReason(overrideReason) } : {}),
+    // Extension names come from other publishers; long digit runs are masked like a reason.
+    ...(extensions !== undefined ? { extensions: extensions.map((x) => ({ ...x, name: redactReason(x.name) })) } : {}),
   };
 }
 

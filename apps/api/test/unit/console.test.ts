@@ -8,6 +8,7 @@ import { OpenIdService, emailFromClaims } from '../../src/auth/oidc.js';
 import { base32Decode, stepOf, totpAt } from '../../src/auth/totp.js';
 import { PERMISSIONS, can, permissionsOf, type Role } from '../../src/auth/rbac.js';
 import { loadConfig } from '../../src/config.js';
+import { AUDIT_VERIFY_TTL_MS } from '../../src/routes/console.js';
 import { buildServer } from '../../src/server.js';
 import { parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
 import { FakeConsoleStore } from '../helpers/fake-console-store.js';
@@ -51,6 +52,15 @@ describe('emailFromClaims', () => {
     expect(emailFromClaims('entra', { ...base, email: 'a@x.test' })).toBe('a@x.test');
     expect(emailFromClaims('entra', { ...base, preferred_username: 'u@x.test' })).toBe('u@x.test');
     expect(emailFromClaims('entra', { ...base, preferred_username: 'not-an-email' })).toBeNull();
+  });
+  it('entra: refuses an e-mail Entra marks unverified and guest UPNs (code review, nOAuth class)', () => {
+    expect(emailFromClaims('entra', { ...base, email: 'a@x.test', xms_edov: true })).toBe('a@x.test');
+    expect(emailFromClaims('entra', { ...base, email: 'a@x.test', xms_edov: false })).toBeNull();
+    expect(emailFromClaims('entra', { ...base, email: 'a@x.test', xms_edov: '0' })).toBeNull();
+    expect(emailFromClaims('entra', { ...base, email: 'a@x.test', xms_edov: 'false' })).toBeNull();
+    // An unverified e-mail does not fall back to the UPN either.
+    expect(emailFromClaims('entra', { ...base, email: 'a@x.test', xms_edov: false, preferred_username: 'a@x.test' })).toBeNull();
+    expect(emailFromClaims('entra', { ...base, preferred_username: 'a_x.test#EXT#@host.onmicrosoft.com' })).toBeNull();
   });
 });
 
@@ -976,8 +986,24 @@ describe('console API', () => {
       expect(p2.entries).toHaveLength(2);
       expect(p2.entries.every((e) => e.seq < Number(cursor))).toBe(true);
       store.brokenChains.set(A, 3);
+      // The verification is cached per tenant for a minute (it scans the whole chain).
+      const cached = await app.inject({ method: 'GET', url: '/api/v1/console/audit', headers: asAdmin(session) });
+      expect(cached.json<{ chainBrokenAt: number | null }>().chainBrokenAt).toBeNull();
+      now += AUDIT_VERIFY_TTL_MS + 1;
       const broken = await app.inject({ method: 'GET', url: '/api/v1/console/audit', headers: asAdmin(session) });
       expect(broken.json<{ chainBrokenAt: number | null }>().chainBrokenAt).toBe(3);
+    });
+
+    it('verifies the chain once per tenant and minute however many pages are read (pentest review)', async () => {
+      const session = await sessionFor('viewer');
+      let calls = 0;
+      const original = store.auditChainBrokenAt.bind(store);
+      store.auditChainBrokenAt = async (tenantId: string) => {
+        calls += 1;
+        return original(tenantId);
+      };
+      for (let i = 0; i < 10; i++) await app.inject({ method: 'GET', url: '/api/v1/console/audit', headers: asAdmin(session) });
+      expect(calls).toBe(1);
     });
 
     it('rejects unknown or invalid params and requires a session', async () => {

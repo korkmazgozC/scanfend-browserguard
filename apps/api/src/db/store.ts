@@ -150,7 +150,8 @@ export class PgStore implements Store {
       const usageTools: string[] = [];
       const usageTs: string[] = [];
       for (const e of usage) {
-        const tool = e.aiTool ?? e.domain;
+        // Catalog key only (the route drops ai_usage events without one).
+        const tool = e.aiTool;
         if (tool === undefined) continue;
         usageTools.push(tool);
         usageTs.push(e.ts);

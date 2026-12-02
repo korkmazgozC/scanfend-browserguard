@@ -213,6 +213,11 @@ export class PgManageStore implements ManageStore {
       await this.revokeSessions(c, tenantId, targetAdminId);
       await c.query('DELETE FROM admin_recovery_codes WHERE tenant_id = $1 AND admin_id = $2', [tenantId, targetAdminId]);
       await c.query('DELETE FROM admin_totp WHERE tenant_id = $1 AND admin_id = $2', [tenantId, targetAdminId]);
+      // Keep the e-mail for the audit trail (migration 0011): earlier entries still name the person.
+      await c.query('INSERT INTO former_admins (id, tenant_id, email) SELECT id, tenant_id, email FROM admins WHERE tenant_id = $1 AND id = $2', [
+        tenantId,
+        targetAdminId,
+      ]);
       await c.query('DELETE FROM admins WHERE tenant_id = $1 AND id = $2', [tenantId, targetAdminId]);
       await c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, $2, 'admin.remove', $3)", [
         tenantId,

@@ -118,7 +118,7 @@ export const Event = z.object({
   channel: z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation', 'copy']).optional(),
   counts: z.record(z.enum(['tckn', 'vkn', 'iban', 'card', 'email_bulk', 'phone_bulk', 'secret']), z.number().int().min(0).max(10000)).optional(),
   overrideReason: z.string().max(200).optional(), // gerekçe; redactReason ile cihazda ve sunucuda maskelenir
-  fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int() }).optional(),
+  fileMeta: z.object({ ext: z.string().regex(/^[a-z0-9]{0,10}$/), sizeKb: z.number().int() }).optional(),
   extensions: z.array(z.object({
     id: z.string().max(64), name: z.string().max(128), version: z.string().max(32),
     permissions: z.array(z.string().max(128)).max(100), installType: z.string().max(32),
@@ -198,6 +198,7 @@ console_sessions(id_hash, tenant_id, admin_id, mfa, idp_mfa, created_at, expires
 admin_totp(admin_id, tenant_id, secret_enc, confirmed_at, last_step)   -- AES-256-GCM, ADR-0007
 admin_recovery_codes(admin_id, tenant_id, code_hash, used_at)   -- sadece SHA-256 özeti
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
+former_admins(id, tenant_id, email, removed_at)   -- 0011: kaldırılan yöneticinin e-postası; admin_emails görünümü (admins ∪ former_admins, security_invoker) denetim/politika/SIEM "kim" sütunlarını besler
 tenant_plans(tenant_id, plan, seat_limit, starts_at, ends_at, updated_at)   -- ADR-0014; sbg_app yalnızca SELECT, satır yoksa sınırsız
 -- koltuk = kullanıcı: tenant_active_seats(), tenant_user_has_seat() (0008)
 siem_settings(tenant_id, webhook_enabled, webhook_url, webhook_secret_enc, syslog_enabled, syslog_host, syslog_port,

@@ -33,6 +33,27 @@ export interface ConsoleSiemDeps {
   /** Per-tenant limiter for test deliveries. */
   testLimiter: RateLimiter;
   now: () => number;
+  /**
+   * SIEM_ALLOW_PRIVATE_NETWORKS: targets may be on the operator's own network. A tenant admin must
+   * not learn from error codes which internal hosts and ports exist, so every network-level code
+   * is shown to the tenant (response, status, audit log) as connect_failed; the log keeps detail.
+   */
+  allowPrivate?: boolean;
+}
+
+const NETWORK_CODES: ReadonlySet<SiemErrorCode> = new Set<SiemErrorCode>([
+  'dns_failed',
+  'connect_failed',
+  'timeout',
+  'tls_failed',
+  'http_redirect',
+  'http_client_error',
+  'http_server_error',
+]);
+
+/** The error code a tenant may see (see ConsoleSiemDeps.allowPrivate). */
+export function tenantErrorCode(code: SiemErrorCode, allowPrivate: boolean): SiemErrorCode {
+  return allowPrivate && NETWORK_CODES.has(code) ? 'connect_failed' : code;
 }
 
 const EmptyBody = z.union([z.undefined(), z.null(), z.object({}).strict()]);
@@ -64,7 +85,8 @@ function webhookUrlValid(value: string): boolean {
   }
 }
 
-export function toConsoleSiem(row: SiemSettingsRow | null): ConsoleSiemSettings {
+export function toConsoleSiem(row: SiemSettingsRow | null, allowPrivate = false): ConsoleSiemSettings {
+  const lastError = row?.lastErrorCode ?? null;
   return ConsoleSiemSettings.parse({
     webhook: { enabled: row?.webhookEnabled ?? false, url: row?.webhookUrl ?? null, hasSecret: (row?.webhookSecretEnc ?? null) !== null },
     syslog: {
@@ -76,7 +98,7 @@ export function toConsoleSiem(row: SiemSettingsRow | null): ConsoleSiemSettings 
     status: {
       lastSuccessAt: row?.lastSuccessAt?.toISOString() ?? null,
       lastErrorAt: row?.lastErrorAt?.toISOString() ?? null,
-      lastErrorCode: row?.lastErrorCode ?? null,
+      lastErrorCode: lastError === null ? null : tenantErrorCode(lastError, allowPrivate),
       lastErrorTransport: row?.lastErrorTransport ?? null,
     },
     updatedAt: row?.updatedAt.toISOString() ?? null,
@@ -94,7 +116,7 @@ export function registerConsoleSiem(app: FastifyInstance, deps: ConsoleSiemDeps)
   app.get('/api/v1/console/siem', { preHandler: [auth, requirePermission('siem:read')] }, async (request, reply) => {
     const admin = requireAdmin(request);
     if (!NoQuery.safeParse(request.query).success) return sendError(request, reply, 400, 'invalid_request');
-    return toConsoleSiem(await deps.siem.getSettings(admin.tenantId));
+    return toConsoleSiem(await deps.siem.getSettings(admin.tenantId), deps.allowPrivate === true);
   });
 
   app.put('/api/v1/console/siem', write, async (request, reply) => {
@@ -107,7 +129,7 @@ export function registerConsoleSiem(app: FastifyInstance, deps: ConsoleSiemDeps)
     const saved = await deps.siem.saveSettings(admin.tenantId, body.data, actor(request));
     // Enabling the webhook needs a secret first (POST …/rotate-secret).
     if (!saved.ok) return sendError(request, reply, 409, 'conflict');
-    return toConsoleSiem(await deps.siem.getSettings(admin.tenantId));
+    return toConsoleSiem(await deps.siem.getSettings(admin.tenantId), deps.allowPrivate === true);
   });
 
   app.post('/api/v1/console/siem/rotate-secret', write, async (request, reply) => {
@@ -142,9 +164,11 @@ export function registerConsoleSiem(app: FastifyInstance, deps: ConsoleSiemDeps)
       const r = await deps.transports.syslog({ host: s.syslogHost, port: s.syslogPort, caPem: s.syslogCaPem }, [event]);
       results.push({ transport: 'syslog', ok: r.ok, errorCode: r.ok ? null : r.code });
     }
-    const target = results.map((r) => `${r.transport}=${r.ok ? 'ok' : (r.errorCode ?? 'error')}`).join(',');
-    await deps.store.audit(admin.tenantId, actor(request), 'siem.test', target);
-    request.log.info({ siemTest: target }, 'siem test delivery');
-    return ConsoleSiemTestResult.parse({ results });
+    const summary = (list: typeof results) => list.map((r) => `${r.transport}=${r.ok ? 'ok' : (r.errorCode ?? 'error')}`).join(',');
+    // Operator log: full detail. Tenant (response and audit log): see ConsoleSiemDeps.allowPrivate.
+    request.log.info({ siemTest: summary(results) }, 'siem test delivery');
+    const shown = results.map((r) => ({ ...r, errorCode: r.errorCode === null ? null : tenantErrorCode(r.errorCode, deps.allowPrivate === true) }));
+    await deps.store.audit(admin.tenantId, actor(request), 'siem.test', summary(shown));
+    return ConsoleSiemTestResult.parse({ results: shown });
   });
 }

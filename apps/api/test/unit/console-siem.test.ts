@@ -236,6 +236,35 @@ describe('console SIEM API', () => {
     expect((await write(admin.cookie, 'POST', '/api/v1/console/siem/test')).statusCode).toBe(429);
   });
 
+  it('with private networks allowed, network error details are collapsed for the tenant (no port-scan oracle)', async () => {
+    const transports: Transports = { webhook: async () => nextResult, syslog: async () => nextResult };
+    const priv = buildServer({
+      store: new FakeStore(),
+      secretKey,
+      now: () => now,
+      console: { store: consoleStore, oidc: noOidc, publicOrigin: ORIGIN, siem: { store: siem, transports, allowPrivate: true } },
+    });
+    await priv.ready();
+    try {
+      const admin = await session(A, 'admin');
+      const send = (method: 'PUT' | 'POST', url: string, payload: unknown = {}) =>
+        priv.inject({ method, url, payload: JSON.stringify(payload), headers: { cookie: admin.cookie, 'content-type': 'application/json', origin: ORIGIN } });
+      await send('PUT', '/api/v1/console/siem', settings({ syslog: { enabled: true, host: '10.0.0.5' } }));
+      for (const code of ['tls_failed', 'timeout', 'dns_failed', 'http_client_error'] as const) {
+        nextResult = { ok: false, code };
+        const res = await send('POST', '/api/v1/console/siem/test');
+        expect(res.json()).toEqual({ results: [{ transport: 'syslog', ok: false, errorCode: 'connect_failed' }] });
+        expect(consoleStore.auditLog.at(-1)).toMatchObject({ action: 'siem.test', target: 'syslog=connect_failed' });
+      }
+      const row = siem.rows.get(A);
+      if (row !== undefined) row.lastErrorCode = 'tls_failed';
+      const status = await priv.inject({ method: 'GET', url: '/api/v1/console/siem', headers: { cookie: admin.cookie } });
+      expect(status.json().status.lastErrorCode).toBe('connect_failed');
+    } finally {
+      await priv.close();
+    }
+  });
+
   it('expired plan makes SIEM writes 403 plan_expired, reads still work', async () => {
     const admin = await session(A, 'admin');
     consoleStore.plans.set(A, { name: 'standard', seatLimit: 10, startsAt: new Date(now - 90 * 86_400_000), endsAt: new Date(now - 30 * 86_400_000) });

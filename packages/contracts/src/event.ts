@@ -63,7 +63,7 @@ export const Event = z
     counts: z.partialRecord(DataType, z.number().int().min(0).max(10000)).optional(),
     /** Masked with `redactReason` on the device and again on the server. */
     overrideReason: z.string().max(200).optional(),
-    fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int().min(0) }).strict().optional(),
+    fileMeta: z.object({ ext: z.string().regex(/^[a-z0-9]{0,10}$/), sizeKb: z.number().int().min(0) }).strict().optional(),
     extensions: z.array(ExtensionInfo).max(500).optional(),
     errorCode: z.string().regex(CODE).optional(),
     /** ADR-0013: no domain, URL or content; the service worker fills it from its own state. */

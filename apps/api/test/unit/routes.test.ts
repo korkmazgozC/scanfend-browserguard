@@ -184,7 +184,7 @@ describe('API routes (in-memory store)', () => {
 
     it('drops an aiTool that is not in the catalog and rejects free-text error codes', async () => {
       const known = makeEvent({ type: 'ai_usage', domain: 'chatgpt.com', aiTool: 'chatgpt' });
-      const unknown = makeEvent({ type: 'ai_usage', domain: 'chatgpt.com', aiTool: 'not_in_catalog' });
+      const unknown = makeEvent({ type: 'dlp', action: 'warn', domain: 'chatgpt.com', aiTool: 'not_in_catalog' });
       const badCode = makeEvent({ type: 'error', errorCode: 'customer data here' });
       const goodCode = makeEvent({ type: 'error', errorCode: 'msg_event:TypeError' });
       const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [known, unknown, badCode, goodCode] }, ...device });
@@ -195,6 +195,33 @@ describe('API routes (in-memory store)', () => {
       expect(byId(unknown.id)?.aiTool).toBeUndefined();
       expect(byId(badCode.id)).toBeUndefined();
       expect(byId(goodCode.id)?.errorCode).toBe('msg_event:TypeError');
+    });
+
+    it('keeps catalog domains only on dlp/ai_usage events and rejects ai_usage without a catalog tool', async () => {
+      const ok = makeEvent({ type: 'ai_usage', domain: 'chatgpt.com', aiTool: 'chatgpt' });
+      const forged = makeEvent({ type: 'dlp', action: 'warn', domain: 'x20433218148.example.com', aiTool: 'chatgpt', counts: { tckn: 1 } });
+      const noTool = makeEvent({ type: 'ai_usage', domain: 'chatgpt.com' });
+      const phishing = makeEvent({ type: 'phishing_block', domain: 'login-example.com' });
+      const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [ok, forged, noTool, phishing] }, ...device });
+      expect(res.json()).toEqual({ accepted: 3, stored: 3, rejected: 1 });
+      const byId = (id: unknown) => [...store.events.values()].find((v) => v.event.id === id)?.event;
+      expect(byId(ok.id)?.domain).toBe('chatgpt.com');
+      expect(byId(forged.id)).toBeDefined();
+      expect(byId(forged.id)?.domain).toBeUndefined();
+      expect(byId(noTool.id)).toBeUndefined();
+      expect(byId(phishing.id)?.domain).toBe('login-example.com');
+    });
+
+    it('masks digit runs in extension names and accepts only plain file extensions', async () => {
+      const inv = makeEvent({
+        type: 'extension_inventory',
+        extensions: [{ id: 'a'.repeat(32), name: 'Helper 4969653287101221', version: '1.0', permissions: [], installType: 'normal' }],
+      });
+      const badExt = makeEvent({ type: 'dlp', action: 'warn', domain: 'chatgpt.com', aiTool: 'chatgpt', fileMeta: { ext: 'x y', sizeKb: 1 } });
+      const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [inv, badExt] }, ...device });
+      expect(res.json()).toEqual({ accepted: 1, stored: 1, rejected: 1 });
+      const stored = [...store.events.values()].find((v) => v.event.id === inv.id)?.event;
+      expect(stored?.extensions?.[0]?.name).toBe(`Helper ${'*'.repeat(16)}`);
     });
 
     it('is idempotent on event id', async () => {

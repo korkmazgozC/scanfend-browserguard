@@ -71,7 +71,8 @@ export function unmaskableAction(action: Action, policy: Policy): Action {
 
 export function fileExt(name: string): string {
   const dot = name.lastIndexOf('.');
-  return dot >= 0 ? name.slice(dot + 1).toLowerCase().slice(0, 10) : '';
+  // Letters and digits only: the extension is reported to the server (Event.fileMeta.ext).
+  return dot >= 0 ? name.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) : '';
 }
 
 export function isScannableFile(name: string, size: number): boolean {

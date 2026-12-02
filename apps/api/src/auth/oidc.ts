@@ -63,17 +63,29 @@ const Claims = z.object({
   email_verified: z.boolean().optional(),
   preferred_username: z.string().max(254).optional(),
   amr: z.array(z.string().max(32)).max(32).optional(),
+  /** Entra optional claim "email domain owner verified"; sent as a boolean or as "1"/"0". */
+  xms_edov: z.union([z.boolean(), z.string().max(8), z.number()]).optional(),
 });
+
+/** True only when Entra explicitly says the e-mail's domain owner is NOT verified. */
+function edovFalse(value: boolean | string | number | undefined): boolean {
+  return value === false || value === 0 || value === '0' || value === 'false';
+}
 
 /**
  * E-mail used to claim a pending admin invite.
  * - google / generic: only when email_verified === true.
  * - entra: the operator configures a single-tenant issuer, so the directory is the customer's own;
  *   `email` (or the UPN in preferred_username) is managed by that directory's administrators.
+ *   Both are mutable, so (nOAuth class): an `email` that Entra marks unverified (xms_edov false,
+ *   when the operator enables that optional claim) is refused, without falling back to the UPN, and
+ *   a guest UPN (#EXT#) is never used. After the first login the row is bound to `sub`.
  */
 export function emailFromClaims(kind: ProviderKind, claims: z.infer<typeof Claims>): string | null {
   if (kind === 'entra') {
-    const candidate = claims.email ?? claims.preferred_username;
+    if (claims.email !== undefined && edovFalse(claims.xms_edov)) return null;
+    const upn = claims.preferred_username?.includes('#EXT#') === true ? undefined : claims.preferred_username;
+    const candidate = claims.email ?? upn;
     return candidate !== undefined && z.string().email().safeParse(candidate).success ? candidate : null;
   }
   return claims.email_verified === true && claims.email !== undefined ? claims.email : null;

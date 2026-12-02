@@ -58,6 +58,7 @@ const TENANT_TABLES = [
   'blocklist_domains',
   'tenant_plans',
   'siem_settings',
+  'former_admins',
 ] as const;
 
 interface Tenant {
@@ -134,6 +135,7 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
     await owner.query('INSERT INTO blocklist_domains (tenant_id, domain) VALUES ($1, $2)', [id, `${name}-only.example`]);
     await owner.query("INSERT INTO tenant_plans (tenant_id, plan, seat_limit, ends_at) VALUES ($1, 'enterprise', 1000, now() + interval '365 days')", [id]);
     await owner.query('INSERT INTO siem_settings (tenant_id, syslog_host) VALUES ($1, $2)', [id, `syslog.${name}.example`]);
+    await owner.query('INSERT INTO former_admins (id, tenant_id, email) VALUES ($1, $2, $3)', [randomUUID(), id, `gone@${name}.example`]);
     return t;
   }
 
@@ -1444,7 +1446,13 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(revoked.rows[0]?.n).toBe(1);
 
       const again = await sessionFor(M.id, target);
+      const consoleStore = new PgConsoleStore(appPool);
+      await consoleStore.audit(M.id, `admin:${target}`, 'device.revoke', randomUUID());
       expect(await manage.removeAdmin(M.id, mOwner, target)).toEqual({ ok: true, changed: true });
+      // The removed admin's earlier entries still name them (migration 0011).
+      const trail = await consoleStore.listAudit(M.id, { limit: 50 });
+      expect(trail.find((r) => r.actor === `admin:${target}`)?.actorEmail).toBe('soc@msp.example');
+      expect((await consoleStore.listAudit(N.id, { limit: 50 })).some((r) => r.actor === `admin:${target}`)).toBe(false);
       expect((await me(again)).statusCode).toBe(401);
       const left = await owner.query<{ admins: number; totp: number; codes: number; sessions: number }>(
         `SELECT (SELECT count(*)::int FROM admins WHERE id = $1) AS admins,

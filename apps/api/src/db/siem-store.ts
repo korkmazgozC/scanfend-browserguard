@@ -99,7 +99,7 @@ export class PgSiemStore implements SiemStore {
                 s.syslog_ca_pem, s.cursor_received_at::text AS cursor_received_at, s.cursor_id, s.consecutive_failures,
                 s.last_success_at, s.last_error_at, s.last_error_code, s.last_error_transport, s.updated_at, a.email
          FROM siem_settings s
-         LEFT JOIN admins a ON a.tenant_id = s.tenant_id AND s.updated_by = 'admin:' || a.id::text
+         LEFT JOIN admin_emails a ON a.tenant_id = s.tenant_id AND s.updated_by = 'admin:' || a.id::text
          WHERE s.tenant_id = $1`,
         [tenantId],
       );

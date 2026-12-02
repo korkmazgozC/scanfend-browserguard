@@ -469,7 +469,7 @@ export class PgConsoleStore implements ConsoleStore {
     return this.withTenant(tenantId, async (c) => {
       const res = await c.query<{ version: number; body: unknown; updated_at: Date; email: string | null }>(
         `SELECT p.version, p.body, p.updated_at, a.email
-         FROM policies p LEFT JOIN admins a ON p.updated_by = 'admin:' || a.id::text
+         FROM policies p LEFT JOIN admin_emails a ON p.updated_by = 'admin:' || a.id::text
          WHERE p.tenant_id = $1`,
         [tenantId],
       );
@@ -512,7 +512,7 @@ export class PgConsoleStore implements ConsoleStore {
     return this.withTenant(tenantId, async (c) => {
       const res = await c.query<{ target: string; ts: Date; email: string | null }>(
         `SELECT l.target, l.ts, a.email
-         FROM audit_log l LEFT JOIN admins a ON l.actor = 'admin:' || a.id::text
+         FROM audit_log l LEFT JOIN admin_emails a ON l.actor = 'admin:' || a.id::text
          WHERE l.action = 'policy.update'
          ORDER BY l.chain_seq DESC
          LIMIT $1`,
@@ -531,7 +531,7 @@ export class PgConsoleStore implements ConsoleStore {
     return this.withTenant(tenantId, async (c) => {
       const res = await c.query<{ seq: string; ts: Date; actor: string; action: string; target: string; email: string | null }>(
         `SELECT l.chain_seq AS seq, l.ts, l.actor, l.action, l.target, a.email
-         FROM audit_log l LEFT JOIN admins a ON a.tenant_id = l.tenant_id AND l.actor = 'admin:' || a.id::text
+         FROM audit_log l LEFT JOIN admin_emails a ON a.tenant_id = l.tenant_id AND l.actor = 'admin:' || a.id::text
          WHERE l.tenant_id = $1 AND ($3::bigint IS NULL OR l.chain_seq < $3)
          ORDER BY l.chain_seq DESC
          LIMIT $2`,
@@ -680,7 +680,7 @@ export class PgConsoleStore implements ConsoleStore {
       );
       const changes = await c.query<{ target: string; ts: Date; email: string | null }>(
         `SELECT l.target, l.ts, a.email
-         FROM audit_log l LEFT JOIN admins a ON a.tenant_id = l.tenant_id AND l.actor = 'admin:' || a.id::text
+         FROM audit_log l LEFT JOIN admin_emails a ON a.tenant_id = l.tenant_id AND l.actor = 'admin:' || a.id::text
          WHERE l.tenant_id = $1 AND l.action = 'policy.update' AND ${span('l.ts')}
          ORDER BY l.chain_seq ASC
          LIMIT 500`,

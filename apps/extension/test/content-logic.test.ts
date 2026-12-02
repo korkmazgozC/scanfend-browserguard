@@ -73,6 +73,7 @@ describe('dlp-core', () => {
   it('classifies files', () => {
     expect(fileExt('Müşteri.Listesi.CSV')).toBe('csv');
     expect(fileExt('README')).toBe('');
+    expect(fileExt('rapor.p d-f')).toBe('pdf');
     expect(isScannableFile('a.txt', 1024)).toBe(true);
     expect(isScannableFile('a.txt', 3 * 1024 * 1024)).toBe(false);
     expect(isScannableFile('a.pdf', 10)).toBe(false);

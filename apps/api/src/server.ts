@@ -45,7 +45,8 @@ export interface ConsoleServerDeps {
   /** Public origin, e.g. https://guard.example.com: OIDC redirect_uri base and CSRF Origin check. */
   publicOrigin: string;
   /** SIEM export settings (ADR-0021); the routes are absent when omitted. */
-  siem?: { store: SiemStore; transports: Transports };
+  /** allowPrivate: SIEM_ALLOW_PRIVATE_NETWORKS (network error details are then hidden from tenants). */
+  siem?: { store: SiemStore; transports: Transports; allowPrivate?: boolean };
   /**
    * ADR-0024: admin and enrollment token management; the routes are absent when omitted.
    * providers: the sign-in providers configured on this server (id + issuer, no secrets).
@@ -143,7 +144,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       sameOrigin,
       now,
     });
-    registerConsole(app, { store: c.store, sessionAuth, sameOrigin });
+    registerConsole(app, { store: c.store, sessionAuth, sameOrigin, now });
     registerConsoleMfa(app, {
       store: c.store,
       secretKey: deps.secretKey,
@@ -185,6 +186,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
         siem: c.siem.store,
         secretKey: deps.secretKey,
         transports: c.siem.transports,
+        allowPrivate: c.siem.allowPrivate === true,
         sessionAuth,
         sameOrigin,
         testLimiter: new RateLimiter(deps.limits?.siemTestsPerMinute ?? 6, 60_000, 10_000, now),

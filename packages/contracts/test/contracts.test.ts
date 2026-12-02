@@ -25,6 +25,9 @@ describe('Event', () => {
     expect(Event.safeParse({ ...base, errorCode: 'msg_event:TypeError' }).success).toBe(true);
     expect(Event.safeParse({ ...base, errorCode: 'customer data here' }).success).toBe(false);
     expect(Event.safeParse({ ...base, errorCode: '' }).success).toBe(false);
+    expect(Event.safeParse({ ...base, fileMeta: { ext: 'pdf', sizeKb: 1 } }).success).toBe(true);
+    expect(Event.safeParse({ ...base, fileMeta: { ext: '', sizeKb: 1 } }).success).toBe(true);
+    expect(Event.safeParse({ ...base, fileMeta: { ext: 'x y', sizeKb: 1 } }).success).toBe(false);
   });
   it('limits batches to 1..200 events', () => {
     expect(EventBatch.safeParse({ events: [] }).success).toBe(false);
