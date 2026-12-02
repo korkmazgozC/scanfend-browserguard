@@ -40,6 +40,7 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | Tampering | Kullanıcının eklentiyi kapatması | Zorunlu kurulum; 72 saattir kalp atışı gelmeyen cihaz konsolda kırmızı + uyarı bandı (S4-02) |
 | Repudiation | Yöneticinin politikayı gevşetip inkarı | `audit_log` append-only, hash zinciri |
 | Info disclosure | İçerik/şifre sızıntısı | Kural 1 ve 2; `Event` şeması `.strict()` |
+| Info disclosure | Sırrı ele geçirilmiş bir cihazın eklentiyi atlayıp serbest metin alanlarıyla veri taşıması (pentest BG-001) | `aiTool` ve `errorCode` yalnızca kod biçiminde (`/^[A-Za-z0-9_.:-]{1,64}$/`); sunucu kataloğunda olmayan `aiTool` düşürülür; `overrideReason` sunucuda da `redactReason` ile maskelenir (dedektör eşleşmeleri ve 8+ haneli her rakam dizisi); `domain` yalnızca ana makine adı |
 | Info disclosure | Kiracılar arası IDOR | RLS + `with-tenant.ts`; çapraz kiracı testleri |
 | Info disclosure | Konsolda saldırgan kontrollü veri (eklenti adı, gerekçe) ile XSS | Tümü düz metin render; CSP; React'te HTML render yok |
 | DoS | Dev metin ile dedektörü kilitlemek / dolgu ile DLP'yi atlatmak | DLP metnin tamamını 5 MB'a kadar tarar (~35 ms); üstünde politika `dlp.oversize` karar verir (varsayılan `block`, `mask` hiçbir zaman); regex'ler doğrusal (ReDoS testi) |

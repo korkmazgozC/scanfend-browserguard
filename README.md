@@ -110,10 +110,11 @@ password hashes, full web addresses, browsing history, the detected value itself
 
 - event type and time;
 - the registrable domain (e.g. `example.com`, no path or query);
-- the AI tool's catalog key;
+- the AI tool's catalog key (the server drops keys it does not know);
 - the action taken and the channel;
 - **counts** of the detected data types;
-- the reason a user typed (max. 200 characters);
+- the reason a user typed (max. 200 characters), with detected personal data and any run of 8 or
+  more digits masked on the device and again on the server;
 - file extension and size;
 - the extension inventory;
 - drills: campaign id, scenario and outcome (no domain).

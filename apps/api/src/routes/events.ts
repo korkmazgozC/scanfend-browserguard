@@ -1,4 +1,6 @@
+import { AI_CATALOG } from '@sbg/ai-catalog';
 import { CLOCK_SKEW_MS, DATA_TYPES, Event, MAX_BATCH } from '@sbg/contracts';
+import { redactReason } from '@sbg/detectors-tr';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';
 import { requireDevice } from '../auth/device.js';
@@ -11,6 +13,7 @@ export const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 /** The envelope is strict; each event is checked on its own so one bad event cannot sink a batch. */
 const IncomingBatch = z.object({ events: z.array(z.unknown()).min(1).max(MAX_BATCH) }).strict();
 const KNOWN_COUNTS = new Set<string>(DATA_TYPES);
+const KNOWN_AI_TOOLS = new Set<string>(AI_CATALOG.map((t) => t.key));
 
 /**
  * Count keys of data types this server does not know yet (a newer extension) are dropped, so the
@@ -26,7 +29,22 @@ function parseIncomingEvent(raw: unknown): Event | undefined {
     }
   }
   const parsed = Event.safeParse(raw);
-  return parsed.success ? parsed.data : undefined;
+  if (!parsed.success) return undefined;
+  return sanitize(parsed.data);
+}
+
+/**
+ * Defence in depth (pentest finding BG-001): a device holding its secret can skip the extension,
+ * so the server repeats the extension's own rules. The reason is masked again, and an AI tool key
+ * this server's catalog does not know (a newer extension, or a crafted request) is dropped.
+ */
+function sanitize(event: Event): Event {
+  const { aiTool, overrideReason, ...rest } = event;
+  return {
+    ...rest,
+    ...(aiTool !== undefined && KNOWN_AI_TOOLS.has(aiTool) ? { aiTool } : {}),
+    ...(overrideReason !== undefined ? { overrideReason: redactReason(overrideReason) } : {}),
+  };
 }
 
 export interface EventsDeps {

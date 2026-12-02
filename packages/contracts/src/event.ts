@@ -47,20 +47,25 @@ export function isHostname(value: string): boolean {
 /** Hostname only (eTLD+1 expected): no scheme, path, port or query. */
 export const Domain = z.string().max(253).refine(isHostname, 'invalid domain');
 
+/** A fixed code, never free text: catalog keys and error codes (pentest finding BG-001). */
+const CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
+
 export const Event = z
   .object({
     id: z.string().uuid(),
     type: EventType,
     ts: z.string().datetime(),
     domain: Domain.optional(),
-    aiTool: z.string().max(64).optional(),
+    /** Catalog key (`@sbg/ai-catalog`); the server drops keys it does not know. */
+    aiTool: z.string().regex(CODE).optional(),
     action: EventAction.optional(),
     channel: EventChannel.optional(),
     counts: z.partialRecord(DataType, z.number().int().min(0).max(10000)).optional(),
+    /** Masked with `redactReason` on the device and again on the server. */
     overrideReason: z.string().max(200).optional(),
     fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int().min(0) }).strict().optional(),
     extensions: z.array(ExtensionInfo).max(500).optional(),
-    errorCode: z.string().max(64).optional(),
+    errorCode: z.string().regex(CODE).optional(),
     /** ADR-0013: no domain, URL or content; the service worker fills it from its own state. */
     drill: z.object({ campaign: z.string().uuid(), scenario: DrillScenario, outcome: DrillOutcome }).strict().optional(),
   })

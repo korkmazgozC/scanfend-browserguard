@@ -173,6 +173,30 @@ describe('API routes (in-memory store)', () => {
       expect(JSON.stringify([...store.events.values()])).not.toContain('some_future_type');
     });
 
+    it('redacts personal data and long digit runs in the override reason (BG-001, defence in depth)', async () => {
+      // A device holding its secret can skip the extension's own masking; the server masks again.
+      const e = makeEvent({ type: 'dlp', action: 'warn_override', overrideReason: 'musteri 12345678901 kart 4969653287101221 gonderildi' });
+      const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [e] }, ...device });
+      expect(res.json()).toEqual({ accepted: 1, stored: 1, rejected: 0 });
+      const stored = [...store.events.values()].find((v) => v.event.id === e.id)?.event;
+      expect(stored?.overrideReason).toBe(`musteri ${'*'.repeat(11)} kart ${'*'.repeat(16)} gonderildi`);
+    });
+
+    it('drops an aiTool that is not in the catalog and rejects free-text error codes', async () => {
+      const known = makeEvent({ type: 'ai_usage', domain: 'chatgpt.com', aiTool: 'chatgpt' });
+      const unknown = makeEvent({ type: 'ai_usage', domain: 'chatgpt.com', aiTool: 'not_in_catalog' });
+      const badCode = makeEvent({ type: 'error', errorCode: 'customer data here' });
+      const goodCode = makeEvent({ type: 'error', errorCode: 'msg_event:TypeError' });
+      const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [known, unknown, badCode, goodCode] }, ...device });
+      expect(res.json()).toEqual({ accepted: 3, stored: 3, rejected: 1 });
+      const byId = (id: unknown) => [...store.events.values()].find((v) => v.event.id === id)?.event;
+      expect(byId(known.id)?.aiTool).toBe('chatgpt');
+      expect(byId(unknown.id)).toBeDefined();
+      expect(byId(unknown.id)?.aiTool).toBeUndefined();
+      expect(byId(badCode.id)).toBeUndefined();
+      expect(byId(goodCode.id)?.errorCode).toBe('msg_event:TypeError');
+    });
+
     it('is idempotent on event id', async () => {
       const e = makeEvent();
       const a = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [e] }, ...device });

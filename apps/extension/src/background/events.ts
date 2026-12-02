@@ -2,7 +2,7 @@
 // a content script (or a page that compromised it) can never choose them.
 import { catalogDomain, findAiTool, messagingDomain } from '@sbg/ai-catalog';
 import { Event, isHostname } from '@sbg/contracts';
-import { mask, scan } from '@sbg/detectors-tr';
+import { redactReason } from '@sbg/detectors-tr';
 import { getDomain } from 'tldts';
 import type { EventDraft } from '../shared/messages.js';
 
@@ -45,7 +45,7 @@ export function buildEvent(draft: EventDraft, senderUrl: string | undefined): Ev
   }
   if (draft.overrideReason !== undefined) {
     // The free-text reason must not carry the very data it justifies.
-    candidate.overrideReason = mask(draft.overrideReason, scan(draft.overrideReason).matches);
+    candidate.overrideReason = redactReason(draft.overrideReason);
   }
   const parsed = Event.safeParse(candidate);
   return parsed.success ? parsed.data : undefined;

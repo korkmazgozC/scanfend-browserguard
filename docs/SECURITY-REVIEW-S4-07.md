@@ -172,6 +172,14 @@ e2e ve **yeni:** sürümde ZAP ile tekrarlanabilir build kontrolü. Hepsi tanım
 
 Bağımsız pentest ilk gelirden sonra yapılacak.
 
+**İlk pentest (02.12.2026, yerel, gri + kara kutu, API yüzeyi):** kritik/yüksek/orta bulgu yok.
+Kimlik doğrulama, şema, tekrar koruması, hız/boyut sınırı ve kiracı izolasyonu doğrulandı. Tek
+bulgu **BG-001 (düşük):** sırrını bilen bir cihaz eklentiyi atlayıp `overrideReason`, `aiTool`,
+`errorCode` alanlarına serbest metin yazabiliyordu. Giderildi: sunucu gerekçeyi `redactReason` ile
+yeniden maskeler, katalog dışı `aiTool` düşürülür, `aiTool`/`errorCode` yalnızca kod karakteri kabul
+eder. Bilinçli bırakılan: kimliksiz isteğe 404 yerine 401 (uç varlığı açık kaynak kodda zaten
+görünür). Sıradaki tur: konsol oturumu, RBAC ve MSSP kiracı geçişi (IdP girişi kapsamda).
+
 ### §7 Zafiyet bildirimi
 
 `/.well-known/security.txt`: `Contact` ve `Preferred-Languages` vardı. Şimdi `Expires` da var

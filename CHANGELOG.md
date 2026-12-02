@@ -4,6 +4,17 @@ All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases are pre-releases.
 Release notes with download instructions: `docs/releases/`.
 
+## [Unreleased]
+
+### Security
+
+- Pentest finding BG-001 (low): a device that holds its secret could skip the extension and store
+  free text in event fields. The server now applies the extension's rules again: the override
+  reason is masked with the shared `redactReason` (detected personal data and any run of 8 or more
+  digits, checksum or not), an `aiTool` key outside the server's catalog is dropped, and `aiTool`
+  and `errorCode` accept only code characters (`/^[A-Za-z0-9_.:-]{1,64}$/`). The extension
+  normalises its own error codes to the same set. Events already stored are not rewritten.
+
 ## [0.8.0] - 2026-12-01
 
 ### Added

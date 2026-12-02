@@ -113,17 +113,17 @@ export const Event = z.object({
   type: EventType,
   ts: z.string().datetime(),
   domain: z.string().max(253).optional(), // sadece eTLD+1, yol ve sorgu YOK
-  aiTool: z.string().max(64).optional(),  // katalog anahtarı
+  aiTool: z.string().regex(CODE).optional(), // katalog anahtarı; sunucu bilmediğini düşürür
   action: z.enum(['monitor', 'warn', 'warn_override', 'mask', 'block']).optional(),
   channel: z.enum(['paste', 'submit', 'file', 'drop', 'clipboard_write', 'page', 'navigation', 'copy']).optional(),
   counts: z.record(z.enum(['tckn', 'vkn', 'iban', 'card', 'email_bulk', 'phone_bulk', 'secret']), z.number().int().min(0).max(10000)).optional(),
-  overrideReason: z.string().max(200).optional(), // kullanıcının yazdığı gerekçe
+  overrideReason: z.string().max(200).optional(), // gerekçe; redactReason ile cihazda ve sunucuda maskelenir
   fileMeta: z.object({ ext: z.string().max(10), sizeKb: z.number().int() }).optional(),
   extensions: z.array(z.object({
     id: z.string().max(64), name: z.string().max(128), version: z.string().max(32),
     permissions: z.array(z.string().max(128)).max(100), installType: z.string().max(32),
   })).max(500).optional(),
-  errorCode: z.string().max(64).optional(),
+  errorCode: z.string().regex(CODE).optional(), // CODE = /^[A-Za-z0-9_.:-]{1,64}$/, serbest metin değil
   // ADR-0013: yalnızca hizmet çalışanı doldurur; alan adı, URL veya içerik yok
   drill: z.object({ campaign: z.string().uuid(), scenario: z.enum(['login', 'clickfix']),
     outcome: z.enum(['shown', 'failed', 'closed']) }).strict().optional(),

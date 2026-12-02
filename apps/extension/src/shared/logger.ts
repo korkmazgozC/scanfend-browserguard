@@ -8,5 +8,6 @@ export function logCode(code: string): void {
 /** Maps an unknown error to a short, content-free code. */
 export function errorCode(prefix: string, err: unknown): string {
   const name = err instanceof Error ? err.name : 'unknown';
-  return `${prefix}:${name}`.slice(0, 64);
+  // Only code characters: an error name is not ours to trust, and the event schema rejects others.
+  return `${prefix}:${name}`.replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 64);
 }

@@ -156,6 +156,9 @@ importers:
       '@sbg/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@sbg/detectors-tr':
+        specifier: workspace:*
+        version: link:../../packages/detectors-tr
       dejavu-fonts-ttf:
         specifier: 2.37.3
         version: 2.37.3

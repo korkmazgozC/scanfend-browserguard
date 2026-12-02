@@ -19,6 +19,13 @@ describe('Event', () => {
     expect(Event.safeParse({ ...base, counts: { password: 1 } }).success).toBe(false);
     expect(Event.safeParse({ ...base, overrideReason: 'x'.repeat(201) }).success).toBe(false);
   });
+  it('accepts only code-shaped aiTool and errorCode values (BG-001)', () => {
+    expect(Event.safeParse({ ...base, aiTool: 'chatgpt' }).success).toBe(true);
+    expect(Event.safeParse({ ...base, aiTool: 'free text' }).success).toBe(false);
+    expect(Event.safeParse({ ...base, errorCode: 'msg_event:TypeError' }).success).toBe(true);
+    expect(Event.safeParse({ ...base, errorCode: 'customer data here' }).success).toBe(false);
+    expect(Event.safeParse({ ...base, errorCode: '' }).success).toBe(false);
+  });
   it('limits batches to 1..200 events', () => {
     expect(EventBatch.safeParse({ events: [] }).success).toBe(false);
     expect(EventBatch.safeParse({ events: Array(201).fill(base) }).success).toBe(false);

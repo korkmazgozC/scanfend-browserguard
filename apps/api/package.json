@@ -14,6 +14,7 @@
     "@sbg/ai-catalog": "workspace:*",
     "@sbg/contracts": "workspace:*",
     "@sbg/db": "workspace:*",
+    "@sbg/detectors-tr": "workspace:*",
     "dejavu-fonts-ttf": "2.37.3",
     "fastify": "5.12.8",
     "openid-client": "6.9.1",
