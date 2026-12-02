@@ -119,6 +119,25 @@ for (const [extId, name, perms, risk] of [
   );
 }
 
+// Two more organisations for authorisation testing (docs/PENTEST-KONSOL-PLANI.md):
+// B: owner@demo is also a viewer there (MSSP switch); C: owned by stranger@, owner@demo is no member.
+async function seedTenant(name: string, members: readonly (readonly [string, 'owner' | 'admin' | 'viewer'])[]) {
+  const id = randomUUID();
+  await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [id, name]);
+  for (const [email, role] of members) {
+    await owner.query('INSERT INTO admins (tenant_id, oidc_issuer, email, role) VALUES ($1, $2, $3, $4)', [id, idp.issuer, email, role]);
+  }
+  const device = randomUUID();
+  await owner.query(
+    `INSERT INTO devices (id, tenant_id, secret_enc, user_email, browser, browser_version, extension_version, os)
+     VALUES ($1, $2, $3, 'user@other.example.test', 'chrome', '142', '0.8.0', 'win')`,
+    [device, id, sealSecret(key, device, randomBytes(32).toString('base64url'))],
+  );
+  return { id, device };
+}
+const tenantB = await seedTenant('Demo B Ltd.', [['owner@demo.example.test', 'viewer'], ['viewer@demo.example.test', 'owner']]);
+const tenantC = await seedTenant('Demo C Ltd.', [['stranger@other.example.test', 'owner']]);
+
 const appUrl = new URL(ownerUrl);
 appUrl.username = 'sbg_app';
 appUrl.password = appPassword;
@@ -135,4 +154,7 @@ const app = buildServer({
   },
 });
 await app.listen({ port: 3000, host: '127.0.0.1' });
-process.stdout.write(`console dev API on :3000, fake IdP ${idp.issuer}, tenant ${tenantId}\n`);
+process.stdout.write(
+  `console dev API on :3000, fake IdP ${idp.issuer}, tenant ${tenantId}\n` +
+    `tenant B ${tenantB.id} (device ${tenantB.device}), tenant C ${tenantC.id} (device ${tenantC.device})\n`,
+);
