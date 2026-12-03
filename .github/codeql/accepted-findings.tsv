@@ -5,3 +5,5 @@ js/missing-rate-limiting	apps/api/src/routes/console-auth.ts	Login start and cal
 js/missing-rate-limiting	apps/api/src/routes/console-mfa.ts	confirm/verify are limited per admin by deps.verifyLimiter; setup verifies nothing (creates a new secret) and needs a fresh session plus CSRF check.
 js/clear-text-storage-of-sensitive-data	apps/api/src/routes/console-auth.ts	The login-state cookie holds sealLoginState output (authenticated encryption), not clear text.
 js/reflected-xss	apps/api/test/helpers/fake-oidc.ts	Test-only fake IdP, never shipped; the value is URL-encoded and the page sends CSP default-src 'none'.
+js/clear-text-logging	apps/api/test/dev/pentest/lib.mjs	Local pentest script (docs/PENTEST-KONSOL-PLANI.md), never shipped: record() prints test results against a throwaway dev stack; the values are test-only TOTP state of fake IdP users.
+js/file-access-to-http	apps/api/test/dev/pentest/lib.mjs	Local pentest script, never shipped: tenant and admin ids read from the dev console log are sent only to the local API (http://127.0.0.1:3000).
