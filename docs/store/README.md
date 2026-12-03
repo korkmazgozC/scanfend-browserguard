@@ -50,7 +50,7 @@ Hesap açma, ödeme ve gönderme sizin işinizdir; aşağıdaki metinleri kopyal
 ### Yayından sonra
 
 - İki mağaza kimliğini (32 harf) not edin ve bir issue/PR ile `docs/DEPLOYMENT.md` §1.1 tablosuna,
-  README'nin "Get started" bölümüne ve `docs/releases/` notlarına ekleyin.
+  README'nin "Deployment" ("Kurulum") bölümüne ve `docs/releases/` notlarına ekleyin.
 - Yeni sürüm: etiketi itin, CI zip'i üretir; aynı zip'i iki mağazaya "yeni paket" olarak yükleyin.
 
 ## Yeniden üretme
