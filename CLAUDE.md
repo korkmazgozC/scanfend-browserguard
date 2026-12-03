@@ -21,6 +21,7 @@ verisi (TCKN, VKN, TR IBAN, kart) sızmasını, kimlik avını ve ClickFix sald�
 | `docs/MANUAL-TEST.md` | Kurulu eklentiyi elle denerken: yerel test sayfaları (`scripts/manual-test`), senaryolar, beklenen sonuçlar |
 | `docs/PENTEST-KONSOL-PLANI.md` | Konsol yetkilendirme pentest turu: sahte IdP ortamı, A/B/C test kurumları, K1–K8 vakaları |
 | `docs/SAHA-TESTI.md` | Yayın öncesi elle yapılan saha testleri: gerçek sunucu, yönetilen cihaz, imza anahtarı yedeği |
+| `docs/TESPIT-OLCUMU.md` | Kimlik avı tespitini değiştirirken: sayfa seti, oranlar, bilinen kaçırmalar |
 | `docs/DEPLOYMENT.md` | Kurulum yolları (GPO, Intune, Google Admin, macOS) veya yönetilen yapılandırma değişirse |
 | `docs/ROADMAP.md` | Sıradaki işi seçerken; görevler ve kabul kriterleri burada |
 | `docs/adr/` | Mimari bir kararı değiştirmek istiyorsan (yeni ADR yaz, eskisini silme) |

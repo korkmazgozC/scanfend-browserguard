@@ -6,7 +6,15 @@ export { OFFICIAL_LOGIN_DOMAINS, isOfficialHost } from '../shared/official-hosts
 
 export interface PageSignals {
   title: string;
+  /** All visible text (login phrases). */
   text: string;
+  /**
+   * Text outside links, buttons, labels and the footer: where a page claims to be the brand.
+   * Absent means `text`. A brand named only in a control is weaker evidence; in the footer, none.
+   */
+  prose?: string;
+  /** Text of links, buttons and labels (SSO buttons, provider pickers). */
+  controls?: string;
   hasPasswordField: boolean;
   hasEmailField: boolean;
   /** ids / names / image sources and alts, lowercased and joined. */
@@ -19,14 +27,37 @@ const RE_LOGIN_PHRASES =
   /sign in to your account|hesabınızda oturum açın|can['’]t access your account|hesabınıza erişemiyor musunuz|stay signed in|oturumunuz açık kalsın mı|enter password|parolayı girin|use your google account|google hesabınızı kullanın|forgot email|e-postanızı mı unuttunuz|to continue to/i;
 const RE_MARKERS = /loginfmt|idsibutton9|i0116|i0118|identifierid|passwd|microsoft_logo|ms-logo|googlelogo|aadcdn|msauth|logincdn/i;
 
+// Brand mentions that are not a claim to be the brand: notices, store badges and the names of
+// "sign in with …" buttons. Removed before the brand check (docs/TESPIT-OLCUMU.md).
+const RE_NOT_A_CLAIM = [
+  /protected by recaptcha[^.]*/gi,
+  /google (?:privacy policy|terms of service|gizlilik politikası|hizmet şartları)/gi,
+  /google play|play store|app store|microsoft store/gi,
+  /\b(?:sign|log) ?(?:in|up) (?:with|using|via) (?:google|microsoft|apple)\b|\bcontinue with (?:google|microsoft|apple)\b/gi,
+  /\b(?:google|microsoft|apple|facebook) ile (?:giriş|oturum|devam|kayıt|kaydol|üye|bağlan)/gi,
+];
+// Inside a control, "sign in with your Microsoft account" is an SSO button as well. In prose it is
+// what a phishing page says, so it stays there.
+const RE_CONTROL_SSO = /(?:google|microsoft|office ?365|outlook)(?: 365)? (?:hesab[ıi]yla|hesab[ıi]n[ıi]zla|account)/gi;
+// Shared-document lures that ask for the mailbox password to "view" a file.
+const RE_DOC_LURE =
+  /\b(?:view|open|download|access) (?:the |this |your )?(?:shared |secure )?(?:document|file|pdf)\b|belgeyi (?:görüntüle|indir|aç)|dosyayı (?:görüntüle|indir|aç)/i;
+
 export const PHISHING_THRESHOLD = 5;
+
+const stripNotClaims = (s: string) => RE_NOT_A_CLAIM.reduce((acc, re) => acc.replace(re, ' '), s);
+const namesBrand = (s: string) => RE_BRAND_MS.test(s) || RE_BRAND_G.test(s);
 
 export function scoreLookalike(s: PageSignals): number {
   if (!s.hasPasswordField && !s.hasEmailField) return 0;
   let score = 2; // credential form present
-  const brandText = `${s.title}\n${s.text}`;
-  if (RE_BRAND_MS.test(brandText) || RE_BRAND_G.test(brandText)) score += 2;
-  if (RE_LOGIN_PHRASES.test(brandText)) score += 1;
+  const claim = stripNotClaims(`${s.title}\n${s.prose ?? s.text}`);
+  const controls = stripNotClaims(s.controls ?? '').replace(RE_CONTROL_SSO, ' ');
+  if (namesBrand(claim)) score += 2;
+  else if (namesBrand(controls)) score += 1; // provider pickers, but also plain SSO buttons
+  const allText = `${s.title}\n${s.text}`;
+  if (RE_LOGIN_PHRASES.test(allText)) score += 1;
+  if (RE_DOC_LURE.test(allText)) score += 1;
   if (RE_MARKERS.test(s.markers)) score += 2;
   if (s.hasPasswordField) score += 1;
   return score;
@@ -34,6 +65,36 @@ export function scoreLookalike(s: PageSignals): number {
 
 const NON_TEXT_PARENTS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
 const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
+const CONTROL = 'a, button, label, select, [role="button"]';
+
+interface TextParts {
+  all: string;
+  prose: string;
+  controls: string;
+}
+
+/** Text nodes split by where they sit (see pageText for why not innerText). */
+function textParts(doc: Document, max: number): TextParts {
+  if (!doc.body) return { all: '', prose: '', controls: '' };
+  const all: string[] = [];
+  const prose: string[] = [];
+  const controls: string[] = [];
+  const walker = doc.createTreeWalker(doc.body, SHOW_TEXT);
+  let length = 0;
+  for (let n = walker.nextNode(); n !== null && length < max; n = walker.nextNode()) {
+    const parent = n.parentElement;
+    if (NON_TEXT_PARENTS.has(parent?.tagName ?? '')) continue;
+    const v = n.nodeValue ?? '';
+    all.push(v);
+    length += v.length + 1;
+    // closest() is absent on minimal stand-ins: everything then counts as prose.
+    const inside = (sel: string) => typeof parent?.closest === 'function' && parent.closest(sel) !== null;
+    if (inside('footer')) continue;
+    (inside(CONTROL) ? controls : prose).push(v);
+  }
+  const join = (a: string[]) => a.join(' ').slice(0, max);
+  return { all: join(all), prose: join(prose), controls: join(controls) };
+}
 
 /**
  * Body text from text nodes, skipping script/style. Deliberately not body.innerText: innerText
@@ -41,17 +102,7 @@ const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
  * "cross-world-for-csp" preload mismatches against the extension (and fetch the images twice).
  */
 export function pageText(doc: Document, max: number): string {
-  if (!doc.body) return '';
-  const walker = doc.createTreeWalker(doc.body, SHOW_TEXT);
-  const parts: string[] = [];
-  let length = 0;
-  for (let n = walker.nextNode(); n !== null && length < max; n = walker.nextNode()) {
-    if (NON_TEXT_PARENTS.has(n.parentElement?.tagName ?? '')) continue;
-    const v = n.nodeValue ?? '';
-    parts.push(v);
-    length += v.length + 1;
-  }
-  return parts.join(' ').slice(0, max);
+  return textParts(doc, max).all;
 }
 
 export function collectSignals(doc: Document): PageSignals {
@@ -65,9 +116,12 @@ export function collectSignals(doc: Document): PageSignals {
   for (const el of Array.from(doc.querySelectorAll('input[id], input[name], img, form[action]')).slice(0, 200)) {
     markers.push(el.id, el.getAttribute('name') ?? '', el.getAttribute('src') ?? '', el.getAttribute('alt') ?? '', el.getAttribute('action') ?? '');
   }
+  const parts = textParts(doc, 20_000);
   return {
     title,
-    text: pageText(doc, 20_000),
+    text: parts.all,
+    prose: parts.prose,
+    controls: parts.controls,
     hasPasswordField,
     hasEmailField,
     markers: markers.join(' ').toLowerCase().slice(0, 50_000),

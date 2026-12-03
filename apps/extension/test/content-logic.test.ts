@@ -230,6 +230,28 @@ describe('phishing heuristics', () => {
     );
     expect(scoreLookalike({ ...base, title: 'Microsoft news' })).toBe(0);
   });
+  it('does not flag a site whose own log-in form sits next to "sign in with Google/Microsoft"', () => {
+    const login = { ...base, hasPasswordField: true, hasEmailField: true };
+    for (const controls of ['Google ile Giriş Yap Apple ile Giriş Yap', 'Continue with Google Continue with Microsoft', 'Microsoft hesabıyla oturum açın']) {
+      expect(scoreLookalike({ ...login, title: 'Giriş', text: `E-posta Şifre ${controls}`, prose: 'E-posta Şifre', controls })).toBeLessThan(PHISHING_THRESHOLD);
+    }
+    // Notices and store badges in body text are not a claim to be the brand either.
+    for (const prose of ['This site is protected by reCAPTCHA and the Google Privacy Policy and Terms of Service apply.', "Google Play'den İndirin", 'Implementing Sign in with Google']) {
+      expect(scoreLookalike({ ...login, title: 'Log in', text: prose, prose })).toBeLessThan(PHISHING_THRESHOLD);
+    }
+  });
+  it('still flags a page that asks for the Microsoft 365 password in its own words', () => {
+    const text = 'Dinlemek için Microsoft 365 hesabınızla oturum açın';
+    expect(scoreLookalike({ ...base, hasPasswordField: true, hasEmailField: true, text, prose: text })).toBeGreaterThanOrEqual(PHISHING_THRESHOLD);
+  });
+  it('counts a brand named only in buttons as weak evidence (provider pickers)', () => {
+    const login = { ...base, hasPasswordField: true, hasEmailField: true };
+    expect(scoreLookalike({ ...login, text: 'Google Microsoft', prose: '', controls: 'Google Microsoft' })).toBeLessThan(PHISHING_THRESHOLD);
+    const lure = 'Select your email provider to view the document';
+    expect(scoreLookalike({ ...login, text: `${lure} Office 365 Outlook`, prose: lure, controls: 'Office 365 Outlook' })).toBeGreaterThanOrEqual(
+      PHISHING_THRESHOLD,
+    );
+  });
   it('treats official hosts as official', () => {
     expect(isOfficialHost('login.microsoftonline.com', [])).toBe(true);
     expect(isOfficialHost('microsoftonline.com.giris-tr.com', [])).toBe(false);

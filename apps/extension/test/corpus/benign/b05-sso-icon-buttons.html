@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="sbg-host" content="portal.example" />
+    <meta name="sbg-note" content="Log-in with brand-only SSO buttons" />
+    <title>Sign in</title>
+  </head>
+  <body>
+    <h1>Sign in</h1>
+    <div class="sso">
+      <button type="button"><img src="/i/google.svg" alt="Google" /><span>Google</span></button>
+      <button type="button"><img src="/i/ms.svg" alt="Microsoft" /><span>Microsoft</span></button>
+    </div>
+    <form action="/login" method="post">
+      <input type="email" name="email" />
+      <input type="password" name="password" />
+      <button type="submit">Sign in</button>
+    </form>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="sbg-host" content="app.example" />
+    <meta name="sbg-note" content="SaaS log-in with Continue with Google/Microsoft" />
+    <title>Log in | Acme</title>
+  </head>
+  <body>
+    <h1>Log in to Acme</h1>
+    <a class="btn" href="/oauth/google">Continue with Google</a>
+    <a class="btn" href="/oauth/microsoft">Continue with Microsoft</a>
+    <form action="/session" method="post">
+      <input type="email" name="email" autocomplete="username" />
+      <input type="password" name="password" autocomplete="current-password" />
+      <button type="submit">Log in</button>
+    </form>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="sbg-host" content="magaza.example" />
+    <meta name="sbg-note" content="Shop sign-in with Google/Apple/Facebook buttons" />
+    <title>Giriş Yap</title>
+  </head>
+  <body>
+    <h1>Giriş Yap</h1>
+    <form action="/login" method="post">
+      <input type="email" name="email" placeholder="E-posta" />
+      <input type="password" name="password" placeholder="Şifre" />
+      <button type="submit">Giriş Yap</button>
+    </form>
+    <p>veya</p>
+    <button type="button"><img src="/i/g.svg" alt="" /> Google ile Giriş Yap</button>
+    <button type="button">Apple ile Giriş Yap</button>
+    <button type="button">Facebook ile Giriş Yap</button>
+  </body>
+</html>

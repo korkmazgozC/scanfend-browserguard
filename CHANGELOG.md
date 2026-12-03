@@ -6,6 +6,10 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Extension: the look-alike sign-in check no longer warns on ordinary sites whose own log-in form sits next to "sign in with Google/Microsoft" buttons, a reCAPTCHA notice, store badges or a partner footer. A brand named only in a button is weak evidence; shared-document lures are a new signal. Measured on a new page corpus: false alarms 9/18 to 0/18, catch rate unchanged at 19/20 (docs/TESPIT-OLCUMU.md).
+
 ## [0.8.1] - 2026-12-02
 
 ### Security
