@@ -295,7 +295,7 @@ jobs:
             scanfend-browser-guard-*.xpi
             updates.xml
             updates-firefox.json
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: sbom
       - name: Checksums
