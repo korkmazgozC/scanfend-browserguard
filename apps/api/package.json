@@ -27,7 +27,7 @@
     "@types/pdfkit": "0.17.7",
     "@types/pg": "8.23.1",
     "esbuild": "0.28.2",
-    "jose": "6.2.18",
+    "jose": "6.3.0",
     "testcontainers": "12.2.2"
   }
 }
