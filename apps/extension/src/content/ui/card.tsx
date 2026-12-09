@@ -13,6 +13,10 @@ export interface CardOptions {
   body: string;
   /** Label of the proceed button on a warn card (default: "Continue"). */
   proceedLabel?: string;
+  /** Block card only: a second button that resolves with `proceed: true` (no reason asked). */
+  altLabel?: string;
+  /** Block card only: label of the closing button (default: "OK"). */
+  okLabel?: string;
 }
 export interface CardResult {
   proceed: boolean;
@@ -128,14 +132,22 @@ function Card(props: CardOptions & { onDone: (r: CardResult) => void }) {
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              class="primary"
-              ref={first as preact.Ref<HTMLButtonElement>}
-              onClick={() => props.onDone({ proceed: false })}
-            >
-              {t('btn_ok')}
-            </button>
+            <>
+              {props.altLabel !== undefined && (
+                // Only a real click counts: a page script cannot choose this for the user.
+                <button type="button" class="secondary" onClick={(e) => e.isTrusted && props.onDone({ proceed: true })}>
+                  {props.altLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                class="primary"
+                ref={first as preact.Ref<HTMLButtonElement>}
+                onClick={() => props.onDone({ proceed: false })}
+              >
+                {props.okLabel ?? t('btn_ok')}
+              </button>
+            </>
           )}
         </div>
       </div>

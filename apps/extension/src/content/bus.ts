@@ -1,5 +1,5 @@
 import { DEFAULT_POLICY, type Policy } from '@sbg/contracts';
-import { PolicyReply, PwCheckReply, type ContentMessage, type EventDraft } from '../shared/messages.js';
+import { PolicyReply, PwCheckReply, SaveReply, type ContentMessage, type EventDraft } from '../shared/messages.js';
 
 /** Mutable holder: starts with safe defaults, replaced once the service worker answers. */
 export const policyRef: { current: Policy } = { current: DEFAULT_POLICY };
@@ -30,9 +30,17 @@ export async function loadPolicy(): Promise<void> {
   if (reply.success) policyRef.current = reply.data.policy;
 }
 
-export async function checkPassword(password: string): Promise<boolean | undefined> {
+export async function checkPassword(password: string): Promise<PwCheckReply | undefined> {
   const reply = PwCheckReply.safeParse(await send({ kind: 'pwCheck', password }));
-  return reply.success ? reply.data.reuse : undefined;
+  return reply.success ? reply.data : undefined;
+}
+
+/** Personal mode: remember that the user keeps using this password on this site. */
+export async function allowPasswordSite(): Promise<boolean> {
+  const reply = SaveReply.safeParse(await send({ kind: 'pwAllowSite' }));
+  if (!reply.success || !reply.data.ok) return false;
+  await loadPolicy();
+  return true;
 }
 
 export function capturePassword(password: string): void {

@@ -2,7 +2,8 @@
 // over extension IPC for hashing; it is never stored, logged or put into an event.
 import type { Policy } from '@sbg/contracts';
 import { t } from '../shared/i18n.js';
-import { capturePassword, checkPassword, policyRef, reportError, sendEvent } from './bus.js';
+import { allowPasswordSite, capturePassword, checkPassword, policyRef, reportError, sendEvent } from './bus.js';
+import { pageVerdict } from './page-verdict.js';
 import { isOwnUiEvent, showCard } from './ui/card.js';
 
 const CHECK_DEBOUNCE_MS = 350;
@@ -46,7 +47,7 @@ export function createTypedTracker() {
 
 export function installPasswordGuard(host: string): void {
   // Last check result for the current field value (kept only in this isolated world's memory).
-  let last: { value: string; reuse: boolean | undefined } | undefined;
+  let last: { value: string; reuse: boolean | undefined; canAllow?: boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let blockedValue: string | undefined;
   let bypass = false;
@@ -63,25 +64,56 @@ export function installPasswordGuard(host: string): void {
   // monitor_only (trial / Shadow AI report): reuse is recorded, never blocked or shown (S4-03).
   const monitorOnly = () => policyRef.current.mode === 'monitor_only';
 
-  async function onReuse(field: HTMLInputElement, value: string): Promise<void> {
-    if (blockedValue === value) return; // one event per typed value
+  /**
+   * A browser nobody manages has no administrator to list the user's other sites, so there the
+   * user may keep the password on this site (ADR-0015). Never on a page that looks like phishing.
+   */
+  function mayAllow(value: string): boolean {
+    if (last?.value !== value || last.canAllow !== true) return false;
+    try {
+      return pageVerdict(document, host, policyRef.current) === undefined;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Resolves true when the user chose to keep using the password on this site. */
+  async function onReuse(field: HTMLInputElement, value: string): Promise<boolean> {
+    if (blockedValue === value) return false; // one event per typed value
     blockedValue = value;
     if (monitorOnly()) {
       sendEvent({ type: 'password_reuse', action: 'monitor', channel: 'submit' });
-      return;
+      return false;
+    }
+    if (mayAllow(value)) {
+      const choice = await showCard({
+        variant: 'block',
+        title: t('pw_reuse_personal_title'),
+        body: t('pw_reuse_personal_body', [host]),
+        altLabel: t('btn_pw_allow_site'),
+        okLabel: t('btn_pw_clear'),
+      });
+      if (choice.proceed && (await allowPasswordSite())) {
+        blockedValue = undefined;
+        return true;
+      }
+      clearField(field);
+      sendEvent({ type: 'password_reuse', action: 'block', channel: 'submit' });
+      return false;
     }
     clearField(field);
     sendEvent({ type: 'password_reuse', action: 'block', channel: 'submit' });
     await showCard({ variant: 'block', title: t('pw_reuse_title'), body: t('pw_reuse_body', [host]) });
+    return false;
   }
 
   async function check(field: HTMLInputElement): Promise<boolean | undefined> {
     const value = field.value;
     if (last?.value === value && last.reuse !== undefined) return last.reuse;
     last = { value, reuse: undefined };
-    const reuse = await checkPassword(value);
-    if (last.value === value) last.reuse = reuse;
-    return reuse;
+    const reply = await checkPassword(value);
+    if (last.value === value) last = { value, reuse: reply?.reuse, ...(reply?.canAllow === true ? { canAllow: true } : {}) };
+    return reply?.reuse;
   }
 
   // Check while typing (debounced) so the verdict is usually ready before submit.
@@ -122,7 +154,9 @@ export function installPasswordGuard(host: string): void {
       // Never hold the submission; record in the background if it turns out to be reused.
       const value = field.value;
       check(field)
-        .then((reuse) => (reuse ? onReuse(field, value) : undefined))
+        .then(async (reuse) => {
+          if (reuse) await onReuse(field, value);
+        })
         .catch(() => reportError('pw_submit'));
       return;
     }
@@ -132,15 +166,15 @@ export function installPasswordGuard(host: string): void {
     if (blockedValue === field.value) return;
     const value = field.value;
     check(field)
-      .then((reuse) => {
-        if (reuse) return onReuse(field, value);
+      .then(async (reuse) => {
+        // Held until the user decides; sent only when the password is clean or kept for this site.
+        if (reuse && !(await onReuse(field, value))) return;
         bypass = true;
         try {
           resend();
         } finally {
           bypass = false;
         }
-        return undefined;
       })
       .catch(() => reportError('pw_submit'));
   }

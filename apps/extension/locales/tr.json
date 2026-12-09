@@ -46,6 +46,14 @@
     "placeholders": { "domain": { "content": "$1" } }
   },
 
+  "pw_reuse_personal_title": { "message": "Bu şifreyi başka bir hesapta da kullanıyorsunuz" },
+  "pw_reuse_personal_body": {
+    "message": "$DOMAIN$ sitesine, Google veya Microsoft girişinizde kullandığınız şifreyi yazdınız. Sahte bir sayfa bu şifreyle o hesabınıza da girebilir. Bu siteye güveniyorsanız devam edebilirsiniz; site izinli listenize eklenir ve bir daha sorulmaz. Listeyi eklenti ayarlarından değiştirebilirsiniz.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "btn_pw_allow_site": { "message": "Bu sitede kullanmaya devam et" },
+  "btn_pw_clear": { "message": "Şifreyi sil" },
+
   "phish_title": { "message": "Olası sahte giriş sayfası" },
   "phish_body": {
     "message": "Bu sayfa Microsoft veya Google giriş sayfasına benziyor ama adresi ($DOMAIN$) resmi değil. Şifrenizi veya doğrulama kodunuzu girmeyin.",

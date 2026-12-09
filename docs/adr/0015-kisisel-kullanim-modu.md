@@ -46,3 +46,19 @@ Depo herkese açık (AGPL-3.0). Eklentiyi indiren kişi onu hem kendi tarayıcı
 - Uçtan uca testler iki derlemeyle koşar: yönetilen mod `storage.managed` gerektirdiği için
   geliştirme derlemesinde (`dist-e2e`, `devManagedConfig`), kişisel mod yayın derlemesinde
   (`dist`).
+
+## Ek (2026-12-09): şifre tekrar kullanımı kartında "bu sitede devam et"
+
+Kişisel modda kullanıcı, Google veya Microsoft girişindeki şifresinin aynısını kullandığı gerçek
+bir siteye (ör. bir akademik hesap) giremiyordu: kart yalnızca engelliyordu ve izinli listeyi
+dolduracak bir yönetici yoktu.
+
+- Kişisel modda kartta ikinci bir düğme vardır: "Bu sitede kullanmaya devam et". Seçilirse sitenin
+  alan adı `localPolicy.password.allowDomains` listesine eklenir ve giriş gönderilir. Varsayılan
+  düğme şifreyi siler.
+- Yeni mesaj `pwAllowSite` yük taşımaz; alan adı `sender.url` içinden alınır. Yalnızca bir
+  sekmenin üst çerçevesinden kabul edilir, yönetilen tarayıcıda reddedilir, sonuç `PersonalPolicy`
+  ile doğrulanır. `pwCheck` yanıtı bu seçeneğin sunulabileceğini `canAllow` ile bildirir.
+- Sayfa sahte giriş sayfası gibi görünüyorsa (`pageVerdict`) seçenek sunulmaz; eski engel kartı
+  gösterilir. Düğme yalnızca gerçek (`isTrusted`) tıklamayı kabul eder.
+- Yönetilen tarayıcıda davranış değişmedi. Yeni izin, ağ çağrısı veya olay alanı yok.

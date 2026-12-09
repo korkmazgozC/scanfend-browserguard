@@ -247,7 +247,17 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
         if (budget === 'first_denial') await recordError('pw_rate_limited');
         return { reuse: false };
       }
-      return { reuse: await isReusedPassword(msg.password) };
+      const reuse = await isReusedPassword(msg.password);
+      return reuse && sender.frameId === 0 && !(await isManaged()) ? { reuse, canAllow: true } : { reuse };
+    }
+    // The user's own choice on the reuse card. An organisation's allow list is never changed here.
+    case 'pwAllowSite': {
+      if (sender.frameId !== 0 || sender.tab === undefined || !host || (await refreshManagedMode())) return { ok: false };
+      const allowDomains = [...new Set([...policy.password.allowDomains, host])];
+      const parsed = PersonalPolicy.safeParse({ ...policy, version: 0, password: { ...policy.password, allowDomains } });
+      if (!parsed.success) return { ok: false };
+      await setItem('localPolicy', parsed.data);
+      return { ok: true };
     }
     // Only web mail pages may query or grow the sender memory (ADR-0009).
     case 'becCheck':

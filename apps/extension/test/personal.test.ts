@@ -66,6 +66,34 @@ describe('personal mode (no managed configuration)', () => {
     expect(fake.store.localPolicy).toBeUndefined();
   });
 
+  it('offers to keep using a reused password on a site, and remembers the choice (top frame only)', async () => {
+    const IDP = { id: EXT_ID, url: 'https://accounts.google.com/signin', tab: { id: 4 }, frameId: 0 };
+    const SITE = { id: EXT_ID, url: 'https://orcid.example.org/signin?x=1', tab: { id: 5 }, frameId: 0 };
+    const FRAME = { ...SITE, frameId: 2 };
+    await send({ kind: 'pwCapture', password: 'Correct-Horse-9!' }, IDP);
+    expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, FRAME)).toEqual({ reuse: true });
+    expect(await send({ kind: 'pwAllowSite' }, FRAME)).toEqual({ ok: false });
+    expect(await send({ kind: 'pwAllowSite' }, { ...SITE, url: 'about:blank' })).toEqual({ ok: false });
+    expect(fake.store.localPolicy).toBeUndefined();
+    expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: true, canAllow: true });
+    expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: true });
+    expect((fake.store.localPolicy as Policy).password.allowDomains).toEqual(['orcid.example.org']);
+    expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: true });
+    expect((fake.store.localPolicy as Policy).password.allowDomains).toEqual(['orcid.example.org']);
+    expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: false });
+  });
+
+  it('a managed browser never offers or accepts it', async () => {
+    const SITE = { id: EXT_ID, url: 'https://orcid.example.org/signin', tab: { id: 6 }, frameId: 0 };
+    fake.managed = MANAGED;
+    fake.store.managedMode = true;
+    expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: false });
+    expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: true });
+    expect(fake.store.localPolicy).toBeUndefined();
+    fake.managed = {};
+    fake.store.managedMode = false;
+  });
+
   it('keeps no event queue and makes no network call', async () => {
     await send({ kind: 'event', event: { type: 'dlp', action: 'block', channel: 'paste', counts: { card: 1 } } }, AI);
     await send({ kind: 'event', event: { type: 'ai_usage', channel: 'page' } }, AI);

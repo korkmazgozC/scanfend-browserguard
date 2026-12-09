@@ -43,6 +43,9 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   // are hashed immediately and are never stored, queued or logged.
   z.object({ kind: z.literal('pwCapture'), password: Password }).strict(),
   z.object({ kind: z.literal('pwCheck'), password: Password }).strict(),
+  // Personal mode only (ADR-0015): the user chose to keep using a reused password on this site.
+  // No payload: the service worker takes the host from sender.url (top frame of a tab only).
+  z.object({ kind: z.literal('pwAllowSite') }).strict(),
   // ADR-0009: sender domains from web mail; accepted only from web mail hosts, hashed at once.
   z.object({ kind: z.literal('becCheck'), domain: SenderDomain }).strict(),
   z.object({ kind: z.literal('becLearn'), domains: z.array(SenderDomain).max(50) }).strict(),
@@ -64,7 +67,8 @@ export type ContentMessage = z.infer<typeof ContentMessage>;
 
 export const PolicyReply = z.object({ policy: Policy }).strict();
 export type PolicyReply = z.infer<typeof PolicyReply>;
-export const PwCheckReply = z.object({ reuse: z.boolean() }).strict();
+/** `canAllow`: this browser is not managed, so the card may offer to keep using the password here. */
+export const PwCheckReply = z.object({ reuse: z.boolean(), canAllow: z.boolean().optional() }).strict();
 export type PwCheckReply = z.infer<typeof PwCheckReply>;
 export const BecCheckReply = z.object({ known: z.boolean(), lookalike: z.boolean() }).strict();
 export type BecCheckReply = z.infer<typeof BecCheckReply>;

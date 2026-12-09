@@ -46,6 +46,14 @@
     "placeholders": { "domain": { "content": "$1" } }
   },
 
+  "pw_reuse_personal_title": { "message": "You use this password for another account too" },
+  "pw_reuse_personal_body": {
+    "message": "You typed the password of your Google or Microsoft sign-in on $DOMAIN$. A fake page could use it to get into that account as well. If you trust this site you can continue; it is added to your allowed list and you are not asked again. You can change the list in the extension settings.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
+  "btn_pw_allow_site": { "message": "Keep using it on this site" },
+  "btn_pw_clear": { "message": "Clear the password" },
+
   "phish_title": { "message": "Possible fake sign-in page" },
   "phish_body": {
     "message": "This page looks like a Microsoft or Google sign-in page but its address ($DOMAIN$) is not official. Do not enter your password or verification code.",
