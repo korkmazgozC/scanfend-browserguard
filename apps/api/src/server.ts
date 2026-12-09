@@ -34,7 +34,7 @@ export interface ServerDeps {
   trustProxyHops?: number;
   now?: () => number;
   /** Requests per minute. Defaults: events 60/device, enroll 10/IP. */
-  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number; mfaAttemptsPer5Min?: number; siemTestsPerMinute?: number; sessionSwitchPerMinute?: number; msspOverviewPerMinute?: number; manageWritesPerMinute?: number };
+  limits?: { eventsPerMinute?: number; enrollPerMinute?: number; enrollTotalPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number; mfaAttemptsPer5Min?: number; siemTestsPerMinute?: number; sessionSwitchPerMinute?: number; msspOverviewPerMinute?: number; manageWritesPerMinute?: number };
   /** Admin console API; omitted when no OIDC provider is configured. */
   console?: ConsoleServerDeps;
 }
@@ -123,9 +123,10 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   const deviceAuth = createDeviceAuth({ store: deps.store, secretKey: deps.secretKey, now, replay: new ReplayCache() });
   const deviceLimiter = new RateLimiter(deps.limits?.eventsPerMinute ?? 60, 60_000, 100_000, now);
   const ipLimiter = new RateLimiter(deps.limits?.enrollPerMinute ?? 10, 60_000, 100_000, now);
+  const ipTotalLimiter = new RateLimiter(deps.limits?.enrollTotalPerMinute ?? 300, 60_000, 100_000, now);
 
   app.get('/healthz', async () => ({ ok: true }));
-  registerEnroll(app, { store: deps.store, secretKey: deps.secretKey, ipLimiter });
+  registerEnroll(app, { store: deps.store, secretKey: deps.secretKey, ipLimiter, ipTotalLimiter });
   registerPolicy(app, { store: deps.store, deviceAuth });
   registerEvents(app, { store: deps.store, deviceAuth, deviceLimiter, now });
   registerIntel(app, { store: deps.store, deviceAuth });

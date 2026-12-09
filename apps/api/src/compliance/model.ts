@@ -14,8 +14,10 @@ export interface PolicyChange {
 
 export interface ComplianceRaw {
   tenantName: string;
-  /** Current stored policy body (state at the end of the period). */
+  /** Current stored policy body: the state when the pack is made, not at the end of the period. */
   policy: unknown;
+  /** True when the policy was changed after the period ended (the pack then shows a later state). */
+  policyChangedAfter: boolean;
   /** Current device health summary. */
   devices: Record<DeviceHealth, number>;
   /** Devices that sent at least one event in the period. */
@@ -63,6 +65,7 @@ export interface ComplianceModel {
   policy: Policy;
   measures: Measure[];
   policyChanges: PolicyChange[];
+  policyChangedAfter: boolean;
   chainBrokenAt: number | null;
   devices: Record<DeviceHealth, number>;
   reportingDevices: number;
@@ -105,6 +108,7 @@ export function buildCompliance(raw: ComplianceRaw, range: ReportRange, generate
     policy,
     measures,
     policyChanges: raw.policyChanges,
+    policyChangedAfter: raw.policyChangedAfter,
     chainBrokenAt: raw.chainBrokenAt,
     devices: raw.devices,
     reportingDevices: raw.reportingDevices,

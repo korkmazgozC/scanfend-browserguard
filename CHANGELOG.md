@@ -8,6 +8,13 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Fixed
 
+- API: heartbeats are no longer stored as events (the device's last-seen time is still updated); migration 0012 removes the stored ones. They made up almost all rows and slowed reports and the SIEM export.
+- API: AI usage totals (who used which tool on which day) are deleted after 90 days by the daily job, like events. Reports can no longer be requested for a period older than that.
+- API: enrollment is rate limited on failed attempts (10 a minute per address) instead of on every request, so a roll-out behind one address is not refused; a wide limit of 300 a minute bounds the rest.
+- API: two first policy saves at the same moment no longer overwrite each other; the second gets a conflict.
+- API: the event list no longer ends early when a stored row cannot be read. A late, older extension inventory no longer replaces a newer one. Extensions of revoked devices are left out of the inventory, and the report counts every high-risk extension, not the first ten. User counts ignore the case of e-mail addresses.
+- Console: a viewer sees what the audit log recorded but not the admins' e-mail addresses or roles (ADR-0024). The KVKK evidence pack says so when the policy was changed after the period it covers. `/login?error=constructor` no longer breaks the page.
+- SIEM export waits 30 seconds (was 10) before reading new events, so a slow write is not skipped.
 - Extension: block list rules come back when phishing protection is switched off and on again without a new list version. Hardening: the extension's local storage is closed to content scripts.
 - Extension: pressing Enter in a sign-in form before the password check had answered swallowed the key press; the form is now submitted once the password is known to be clean. A held sign-in is released after 5 seconds if the check never answers. An open tab asks for the policy again when the user returns to it.
 - Extension (managed): a browser enrolls once even when several parts ask at the same moment (each request used to register another device), and a failed enrollment waits longer after each attempt instead of retrying on every alarm. Moving to another organisation or server drops the old queue and policy. When the queue is full, heartbeats are dropped before real events.

@@ -96,6 +96,12 @@ export interface EventQuery {
   before?: EventCursor;
 }
 
+/** One page of events and where the next page starts (null on the last page). */
+export interface EventPage {
+  rows: EventRow[];
+  next: EventCursor | null;
+}
+
 export interface EventRow {
   event: Event;
   userEmail: string | null;
@@ -215,7 +221,7 @@ export interface ConsoleStore {
   switchSession(sw: SessionSwitch): Promise<boolean>;
   /** Event counts by type over the last `days` days and the newest event (drill/heartbeat excluded). */
   tenantActivity(tenantId: string, days: number): Promise<TenantActivity>;
-  listEvents(tenantId: string, query: EventQuery): Promise<EventRow[]>;
+  listEvents(tenantId: string, query: EventQuery): Promise<EventPage>;
   /**
    * Devices with health (see deviceHealth in @sbg/contracts), worst first and, within a health,
    * longest without contact first. The summary counts ALL devices of the tenant.
@@ -387,10 +393,10 @@ export class PgConsoleStore implements ConsoleStore {
     });
   }
 
-  async listEvents(tenantId: string, q: EventQuery): Promise<EventRow[]> {
+  async listEvents(tenantId: string, q: EventQuery): Promise<EventPage> {
     return this.withTenant(tenantId, async (c) => {
-      const res = await c.query<{ payload: unknown; user_email: string | null }>(
-        `SELECT e.payload, d.user_email
+      const res = await c.query<{ payload: unknown; user_email: string | null; id: string; ts: Date }>(
+        `SELECT e.payload, d.user_email, e.id, e.ts
          FROM events e
          LEFT JOIN devices d ON d.id = e.device_id
          WHERE ($1::text IS NULL OR e.type = $1)
@@ -399,16 +405,20 @@ export class PgConsoleStore implements ConsoleStore {
            AND e.ts > now() - interval '90 days'
          ORDER BY e.ts DESC, e.id DESC
          LIMIT $4`,
-        [q.type ?? null, q.before?.ts ?? null, q.before?.id ?? null, q.limit],
+        [q.type ?? null, q.before?.ts ?? null, q.before?.id ?? null, q.limit + 1],
       );
       const rows: EventRow[] = [];
-      for (const r of res.rows) {
+      const page = res.rows.slice(0, q.limit);
+      for (const r of page) {
         // Stored payloads were validated on ingest; re-parse so the console never renders
         // anything outside the Event contract.
         const parsed = Event.safeParse(r.payload);
         if (parsed.success) rows.push({ event: parsed.data, userEmail: r.user_email });
       }
-      return rows;
+      // The cursor comes from the stored row, not from what parsed: a row an older contract wrote
+      // is left out of the page but must not end the listing early.
+      const last = page[page.length - 1];
+      return { rows, next: res.rows.length > q.limit && last !== undefined ? { ts: last.ts.toISOString(), id: last.id } : null };
     });
   }
 
@@ -492,12 +502,20 @@ export class PgConsoleStore implements ConsoleStore {
       const changes = changedSections(prev, next);
       if (changes.length === 0) return { ok: true, version: currentVersion, changes };
       const body = JSON.stringify(next);
-      await c.query(
+      // FOR UPDATE locks nothing while the tenant has no policy row yet: two first saves both read
+      // version 0. The second one waits here on the key and then finds the version moved on.
+      const saved = await c.query(
         `INSERT INTO policies (tenant_id, version, body, updated_by, updated_at) VALUES ($1, $2, $3, $4, now())
          ON CONFLICT (tenant_id) DO UPDATE SET version = EXCLUDED.version, body = EXCLUDED.body,
-           updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
-        [tenantId, version, body, actor],
+           updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at
+         WHERE policies.version = $5
+         RETURNING version`,
+        [tenantId, version, body, actor, expectedVersion],
       );
+      if (saved.rows.length === 0) {
+        const now = await c.query<{ version: number }>('SELECT version FROM policies WHERE tenant_id = $1', [tenantId]);
+        return { ok: false, currentVersion: now.rows[0]?.version ?? 0 };
+      }
       await c.query('INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, $2, $3, $4)', [
         tenantId,
         actor,
@@ -569,7 +587,8 @@ export class PgConsoleStore implements ConsoleStore {
                 count(DISTINCT device_id)::int AS devices,
                 (array_agg(permissions ORDER BY seen_at DESC))[1] AS permissions,
                 max(seen_at) AS last_seen
-         FROM extensions WHERE tenant_id = $1
+         FROM extensions x
+         WHERE x.tenant_id = $1 AND EXISTS (SELECT 1 FROM devices d WHERE d.id = x.device_id AND d.revoked_at IS NULL)
          GROUP BY ext_id
          ORDER BY risk DESC NULLS LAST, devices DESC, ext_id
          LIMIT $2`,
@@ -597,13 +616,13 @@ export class PgConsoleStore implements ConsoleStore {
       const tenant = await c.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [tenantId]);
       const policy = await c.query<{ body: unknown }>('SELECT body FROM policies WHERE tenant_id = $1', [tenantId]);
       const cover = await c.query<{ devices: number; users: number }>(
-        `SELECT count(DISTINCT e.device_id)::int AS devices, count(DISTINCT nullif(d.user_email, ''))::int AS users
+        `SELECT count(DISTINCT e.device_id)::int AS devices, count(DISTINCT nullif(lower(d.user_email), ''))::int AS users
          FROM events e LEFT JOIN devices d ON d.id = e.device_id
          WHERE e.tenant_id = $1 AND ${span}`,
         p,
       );
       const usage = await c.query<{ tool: string; users: number; visits: number }>(
-        `SELECT ai_tool AS tool, count(DISTINCT nullif(user_email, ''))::int AS users, sum(visits)::int AS visits
+        `SELECT ai_tool AS tool, count(DISTINCT nullif(lower(user_email), ''))::int AS users, sum(visits)::int AS visits
          FROM ai_usage_daily WHERE tenant_id = $1 AND day BETWEEN $2::date AND $3::date
          GROUP BY ai_tool`,
         p,
@@ -624,8 +643,10 @@ export class PgConsoleStore implements ConsoleStore {
       const ext = await c.query<{ ext_id: string; name: string; risk: number; devices: number; permissions: unknown }>(
         `SELECT ext_id, max(name) AS name, max(risk_score)::int AS risk, count(DISTINCT device_id)::int AS devices,
                 (array_agg(permissions ORDER BY seen_at DESC))[1] AS permissions
-         FROM extensions WHERE tenant_id = $1 AND risk_score > 0
-         GROUP BY ext_id ORDER BY risk DESC, devices DESC, ext_id LIMIT 10`,
+         FROM extensions x
+         WHERE x.tenant_id = $1 AND x.risk_score > 0
+           AND EXISTS (SELECT 1 FROM devices d WHERE d.id = x.device_id AND d.revoked_at IS NULL)
+         GROUP BY ext_id ORDER BY risk DESC, devices DESC, ext_id LIMIT 500`,
         [tenantId],
       );
       const byDomain = async (type: string) => {
@@ -686,6 +707,12 @@ export class PgConsoleStore implements ConsoleStore {
          LIMIT 500`,
         p,
       );
+      // Only the current policy is stored. When it changed after the period, say so in the pack.
+      const later = await c.query(
+        `SELECT 1 FROM audit_log l
+         WHERE l.tenant_id = $1 AND l.action = 'policy.update' AND l.ts >= ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul' LIMIT 1`,
+        [tenantId, range.to],
+      );
       const chain = await c.query<{ bad: string | null }>('SELECT audit_log_verify() AS bad');
       const events = await c.query<{ type: string; action: string; messaging: boolean; count: number }>(
         `SELECT e.type, coalesce(e.payload->>'action', '') AS action,
@@ -720,6 +747,7 @@ export class PgConsoleStore implements ConsoleStore {
         devices,
         reportingDevices: reporting.rows[0]?.n ?? 0,
         policyChanges,
+        policyChangedAfter: later.rows.length > 0,
         chainBrokenAt: bad === null ? null : Number(bad),
         events: events.rows,
         dlp: dlpRows,

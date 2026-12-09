@@ -28,7 +28,7 @@ import {
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';
 import { requireAdmin, requirePermission, requireWritablePlan } from '../auth/console-session.js';
-import { permissionsOf } from '../auth/rbac.js';
+import { can, permissionsOf } from '../auth/rbac.js';
 import type { ConsoleStore, EventRow } from '../db/console-store.js';
 import { sendError } from '../lib/errors.js';
 
@@ -104,16 +104,14 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
     const q = EventsQuery.safeParse(request.query);
     if (!q.success) return sendError(request, reply, 400, 'invalid_request');
     const { limit, type, beforeTs, beforeId } = q.data;
-    const rows = await deps.store.listEvents(admin.tenantId, {
-      limit: limit + 1,
+    const page = await deps.store.listEvents(admin.tenantId, {
+      limit,
       ...(type !== undefined ? { type } : {}),
       ...(beforeTs !== undefined && beforeId !== undefined ? { before: { ts: beforeTs, id: beforeId } } : {}),
     });
-    const page = rows.slice(0, limit).map(toConsoleEvent);
-    const last = page[page.length - 1];
-    const next = rows.length > limit && last !== undefined ? { beforeTs: last.ts, beforeId: last.id } : null;
+    const next = page.next === null ? null : { beforeTs: page.next.ts, beforeId: page.next.id };
     // Parsing the response guarantees nothing outside the console contract is sent.
-    return ConsoleEventsResponse.parse({ events: page, next });
+    return ConsoleEventsResponse.parse({ events: page.rows.map(toConsoleEvent), next });
   });
 
   app.get('/api/v1/console/devices', { preHandler: [auth, requirePermission('devices:read')] }, async (request, reply) => {
@@ -172,14 +170,17 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
     const rows = await deps.store.listAudit(admin.tenantId, { limit: limit + 1, ...(beforeSeq !== undefined ? { beforeSeq } : {}) });
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    // ADR-0024: who the admins are and which role each holds is not for viewers. They still see
+    // what happened and when.
+    const names = can(admin.role, 'admins:read');
     return ConsoleAuditResponse.parse({
       entries: page.map((r) => ({
         seq: r.seq,
         ts: r.ts.toISOString(),
         actorKind: auditActorKind(r.actor),
-        actorEmail: r.actorEmail,
+        actorEmail: names ? r.actorEmail : null,
         action: r.action,
-        target: r.target,
+        target: names || !r.action.startsWith('admin.') ? r.target : '',
       })),
       next: rows.length > limit && last !== undefined ? { beforeSeq: last.seq } : null,
       chainBrokenAt: await chainBrokenAt(admin.tenantId),

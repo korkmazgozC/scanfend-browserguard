@@ -45,7 +45,7 @@ describe('extension transport ↔ API', () => {
 
     await postEvents(creds, {
       events: [
-        { id: randomUUID(), type: 'heartbeat', ts: new Date().toISOString() },
+        { id: randomUUID(), type: 'error', errorCode: 'test', ts: new Date().toISOString() },
         { id: randomUUID(), type: 'dlp', ts: new Date().toISOString(), domain: 'chatgpt.com', aiTool: 'chatgpt', action: 'block', channel: 'paste', counts: { tckn: 1 } },
       ],
     });

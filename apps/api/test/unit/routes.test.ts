@@ -110,6 +110,22 @@ describe('API routes (in-memory store)', () => {
       }
       expect(codes).toEqual([401, 401, 401, 429]);
     });
+
+    it('a roll-out behind one address is not slowed down: only failed attempts count', async () => {
+      const valid = token();
+      store.addToken(TENANT, hashEnrollmentToken(valid));
+      const codes: number[] = [];
+      for (let i = 0; i < 8; i++) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/enroll',
+          remoteAddress: '10.9.9.9',
+          payload: { tenantId: TENANT, enrollmentToken: valid, deviceInfo: DEVICE_INFO },
+        });
+        codes.push(res.statusCode);
+      }
+      expect(codes).toEqual(Array(8).fill(201));
+    });
   });
 
   describe('POST /api/v1/events', () => {
@@ -222,6 +238,14 @@ describe('API routes (in-memory store)', () => {
       expect(res.json()).toEqual({ accepted: 1, stored: 1, rejected: 1 });
       const stored = [...store.events.values()].find((v) => v.event.id === inv.id)?.event;
       expect(stored?.extensions?.[0]?.name).toBe(`Helper ${'*'.repeat(16)}`);
+    });
+
+    it('acknowledges a heartbeat without storing it', async () => {
+      const before = store.events.size;
+      const res = await signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [makeEvent({ type: 'heartbeat', errorCode: undefined }), makeEvent()] }, ...device });
+      expect(res.json()).toEqual({ accepted: 2, stored: 1, rejected: 0 });
+      expect(store.events.size).toBe(before + 1);
+      expect([...store.events.values()].some((e) => e.event.type === 'heartbeat')).toBe(false);
     });
 
     it('is idempotent on event id', async () => {

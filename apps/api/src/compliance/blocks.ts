@@ -34,6 +34,7 @@ export function complianceBlocks(m: ComplianceModel, lang: ReportLang): Block[] 
     { kind: 'paragraph', text: t('kvkk_purpose') },
     { kind: 'paragraph', text: t('kvkk_disclaimer'), muted: true },
   ];
+  if (m.policyChangedAfter) blocks.push({ kind: 'paragraph', text: t('kvkk_policy_later_note') });
   if (m.policy.mode === 'monitor_only') blocks.push({ kind: 'paragraph', text: t('kvkk_monitor_note') });
   blocks.push({ kind: 'pagebreak' });
 

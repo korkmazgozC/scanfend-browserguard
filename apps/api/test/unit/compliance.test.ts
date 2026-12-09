@@ -11,6 +11,7 @@ const AT = new Date('2026-11-25T09:30:00.000Z');
 function raw(over: Partial<ComplianceRaw> = {}): ComplianceRaw {
   return {
     tenantName: 'Demo A.Ş.',
+    policyChangedAfter: false,
     policy: { ...DEFAULT_POLICY, version: 7, dlp: { ...DEFAULT_POLICY.dlp, actions: { ...DEFAULT_POLICY.dlp.actions, tckn: 'mask' } } },
     devices: { active: 40, quiet: 2, stale: 1, revoked: 3 },
     reportingDevices: 41,

@@ -201,5 +201,7 @@ export function resolveRange(q: { from?: string | undefined; to?: string | undef
   if (!DAY.test(from) || !DAY.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return null;
   if (addDays(from, 0) !== from || addDays(to, 0) !== to) return null; // e.g. 2026-02-31
   if (to > today || from > to || daysBetween(from, to) + 1 > MAX_REPORT_DAYS) return null;
+  // Events older than the retention period are gone; a report on them would show empty tables.
+  if (from < addDays(today, -MAX_REPORT_DAYS)) return null;
   return { from, to };
 }

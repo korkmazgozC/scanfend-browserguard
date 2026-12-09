@@ -45,7 +45,7 @@ export function siemAuditTarget(s: ConsoleSiemUpdate): string {
 }
 
 /** Events are read this long after they were received, so a still-open ingest transaction cannot be skipped. */
-export const SIEM_SETTLE_SECONDS = 10;
+export const SIEM_SETTLE_SECONDS = 30;
 
 export interface SiemStore {
   getSettings(tenantId: string): Promise<SiemSettingsRow | null>;

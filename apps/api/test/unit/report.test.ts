@@ -119,6 +119,7 @@ describe('resolveRange', () => {
     expect(resolveRange({ from: '2026-09-01', to: '2026-11-24' }, now)).toEqual({ from: '2026-09-01', to: '2026-11-24' });
     for (const bad of [
       { from: '2026-08-01', to: '2026-11-24' }, // > 90 days
+      { from: '2026-08-01', to: '2026-08-10' }, // older than the retention period: nothing left to report
       { from: '2026-11-20', to: '2026-11-10' },
       { from: '2026-11-20', to: '2026-11-26' }, // future
       { from: '2026-02-30', to: '2026-03-02' },

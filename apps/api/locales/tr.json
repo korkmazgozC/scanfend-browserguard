@@ -82,6 +82,7 @@
   "kvkk_chain_broken": "Uyarı: denetim kaydı hash zinciri {0} numaralı kayıtta bozuk. Kayıtlar değiştirilmiş veya silinmiş olabilir.",
   "kvkk_purpose": "Bu belge, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun 12. maddesi kapsamında alınan teknik tedbirlerin tarayıcı katmanındaki uygulamasına ilişkin kanıt olarak hazırlanmıştır. Dönem sonundaki politika durumunu, dönemdeki politika değişikliklerini ve korumaların işlediğini gösteren olay sayılarını içerir.",
   "kvkk_disclaimer": "Bu belge hukuki görüş değildir ve tek başına KVKK uyumunu göstermez; kurumun diğer teknik ve idari tedbirleriyle birlikte değerlendirilmelidir.",
+  "kvkk_policy_later_note": "Dikkat: politika bu dönem bittikten sonra değiştirildi. Aşağıdaki politika durumu belgenin üretildiği andaki durumdur; dönem içindeki değişiklikler “Politika değişiklikleri” bölümündedir.",
   "kvkk_monitor_note": "Dikkat: politika “Yalnızca izle” modunda. Bu modda veri sızıntısı ve şifre tekrarı engellenmez, yalnızca kaydedilir.",
   "kvkk_s1": "1. Teknik tedbirler",
   "kvkk_s1_intro": "Her satır bir koruma, desteklediği tedbir alanı, dönem sonundaki durumu ve dönem içinde koruma tarafından üretilen olay sayısıdır.",

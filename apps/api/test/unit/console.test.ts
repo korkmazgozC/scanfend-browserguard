@@ -718,7 +718,7 @@ describe('console API', () => {
         policy: null,
         devices: { active: 2, quiet: 0, stale: 1, revoked: 0 },
         reportingDevices: 2,
-        policyChanges: [{ version: 2, ts: new Date('2026-11-10T08:00:00Z'), actor: 'owner@alpha.example', changes: ['dlp'] }],
+        policyChanges: [{ version: 2, ts: new Date('2026-11-10T08:00:00Z'), actor: 'owner@alpha.example', changes: ['dlp'] }], policyChangedAfter: false,
         chainBrokenAt: null,
         events: [{ type: 'dlp', action: 'block', messaging: false, count: 1 }],
         dlp: [{ type: 'card', action: 'block', count: 1 }],
@@ -946,8 +946,20 @@ describe('console API', () => {
   });
 
   describe('audit log (PRD F8)', () => {
-    it('lists the session tenant entries newest first with the actor resolved; never another tenant', async () => {
+    it('a viewer sees what happened, not who the admins are or which role they hold (ADR-0024)', async () => {
       const session = await sessionFor('viewer');
+      const owner = store.invite(A, idp.issuer, 'owner-hidden@corp.example.test', 'owner');
+      await store.audit(A, `admin:${owner.adminId}`, 'policy.update', 'v2:mode');
+      await store.audit(A, `admin:${owner.adminId}`, 'admin.invite', `${owner.adminId}:admin`);
+      const res = await app.inject({ method: 'GET', url: '/api/v1/console/audit', headers: asAdmin(session) });
+      const entries = res.json<{ entries: { actorEmail: string | null; action: string; target: string }[] }>().entries;
+      expect(entries.find((e) => e.action === 'policy.update')).toMatchObject({ actorEmail: null, target: 'v2:mode' });
+      expect(entries.find((e) => e.action === 'admin.invite')).toMatchObject({ actorEmail: null, target: '' });
+      expect(res.body).not.toContain('owner-hidden');
+    });
+
+    it('lists the session tenant entries newest first with the actor resolved; never another tenant', async () => {
+      const session = await sessionFor('admin');
       const owner = store.invite(A, idp.issuer, 'owner-audit@corp.example.test', 'owner');
       await store.audit(A, 'operator', 'tenant.create', '');
       await store.audit(A, `admin:${owner.adminId}`, 'policy.update', 'v2:mode');

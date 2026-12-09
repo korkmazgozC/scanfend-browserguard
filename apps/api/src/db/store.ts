@@ -164,7 +164,7 @@ export class PgStore implements Store {
            GROUP BY u.ai_tool, (u.ts AT TIME ZONE $5)::date
            ON CONFLICT (tenant_id, user_email, ai_tool, day)
            DO UPDATE SET visits = ai_usage_daily.visits + EXCLUDED.visits`,
-          [device.tenantId, device.userEmail ?? '', usageTools, usageTs, USAGE_TZ],
+          [device.tenantId, (device.userEmail ?? '').toLowerCase(), usageTools, usageTs, USAGE_TZ],
         );
       }
 
@@ -173,6 +173,11 @@ export class PgStore implements Store {
       for (const e of newEvents) {
         if (e.type !== 'extension_inventory' || e.extensions === undefined) continue;
         if (latest === undefined || Date.parse(e.ts) >= Date.parse(latest.ts)) latest = e;
+      }
+      // A snapshot that was queued on the device and arrives late must not replace a newer one.
+      if (latest?.extensions !== undefined) {
+        const newer = await c.query('SELECT 1 FROM extensions WHERE device_id = $1 AND seen_at > $2::timestamptz LIMIT 1', [device.deviceId, latest.ts]);
+        if (newer.rows.length > 0) latest = undefined;
       }
       if (latest?.extensions !== undefined) {
         await c.query('DELETE FROM extensions WHERE device_id = $1', [device.deviceId]);

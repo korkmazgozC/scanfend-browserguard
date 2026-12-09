@@ -18,7 +18,9 @@ const PROVIDER_LABEL: Record<string, MessageKey> = {
 export function LoginPage() {
   const { api, t } = useApp();
   const [providers, setProviders] = useState<string[] | null>(null);
-  const errorKey = ERRORS[new URLSearchParams(window.location.search).get('error') ?? ''];
+  const code = new URLSearchParams(window.location.search).get('error') ?? '';
+  // Own keys only: "constructor" is on every object and is not a message key.
+  const errorKey = Object.hasOwn(ERRORS, code) ? ERRORS[code] : undefined;
 
   useEffect(() => {
     api

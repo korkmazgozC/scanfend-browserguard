@@ -39,5 +39,5 @@ export async function signedInject(app: FastifyInstance, r: SignedRequest): Prom
 }
 
 export function makeEvent(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { id: randomUUID(), type: 'heartbeat', ts: new Date().toISOString(), ...overrides };
+  return { id: randomUUID(), type: 'error', errorCode: 'test', ts: new Date().toISOString(), ...overrides };
 }

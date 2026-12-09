@@ -275,6 +275,32 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
     });
   });
 
+  describe('code review 09.12.2026', () => {
+    it('two first policy saves at the same moment: one wins, the other is told to reload', async () => {
+      const id = randomUUID();
+      await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [id, 'first-save']);
+      const store = new PgConsoleStore(appPool);
+      const a = { ...DEFAULT_POLICY, mode: 'monitor_only' as const };
+      const b = { ...DEFAULT_POLICY, clickfix: { ...DEFAULT_POLICY.clickfix, enabled: false } };
+      const results = await Promise.all([store.updatePolicy(id, 0, a, 'admin:a'), store.updatePolicy(id, 0, b, 'admin:b')]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.find((r) => !r.ok)).toEqual({ ok: false, currentVersion: 1 });
+      const audit = await owner.query("SELECT count(*)::int AS n FROM audit_log WHERE tenant_id = $1 AND action = 'policy.update'", [id]);
+      expect(audit.rows[0]?.n).toBe(1);
+    });
+
+    it('the daily job deletes AI usage rows older than 90 days', async () => {
+      await owner.query(
+        `INSERT INTO ai_usage_daily (tenant_id, user_email, ai_tool, day, visits)
+         VALUES ($1, 'old', 'chatgpt', current_date - 120, 1), ($1, 'recent', 'chatgpt', current_date - 30, 1)`,
+        [A.id],
+      );
+      await owner.query('SELECT events_maintenance()');
+      const left = await owner.query<{ user_email: string }>("SELECT user_email FROM ai_usage_daily WHERE tenant_id = $1 AND user_email IN ('old', 'recent')", [A.id]);
+      expect(left.rows.map((r) => r.user_email)).toEqual(['recent']);
+    });
+  });
+
   describe('maintenance', () => {
     it('events_maintenance runs as owner and is not executable by the app role', async () => {
       await expect(owner.query('SELECT events_maintenance()')).resolves.toBeDefined();
@@ -674,8 +700,8 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       const rows = (await store.drillResults(A.id)).filter((r) => r.campaign === campaign);
       expect(rows).toEqual([{ campaign, scenario: 'login', firstSeen: expect.any(Date), shown: 1, failed: 1, closed: 0 }]);
       const listed = await store.listEvents(A.id, { limit: 500 });
-      expect(listed.some((r) => r.event.type === 'drill')).toBe(false);
-      expect(await store.listEvents(A.id, { limit: 10, type: 'drill' })).toEqual([]);
+      expect(listed.rows.some((r) => r.event.type === 'drill')).toBe(false);
+      expect((await store.listEvents(A.id, { limit: 10, type: 'drill' })).rows).toEqual([]);
     });
 
     it('F8: audit log and extension inventory are tenant-isolated; actors resolve; the chain verifies', async () => {

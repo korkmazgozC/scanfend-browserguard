@@ -15,6 +15,7 @@ import type {
   DeviceList,
   DeviceRow,
   EventQuery,
+  EventPage,
   EventRow,
   Membership,
   NewConsoleSession,
@@ -142,13 +143,15 @@ export class FakeConsoleStore implements ConsoleStore {
     if (s !== undefined && s.tenantId === tenantId) s.revoked = true;
   }
 
-  async listEvents(tenantId: string, q: EventQuery): Promise<EventRow[]> {
-    return this.events
+  async listEvents(tenantId: string, q: EventQuery): Promise<EventPage> {
+    const all = this.events
       .filter((e) => e.tenantId === tenantId && e.event.type !== 'drill' && (q.type === undefined || e.event.type === q.type))
       .sort((x, y) => (x.event.ts === y.event.ts ? y.event.id.localeCompare(x.event.id) : y.event.ts.localeCompare(x.event.ts)))
       .filter((e) => q.before === undefined || e.event.ts < q.before.ts || (e.event.ts === q.before.ts && e.event.id < q.before.id))
-      .slice(0, q.limit)
-      .map((e) => ({ event: e.event, userEmail: e.userEmail }));
+      .map((e): EventRow => ({ event: e.event, userEmail: e.userEmail }));
+    const rows = all.slice(0, q.limit);
+    const last = rows[rows.length - 1];
+    return { rows, next: all.length > q.limit && last !== undefined ? { ts: last.event.ts, id: last.event.id } : null };
   }
 
   async listDevices(tenantId: string, q: { health?: DeviceHealth; limit: number }): Promise<DeviceList> {
@@ -227,7 +230,7 @@ export class FakeConsoleStore implements ConsoleStore {
         policy: this.policies.get(tenantId)?.body ?? null,
         devices: { active: 0, quiet: 0, stale: 0, revoked: 0 },
         reportingDevices: 0,
-        policyChanges: [],
+        policyChanges: [], policyChangedAfter: false,
         chainBrokenAt: null,
         events: [],
         dlp: [],

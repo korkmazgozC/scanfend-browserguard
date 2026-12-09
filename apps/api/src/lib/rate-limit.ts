@@ -43,6 +43,14 @@ export class RateLimiter {
     return { allowed: true, retryAfterSec: 0 };
   }
 
+  /** Like `hit` without counting: is this key already at its limit? */
+  blocked(key: string): RateLimitResult {
+    const t = this.now();
+    const w = this.windows.get(key);
+    if (w === undefined || t - w.start >= this.windowMs || w.count < this.limit) return { allowed: true, retryAfterSec: 0 };
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((w.start + this.windowMs - t) / 1000)) };
+  }
+
   private sweep(t: number): void {
     if (t - this.lastSweep < this.windowMs) return;
     this.lastSweep = t;

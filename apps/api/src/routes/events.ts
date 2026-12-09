@@ -89,9 +89,11 @@ export function registerEvents(app: FastifyInstance, deps: EventsDeps): void {
     // Events outside [now - 90 days, now + skew] are acknowledged but not stored: older ones are
     // past retention, future ones come from a broken clock. Acknowledging stops endless retries.
     const t = deps.now();
+    // A heartbeat only says "this device is alive": ingestEvents records that on the device row.
+    // Storing one row per device per minute buried the real events (reports and exports scan them).
     const events = valid.filter((e) => {
       const ts = Date.parse(e.ts);
-      return ts >= t - RETENTION_MS && ts <= t + CLOCK_SKEW_MS;
+      return e.type !== 'heartbeat' && ts >= t - RETENTION_MS && ts <= t + CLOCK_SKEW_MS;
     });
 
     const stored = await deps.store.ingestEvents(device, events);

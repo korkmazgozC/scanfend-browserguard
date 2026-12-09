@@ -82,6 +82,7 @@
   "kvkk_chain_broken": "Warning: the audit log hash chain is broken at record {0}. Records may have been changed or deleted.",
   "kvkk_purpose": "This document is evidence of how the technical measures taken under Article 12 of the Turkish Personal Data Protection Law No. 6698 (KVKK) are applied at the browser layer. It shows the policy at the end of the period, the policy changes during the period and event counts showing the protections at work.",
   "kvkk_disclaimer": "This document is not legal advice and does not on its own demonstrate KVKK compliance; assess it together with the organisation's other technical and administrative measures.",
+  "kvkk_policy_later_note": "Note: the policy was changed after this period ended. The policy state below is the state when this document was made; changes within the period are listed under policy changes.",
   "kvkk_monitor_note": "Note: the policy is in “Monitor only” mode. In this mode data leaks and password reuse are recorded, not blocked.",
   "kvkk_s1": "1. Technical measures",
   "kvkk_s1_intro": "Each row is a protection, the measure area it supports, its state at the end of the period and the number of events it produced during the period.",

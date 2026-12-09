@@ -187,7 +187,7 @@ enrollment_tokens(id, tenant_id, token_hash, expires_at, revoked_at)
 devices(id, tenant_id, secret_hash, user_email, browser, last_seen_at, revoked_at)
 policies(tenant_id, version, body jsonb, updated_by, updated_at)
 events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümleme, 90 gün saklama (`maintenance` servisi, günlük)
-ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)
+ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)   -- 90 günden eski satırlar günlük bakımda silinir (0012)
 extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)  -- risk_score: ingest'te 0–100 (izin ağırlıkları, tüm siteler, sideload; admin kurulumu yarı)
 admins(id, tenant_id, oidc_issuer, oidc_sub, email, role, last_login_at)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
   -- ADR-0024: konsoldan davet/rol/kaldırma RLS altında (sbg_app); son sahip koruması sahip satırlarında FOR UPDATE
@@ -217,7 +217,7 @@ siem_settings(tenant_id, webhook_enabled, webhook_url, webhook_secret_enc, syslo
 `siem` compose servisi (`node dist/siem.js`, `internal` + `egress`, salt okunur, `cap_drop: ALL`)
 `sbg_app` rolüyle bağlanır, sahip kimliği taşımaz. 30 saniyede bir `siem_due_tenants()` ile
 teslim zamanı gelen kurumları bulur; her biri için `withTenant` içinde imleçten sonraki en fazla
-500 olayı (`drill` ve `heartbeat` hariç, 10 sn'den eski) okur, açık yollara (webhook: 200'lük
+500 olayı (`drill` ve `heartbeat` hariç, 30 sn'den eski) okur, açık yollara (webhook: 200'lük
 POST'lar, Syslog: tek TLS bağlantısında RFC 5425 çerçeveler) gönderir ve hepsi kabul edince imleci
 ilerletir. Hata: imleç kalır, kod saklanır, 30 sn → 15 dk üstel bekleme. Hedef adresler çözülür,
 iç/ayrılmış adresler reddedilir, bağlantı çözülen adrese sabitlenir (`SIEM_ALLOW_PRIVATE_NETWORKS`).
