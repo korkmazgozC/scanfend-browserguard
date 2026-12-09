@@ -2,9 +2,12 @@
 // container runtime is reachable (e.g. Docker Desktop not running) or SBG_SKIP_DOCKER_TESTS=1.
 import { runEventsMaintenance } from '../../src/cli/maintenance.js';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { DEFAULT_POLICY, MAX_BATCH, type SiemEvent } from '@sbg/contracts';
-import { runMigrations } from '@sbg/db';
+import { DEFAULT_MIGRATIONS_DIR, listMigrations, runMigrations } from '@sbg/db';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { getContainerRuntimeClient } from 'testcontainers';
@@ -59,6 +62,7 @@ const TENANT_TABLES = [
   'tenant_plans',
   'siem_settings',
   'former_admins',
+  'policy_history',
 ] as const;
 
 interface Tenant {
@@ -72,6 +76,8 @@ interface Tenant {
 
 describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
   let container: StartedPostgreSqlContainer;
+  let ownerUrl: string;
+  let appPassword: string;
   let owner: pg.Pool;
   let appPool: pg.Pool;
   let withTenant: WithTenant;
@@ -111,6 +117,10 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       id,
       JSON.stringify({ ...DEFAULT_POLICY, version: 3 }),
     ]);
+    await owner.query("INSERT INTO policy_history (tenant_id, version, policy, actor) VALUES ($1, 3, $2, 'seed')", [
+      id,
+      JSON.stringify({ ...DEFAULT_POLICY, version: 3 }),
+    ]);
     await owner.query(
       "INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, 'heartbeat', now(), '{}')",
       [randomUUID(), id, t.deviceId],
@@ -141,8 +151,8 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine').start();
-    const ownerUrl = container.getConnectionUri();
-    const appPassword = randomBytes(18).toString('base64url');
+    ownerUrl = container.getConnectionUri();
+    appPassword = randomBytes(18).toString('base64url');
     const first = await runMigrations({ connectionString: ownerUrl, appPassword });
     expect(first.applied.length).toBeGreaterThan(0);
     const second = await runMigrations({ connectionString: ownerUrl });
@@ -1287,41 +1297,39 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect((await send(admin.cookie, 'PUT', '/api/v1/console/siem', body())).statusCode).toBe(200);
     });
 
-    it('worker: starts at enable time, exact (received_at, id) cursor, settle lag, no drills/heartbeats, other tenants invisible, back-off', async () => {
+    const insertEvent = (db: Pick<pg.PoolClient, 'query'>, t: Tenant, id: string, type = 'dlp') =>
+      db.query('INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, $4, now(), $5)', [
+        id,
+        t.id,
+        t.deviceId,
+        type,
+        JSON.stringify({ id, type, ts: new Date().toISOString(), ...(type === 'dlp' ? { action: 'block', counts: { tckn: 1 }, domain: 'chatgpt.com' } : {}) }),
+      ]);
+    const seqOf = async (id: string) => (await owner.query<{ s: string }>('SELECT ingest_seq::text AS s FROM events WHERE id = $1', [id])).rows[0]?.s ?? '';
+
+    it('worker: starts at the newest event when enabled, ingest-sequence cursor without a waiting time, no drills/heartbeats, other tenants invisible, back-off', async () => {
       const store = new PgSiemStore(appPool);
       const admin = await mfaSession(A, 'admin');
+      // Stored before SIEM is enabled: must never be exported.
+      const before = randomUUID();
+      await insertEvent(owner, A, before);
       expect((await send(admin.cookie, 'PUT', '/api/v1/console/siem', body({ syslog: true }))).statusCode).toBe(200);
       const enabledAt = await store.getSettings(A.id);
-      expect(enabledAt?.cursor.id).toBe('00000000-0000-0000-0000-000000000000');
-      // Pretend SIEM was enabled an hour ago; an event from before that must never be exported.
-      await owner.query("UPDATE siem_settings SET cursor_received_at = now() - interval '1 hour' WHERE tenant_id = $1", [A.id]);
-      const insert = (t: Tenant, id: string, type: string, receivedAt: string) =>
-        owner.query('INSERT INTO events (id, tenant_id, device_id, type, ts, received_at, payload) VALUES ($1, $2, $3, $4, now(), $5::timestamptz, $6)', [
-          id,
-          t.id,
-          t.deviceId,
-          type,
-          receivedAt,
-          JSON.stringify({ id, type, ts: new Date().toISOString(), ...(type === 'dlp' ? { action: 'block', counts: { tckn: 1 }, domain: 'chatgpt.com' } : {}) }),
-        ]);
-      const base = (await owner.query<{ t: string }>("SELECT date_trunc('milliseconds', now() - interval '30 minutes')::text AS t")).rows[0]?.t ?? '';
-      const at = async (expr: string) => (await owner.query<{ t: string }>(`SELECT (${expr})::text AS t`, [base])).rows[0]?.t ?? '';
-      const first = 'ffffffff-0000-4000-8000-000000000001'; // larger id, earlier microsecond
+      expect(enabledAt?.cursor.seq).toBe(await seqOf(before));
+      const first = 'ffffffff-0000-4000-8000-000000000001'; // larger id, stored first
       const second = '00000000-0000-4000-8000-000000000002';
-      await insert(A, randomUUID(), 'dlp', await at("$1::timestamptz - interval '2 hours'"));
-      await insert(A, first, 'dlp', await at("$1::timestamptz + interval '1 microsecond'"));
-      await insert(A, second, 'dlp', await at("$1::timestamptz + interval '2 microseconds'"));
-      await insert(A, randomUUID(), 'heartbeat', await at('$1::timestamptz'));
-      await insert(A, randomUUID(), 'drill', await at('$1::timestamptz'));
-      await insert(B, randomUUID(), 'dlp', await at('$1::timestamptz'));
-      await insert(A, randomUUID(), 'dlp', (await owner.query<{ t: string }>('SELECT now()::text AS t')).rows[0]?.t ?? ''); // within the settle lag
+      await insertEvent(owner, A, first);
+      await insertEvent(owner, A, randomUUID(), 'heartbeat');
+      await insertEvent(owner, A, randomUUID(), 'drill');
+      await insertEvent(owner, B, randomUUID());
+      await insertEvent(owner, A, second);
 
       const s = await store.getSettings(A.id);
       if (s === null) throw new Error('no settings');
+      // Committed a moment ago and already readable: there is no settle time any more.
       const rows = await store.readEvents(A.id, s.cursor, 10);
       expect(rows.map((r) => r.event?.id)).toEqual([first, second]);
       expect(rows[0]?.event).toMatchObject({ type: 'dlp', userEmail: 'user@alpha.example', deviceId: A.deviceId, counts: { tckn: 1 } });
-      // Same millisecond, next microsecond: an exact cursor returns only the second event.
       const afterFirst = await store.readEvents(A.id, rows[0]?.cursor ?? s.cursor, 10);
       expect(afterFirst.map((r) => r.event?.id)).toEqual([second]);
 
@@ -1333,21 +1341,504 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       fail = { ok: false, code: 'connect_failed' };
       expect(await deliverTenant(deps, A.id)).toMatchObject({ kind: 'failed', code: 'connect_failed' });
       fail = null;
-      const failed = await owner.query<{ last_error_code: string; consecutive_failures: number; waiting: boolean; cursor_id: string }>(
-        'SELECT last_error_code, consecutive_failures, next_attempt_at > now() AS waiting, cursor_id FROM siem_settings WHERE tenant_id = $1',
+      const failed = await owner.query<{ last_error_code: string; consecutive_failures: number; waiting: boolean; cursor_seq: string }>(
+        'SELECT last_error_code, consecutive_failures, next_attempt_at > now() AS waiting, cursor_seq::text AS cursor_seq FROM siem_settings WHERE tenant_id = $1',
         [A.id],
       );
-      expect(failed.rows[0]).toEqual({ last_error_code: 'connect_failed', consecutive_failures: 1, waiting: true, cursor_id: '00000000-0000-0000-0000-000000000000' });
+      expect(failed.rows[0]).toEqual({ last_error_code: 'connect_failed', consecutive_failures: 1, waiting: true, cursor_seq: s.cursor.seq });
       expect(await store.dueTenants(100)).not.toContain(A.id);
 
       expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 2 });
       expect(sent.at(-1)?.events.map((e) => e.id)).toEqual([first, second]);
       const done = await store.getSettings(A.id);
-      expect(done).toMatchObject({ consecutiveFailures: 0, cursor: { id: second } });
+      expect(done).toMatchObject({ consecutiveFailures: 0, cursor: { seq: await seqOf(second) } });
       expect(done?.lastSuccessAt).toBeInstanceOf(Date);
       expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'idle' });
       // A stale cursor (settings re-saved meanwhile) is not written.
       expect(await store.markDelivered(A.id, s.cursor, rows[0]?.cursor ?? s.cursor)).toBe(false);
+    });
+
+    /** An ingest-like transaction of the app role that stays open until commit() is called. */
+    async function openIngest(t: Tenant): Promise<{ client: pg.PoolClient; commit: () => Promise<void> }> {
+      const client = await appPool.connect();
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [t.id]);
+      return {
+        client,
+        commit: async () => {
+          await client.query('COMMIT');
+          client.release();
+        },
+      };
+    }
+
+    it('ingest order: transactions that commit out of order are neither skipped nor sent twice', async () => {
+      const store = new PgSiemStore(appPool);
+      const deps = { store, transports, key: deriveSiemKey(key), log: () => undefined };
+      const exported = (): string[] => sent.flatMap((s) => s.events.map((e) => e.id));
+      // Start from a clean, enabled state: everything stored so far is behind the cursor.
+      await owner.query('UPDATE siem_settings SET next_attempt_at = now(), consecutive_failures = 0 WHERE tenant_id = $1', [A.id]);
+      while ((await deliverTenant(deps, A.id)).kind === 'delivered') { /* drain */ }
+      sent.length = 0;
+      fail = null;
+
+      // 1. A long transaction starts first (its received_at is the oldest) but stores its row last.
+      const long = await openIngest(A);
+      const quick = randomUUID();
+      const late = randomUUID();
+      await withTenant(A.id, (c) => insertEvent(c, A, quick));
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 1 });
+      expect(exported()).toEqual([quick]);
+      // The later row is exported; now the long transaction inserts and commits.
+      await insertEvent(long.client, A, late);
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'idle' }); // not committed yet
+      await long.commit();
+      const order = await owner.query<{ id: string }>('SELECT id FROM events WHERE id = ANY($1::uuid[]) ORDER BY received_at', [[quick, late]]);
+      // By received_at the late row sorts BEFORE the exported one: a (received_at, id) cursor had lost it.
+      expect(order.rows.map((r) => r.id)).toEqual([late, quick]);
+      expect(BigInt(await seqOf(late))).toBeGreaterThan(BigInt(await seqOf(quick)));
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 1 });
+      expect(exported()).toEqual([quick, late]);
+
+      // 2. Two transactions of one tenant that both hold rows: the second one waits for the first,
+      //    so its (higher) sequence values can never become visible before the lower ones.
+      const a = await openIngest(A);
+      const b = await openIngest(A);
+      const e1 = randomUUID();
+      const e2 = randomUUID();
+      await insertEvent(a.client, A, e1);
+      let secondStored = false;
+      const waiting = insertEvent(b.client, A, e2).then(() => {
+        secondStored = true;
+      });
+      // Another tenant is not held up by A's open transaction.
+      const other = randomUUID();
+      await withTenant(B.id, (c) => insertEvent(c, B, other));
+      await new Promise((r) => setTimeout(r, 400));
+      expect(secondStored).toBe(false);
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'idle' });
+      await a.commit();
+      await waiting;
+      expect(secondStored).toBe(true);
+      // The first transaction is visible, the second still open: exactly e1 goes out.
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 1 });
+      await b.commit();
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 1 });
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'idle' });
+      expect(exported()).toEqual([quick, late, e1, e2]);
+      expect(exported()).not.toContain(other);
+
+      // 3. A rolled-back transaction leaves a gap in the sequence, nothing else.
+      const c = await openIngest(A);
+      await insertEvent(c.client, A, randomUUID());
+      await c.client.query('ROLLBACK');
+      c.client.release();
+      const after = randomUUID();
+      await withTenant(A.id, (cl) => insertEvent(cl, A, after));
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 1 });
+      expect(exported()).toEqual([quick, late, e1, e2, after]);
+    });
+
+    it('ingest_seq is assigned by the server only, also in partitions created later', async () => {
+      const mine = randomUUID();
+      await withTenant(A.id, (c) =>
+        c.query("INSERT INTO events (id, tenant_id, device_id, type, ts, payload, ingest_seq) VALUES ($1, $2, $3, 'dlp', now(), '{}', 1)", [mine, A.id, A.deviceId]),
+      );
+      expect(BigInt(await seqOf(mine))).toBeGreaterThan(1n);
+      await expect(withTenant(A.id, (c) => c.query("SELECT nextval('events_ingest_seq')"))).rejects.toThrow(/permission denied/);
+      await expect(withTenant(A.id, (c) => c.query("SELECT setval('events_ingest_seq', 1)"))).rejects.toThrow(/permission denied/);
+      await expect(withTenant(A.id, (c) => c.query('UPDATE events SET ingest_seq = 1 WHERE id = $1', [mine]))).rejects.toThrow(/permission denied/);
+
+      const part = await owner.query<{ name: string }>("SELECT events_create_partition((now() + interval '8 months')::date) AS name");
+      const future = randomUUID();
+      await owner.query("INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, 'dlp', now() + interval '8 months', '{}')", [
+        future,
+        A.id,
+        A.deviceId,
+      ]);
+      const where = await owner.query<{ part: string }>('SELECT tableoid::regclass::text AS part FROM events WHERE id = $1', [future]);
+      expect(where.rows[0]?.part).toBe(part.rows[0]?.name);
+      expect(BigInt(await seqOf(future))).toBeGreaterThan(BigInt(await seqOf(mine)));
+      await owner.query('DELETE FROM events WHERE id = $1', [future]);
+    });
+
+    it('a read that times out is counted: failure code stored without a transport, back-off, cursor kept', async () => {
+      const url = new URL(ownerUrl);
+      url.username = 'sbg_app';
+      url.password = appPassword;
+      const impatient = new pg.Pool({ connectionString: url.toString(), max: 2, statement_timeout: 400 });
+      const store = new PgSiemStore(impatient);
+      const lines: string[] = [];
+      const deps = { store, transports, key: deriveSiemKey(key), log: (l: string) => lines.push(l) };
+      await owner.query('UPDATE siem_settings SET next_attempt_at = now(), consecutive_failures = 0 WHERE tenant_id = $1', [A.id]);
+      const pending = randomUUID();
+      await insertEvent(owner, A, pending);
+      const before = await store.getSettings(A.id);
+      sent.length = 0;
+      // Nobody can read `events` while the owner holds this lock.
+      const blocker = await owner.connect();
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query('LOCK TABLE events IN ACCESS EXCLUSIVE MODE');
+        expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'failed', transport: null, code: 'timeout', delivered: 0 });
+      } finally {
+        await blocker.query('ROLLBACK');
+        blocker.release();
+      }
+      expect(lines).toEqual([`siem read failed tenant=${A.id} code=57014`]);
+      expect(sent).toEqual([]);
+      const row = await owner.query<{ code: string; transport: string | null; n: number; waiting: boolean; seq: string }>(
+        `SELECT last_error_code AS code, last_error_transport AS transport, consecutive_failures AS n,
+                next_attempt_at > now() AS waiting, cursor_seq::text AS seq FROM siem_settings WHERE tenant_id = $1`,
+        [A.id],
+      );
+      expect(row.rows[0]).toEqual({ code: 'timeout', transport: null, n: 1, waiting: true, seq: before?.cursor.seq });
+      // The console shows it; the next attempt delivers the event and clears the count.
+      expect(await deliverTenant(deps, A.id)).toEqual({ kind: 'delivered', events: 1 });
+      expect((await store.getSettings(A.id))?.consecutiveFailures).toBe(0);
+      await impatient.end();
+    });
+  });
+
+  describe('code review 10.12.2026', () => {
+    const store = () => new PgConsoleStore(appPool);
+    const istanbulDay = (offsetDays: number) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + offsetDays * 86_400_000);
+
+    it('device list: keyset pages cover every device once, in the list order, also within one millisecond', async () => {
+      const T = randomUUID();
+      await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [T, 'paging']);
+      const add = async (seen: string | null, revoked = false) => {
+        const id = randomUUID();
+        await owner.query(
+          `INSERT INTO devices (id, tenant_id, secret_enc, browser, browser_version, extension_version, os, enrolled_at, last_seen_at, revoked_at)
+           VALUES ($1, $2, $3, 'chrome', '142', '0.1.0', 'win', '2026-01-01T00:00:00Z', $4::timestamptz, CASE WHEN $5 THEN now() ELSE NULL END)`,
+          [id, T, randomBytes(40), seen, revoked],
+        );
+        return id;
+      };
+      const never = await add(null); // contact = enrolled_at, the oldest
+      const m1 = await add('2026-06-01T10:00:00.000001Z');
+      const m2 = await add('2026-06-01T10:00:00.000002Z');
+      const m3a = await add('2026-06-01T10:00:00.000003Z');
+      const m3b = await add('2026-06-01T10:00:00.000003Z');
+      const recent = (await owner.query<{ t: string }>("SELECT (now() - interval '1 minute')::text AS t")).rows[0]?.t ?? null;
+      const active = await add(recent);
+      const revokedOld = await add('2026-03-01T10:00:00Z', true);
+      const revokedNew = await add(recent, true);
+      const expected = [never, m1, m2, ...[m3a, m3b].sort(), active, revokedOld, revokedNew];
+
+      const whole = await store().listDevices(T, { limit: 500 });
+      expect(whole.devices.map((d) => d.id)).toEqual(expected);
+      expect(whole.next).toBeNull();
+      expect(whole.summary).toEqual({ stale: 5, quiet: 0, active: 1, revoked: 2 });
+
+      for (const size of [1, 2, 3]) {
+        const seen: string[] = [];
+        let after: Awaited<ReturnType<PgConsoleStore['listDevices']>>['next'] = null;
+        for (let i = 0; i < 20; i++) {
+          const page = await store().listDevices(T, { limit: size, ...(after !== null ? { after } : {}) });
+          expect(page.devices.length).toBeLessThanOrEqual(size);
+          expect(page.summary).toEqual(whole.summary);
+          seen.push(...page.devices.map((d) => d.id));
+          after = page.next;
+          if (after === null) break;
+        }
+        expect(seen, `page size ${size}`).toEqual(expected);
+      }
+      // Exactly one page: no cursor to an empty page.
+      expect((await store().listDevices(T, { limit: expected.length })).next).toBeNull();
+      const stale = await store().listDevices(T, { limit: 2, health: 'stale' });
+      expect(stale.devices.map((d) => d.id)).toEqual([never, m1]);
+      const staleRest = await store().listDevices(T, { limit: 10, health: 'stale', ...(stale.next !== null ? { after: stale.next } : {}) });
+      expect(staleRest.devices.map((d) => d.id)).toEqual([m2, ...[m3a, m3b].sort()]);
+      // A cursor is a position, not a permission: in another tenant it only ever lists that tenant.
+      const cross = await store().listDevices(B.id, { limit: 500, ...(stale.next !== null ? { after: stale.next } : {}) });
+      expect(cross.devices.every((d) => !expected.some((id) => id === d.id))).toBe(true);
+    });
+
+    it('policy history: every save is stored append-only and the KVKK pack prints the policy in force at the end of the period', async () => {
+      const T = randomUUID();
+      await owner.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [T, 'history']);
+      const v1 = await store().updatePolicy(T, 0, { ...DEFAULT_POLICY, mode: 'monitor_only' }, 'admin:one');
+      const v2 = await store().updatePolicy(T, 1, { ...DEFAULT_POLICY, clickfix: { ...DEFAULT_POLICY.clickfix, enabled: false } }, 'admin:two');
+      expect([v1, v2]).toMatchObject([{ ok: true, version: 1 }, { ok: true, version: 2 }]);
+      // A save without changes and a refused save (stale version) add nothing.
+      await store().updatePolicy(T, 2, { ...DEFAULT_POLICY, clickfix: { ...DEFAULT_POLICY.clickfix, enabled: false } }, 'admin:two');
+      expect(await store().updatePolicy(T, 1, DEFAULT_POLICY, 'admin:late')).toEqual({ ok: false, currentVersion: 2 });
+      const rows = await owner.query<{ version: number; mode: string; actor: string; same_ts: boolean }>(
+        `SELECT h.version, h.policy->>'mode' AS mode, h.actor,
+                h.changed_at = (SELECT l.ts FROM audit_log l WHERE l.tenant_id = h.tenant_id AND l.target LIKE 'v' || h.version || ':%') AS same_ts
+         FROM policy_history h WHERE h.tenant_id = $1 ORDER BY h.version`,
+        [T],
+      );
+      expect(rows.rows).toEqual([
+        { version: 1, mode: 'monitor_only', actor: 'admin:one', same_ts: true },
+        { version: 2, mode: DEFAULT_POLICY.mode, actor: 'admin:two', same_ts: true },
+      ]);
+
+      // Append-only for the app role, invisible to other tenants.
+      await expect(withTenant(T, (c) => c.query("UPDATE policy_history SET actor = 'x'"))).rejects.toThrow(/permission denied/);
+      await expect(withTenant(T, (c) => c.query('DELETE FROM policy_history'))).rejects.toThrow(/permission denied/);
+      await expect(
+        withTenant(A.id, (c) => c.query("INSERT INTO policy_history (tenant_id, version, policy, actor) VALUES ($1, 9, '{}', 'x')", [T])),
+      ).rejects.toThrow(/row-level security/);
+      const foreign = await withTenant(A.id, (c) => c.query('SELECT 1 FROM policy_history WHERE tenant_id = $1', [T]));
+      expect(foreign.rowCount).toBe(0);
+
+      // Put the two saves in the past: v1 forty days ago, v2 ten days ago.
+      await owner.query("UPDATE policy_history SET changed_at = now() - interval '40 days' WHERE tenant_id = $1 AND version = 1", [T]);
+      await owner.query("UPDATE policy_history SET changed_at = now() - interval '10 days' WHERE tenant_id = $1 AND version = 2", [T]);
+
+      const during = await store().complianceData(T, { from: istanbulDay(-30), to: istanbulDay(-20) });
+      expect(during.policy).toMatchObject({ version: 1, mode: 'monitor_only' });
+      expect(during.policyChangedAfter).toBe(false);
+      const today = await store().complianceData(T, { from: istanbulDay(-5), to: istanbulDay(0) });
+      expect(today.policy).toMatchObject({ version: 2, clickfix: { enabled: false } });
+      expect(today.policyChangedAfter).toBe(false);
+      // Before the first stored version nothing is known: current policy plus the note, as before.
+      const early = await store().complianceData(T, { from: istanbulDay(-60), to: istanbulDay(-50) });
+      expect(early.policy).toMatchObject({ version: 2 });
+      expect(early.policyChangedAfter).toBe(true);
+      // Another tenant's history never leaks into a pack.
+      const otherPack = await store().complianceData(B.id, { from: istanbulDay(-30), to: istanbulDay(-20) });
+      expect(otherPack.policy).not.toMatchObject({ version: 1, mode: 'monitor_only' });
+    });
+
+    describe('tenant erasure (ADR-0025)', () => {
+      const counts = async (tenantId: string): Promise<Record<string, number>> => {
+        const out: Record<string, number> = {};
+        for (const table of TENANT_TABLES) {
+          const r = await owner.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE tenant_id = $1`, [tenantId]);
+          out[table] = r.rows[0]?.n ?? -1;
+        }
+        const t = await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM tenants WHERE id = $1', [tenantId]);
+        out['tenants'] = t.rows[0]?.n ?? -1;
+        return out;
+      };
+
+      it('is closed to the app role, and audit rows stay undeletable for everyone but the erase function', async () => {
+        await expect(appPool.query('SELECT tenant_erase($1, $2)', [A.id, 'alpha'])).rejects.toThrow(/permission denied/);
+        await expect(withTenant(A.id, (c) => c.query('SELECT tenant_erase($1, $2)', [A.id, 'alpha']))).rejects.toThrow(/permission denied/);
+        await expect(appPool.query('SELECT * FROM tenant_erasures')).rejects.toThrow(/permission denied/);
+        await expect(withTenant(A.id, (c) => c.query("INSERT INTO tenant_erasures (erased_tenant_id, row_counts) VALUES ($1, '{}')", [A.id]))).rejects.toThrow(/permission denied/);
+        const priv = await owner.query<{ exec: boolean; pub: boolean }>(
+          `SELECT has_function_privilege('sbg_app', 'tenant_erase(uuid, text)', 'EXECUTE') AS exec,
+                  has_function_privilege('public', 'tenant_erase(uuid, text)', 'EXECUTE') AS pub`,
+        );
+        expect(priv.rows[0]).toEqual({ exec: false, pub: false });
+
+        // The marker the function uses is a plain setting: the app role may set it, and gains nothing.
+        await expect(
+          withTenant(A.id, async (c) => {
+            await c.query("SELECT set_config('sbg.erasing_tenant', $1, true)", [A.id]);
+            await c.query('DELETE FROM audit_log');
+          }),
+        ).rejects.toThrow(/permission denied/);
+        // Even a role that HAS the DELETE privilege and bypasses RLS is stopped by the trigger,
+        // because it is not the owner of audit_log.
+        const probe = await owner.connect();
+        try {
+          await probe.query('BEGIN');
+          await probe.query('CREATE ROLE sbg_probe NOLOGIN BYPASSRLS');
+          await probe.query('GRANT SELECT, DELETE, UPDATE ON audit_log TO sbg_probe');
+          await probe.query('SET LOCAL ROLE sbg_probe');
+          await probe.query("SELECT set_config('sbg.erasing_tenant', $1, true)", [A.id]);
+          await probe.query('SAVEPOINT s');
+          await expect(probe.query('DELETE FROM audit_log WHERE tenant_id = $1', [A.id])).rejects.toThrow(/append-only/);
+          await probe.query('ROLLBACK TO s');
+          await expect(probe.query("UPDATE audit_log SET actor = 'x' WHERE tenant_id = $1", [A.id])).rejects.toThrow(/append-only/);
+        } finally {
+          await probe.query('ROLLBACK');
+          probe.release();
+        }
+        // The owner without the marker, with the marker of another tenant, or with UPDATE/TRUNCATE: refused.
+        await expect(owner.query('DELETE FROM audit_log WHERE tenant_id = $1', [A.id])).rejects.toThrow(/append-only/);
+        const own = await owner.connect();
+        try {
+          await own.query('BEGIN');
+          await own.query("SELECT set_config('sbg.erasing_tenant', $1, true)", [A.id]);
+          for (const sql of [
+            `DELETE FROM audit_log WHERE tenant_id = '${B.id}'`,
+            `UPDATE audit_log SET actor = 'x' WHERE tenant_id = '${A.id}'`,
+            'TRUNCATE audit_log',
+          ]) {
+            await own.query('SAVEPOINT s');
+            await expect(own.query(sql), sql).rejects.toThrow(/append-only/);
+            await own.query('ROLLBACK TO s');
+          }
+        } finally {
+          await own.query('ROLLBACK');
+          own.release();
+        }
+        expect((await counts(A.id))['audit_log']).toBeGreaterThan(0);
+      });
+
+      it('refuses a wrong name, an unknown tenant and a tenant table it does not know', async () => {
+        const E = await seedTenant('refuse-me');
+        const before = await counts(E.id);
+        await expect(owner.query('SELECT tenant_erase($1, $2)', [E.id, 'Refuse-me'])).rejects.toThrow(/name does not match/);
+        await expect(owner.query('SELECT tenant_erase($1, $2)', [E.id, 'beta'])).rejects.toThrow(/name does not match/);
+        await expect(owner.query('SELECT tenant_erase($1, $2)', [E.id, ''])).rejects.toThrow(/name does not match/);
+        await expect(owner.query('SELECT tenant_erase($1, NULL)', [E.id])).rejects.toThrow(/required/);
+        await expect(owner.query('SELECT tenant_erase($1, $2)', [randomUUID(), 'refuse-me'])).rejects.toThrow(/no such tenant/);
+        expect(await counts(E.id)).toEqual(before);
+
+        const c = await owner.connect();
+        try {
+          await c.query('BEGIN');
+          await c.query('CREATE TABLE zz_new_tenant_table (tenant_id uuid NOT NULL, note text)');
+          await expect(c.query('SELECT tenant_erase($1, $2)', [E.id, 'refuse-me'])).rejects.toThrow(/not handled: zz_new_tenant_table/);
+        } finally {
+          await c.query('ROLLBACK');
+          c.release();
+        }
+        expect(await counts(E.id)).toEqual(before);
+        const tombstones = await owner.query('SELECT 1 FROM tenant_erasures WHERE erased_tenant_id = $1', [E.id]);
+        expect(tombstones.rowCount).toBe(0);
+      });
+
+      it('removes every row of the tenant, leaves the others untouched and writes a tombstone without personal data', async () => {
+        const E = await seedTenant('erase-me');
+        // More than the seed: a policy save (history + audit), ingested events, a second audit entry.
+        await store().updatePolicy(E.id, 3, { ...DEFAULT_POLICY, mode: 'monitor_only' }, 'admin:someone');
+        await withTenant(E.id, (c) =>
+          c.query("INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, 'dlp', now() - interval '40 days', '{}')", [randomUUID(), E.id, E.deviceId]),
+        );
+        const before = await counts(E.id);
+        for (const [table, n] of Object.entries(before)) expect(n, table).toBeGreaterThan(0);
+        const bBefore = await counts(B.id);
+        const aBefore = await counts(A.id);
+
+        const res = await owner.query<{ counts: Record<string, number> }>('SELECT tenant_erase($1, $2) AS counts', [E.id, 'erase-me']);
+        const { tenants: _tenantRow, ...tableCounts } = before;
+        void _tenantRow;
+        expect(res.rows[0]?.counts).toEqual(tableCounts);
+
+        const after = await counts(E.id);
+        for (const [table, n] of Object.entries(after)) expect(n, table).toBe(0);
+        // No table with a tenant_id column was forgotten (checked against the catalog, not the list above).
+        const all = await owner.query<{ relname: string }>(
+          `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition`,
+        );
+        expect(all.rows.map((r) => r.relname).sort()).toEqual([...TENANT_TABLES].sort());
+        for (const { relname } of all.rows) {
+          const left = await owner.query(`SELECT 1 FROM ${relname} WHERE tenant_id = $1 LIMIT 1`, [E.id]);
+          expect(left.rowCount, relname).toBe(0);
+        }
+        expect(await counts(B.id)).toEqual(bBefore);
+        expect(await counts(A.id)).toEqual(aBefore);
+
+        // The other tenants' audit chains still verify and still accept entries.
+        for (const t of [A, B]) {
+          await withTenant(t.id, async (c) => {
+            expect((await c.query<{ bad: string | null }>('SELECT audit_log_verify() AS bad')).rows[0]?.bad).toBeNull();
+            await c.query("INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, 'test', 'after.erase', '')", [t.id]);
+            expect((await c.query<{ bad: string | null }>('SELECT audit_log_verify() AS bad')).rows[0]?.bad).toBeNull();
+          });
+        }
+        // The erased tenant is gone for the API as well.
+        expect((await appPool.query('SELECT * FROM device_auth_lookup($1)', [E.deviceId])).rowCount).toBe(0);
+        expect((await appPool.query('SELECT * FROM enroll_lookup($1, $2)', [E.id, hashEnrollmentToken(E.validToken)])).rowCount).toBe(0);
+
+        const tomb = await owner.query<{ erased_tenant_id: string; row_counts: Record<string, number>; recent: boolean }>(
+          "SELECT erased_tenant_id, row_counts, erased_at > now() - interval '1 minute' AS recent FROM tenant_erasures WHERE erased_tenant_id = $1",
+          [E.id],
+        );
+        expect(tomb.rows).toEqual([{ erased_tenant_id: E.id, row_counts: tableCounts, recent: true }]);
+        const whole = await owner.query<{ j: string }>('SELECT row_to_json(t)::text AS j FROM tenant_erasures t WHERE erased_tenant_id = $1', [E.id]);
+        expect(whole.rows[0]?.j).not.toMatch(/erase-me|@|example/);
+        // The marker does not outlive the function: the owner still cannot delete audit rows afterwards.
+        await expect(owner.query('DELETE FROM audit_log WHERE tenant_id = $1', [B.id])).rejects.toThrow(/append-only/);
+        // Erasing twice: the tenant no longer exists.
+        await expect(owner.query('SELECT tenant_erase($1, $2)', [E.id, 'erase-me'])).rejects.toThrow(/no such tenant/);
+      });
+    });
+
+    it('upgrade from 0012: policies are backfilled into the history and SIEM cursors keep their exact position', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'sbg-migrations-'));
+      const all = await listMigrations(DEFAULT_MIGRATIONS_DIR);
+      for (const f of all.filter((n) => n <= '0012_zzz')) await copyFile(join(DEFAULT_MIGRATIONS_DIR, f), join(dir, f));
+      await owner.query('CREATE DATABASE sbg_upgrade');
+      const url = new URL(ownerUrl);
+      url.pathname = '/sbg_upgrade';
+      const old = await runMigrations({ connectionString: url.toString(), migrationsDir: dir });
+      expect(old.applied.at(-1)).toMatch(/^0012_/);
+      const db = new pg.Pool({ connectionString: url.toString() });
+      const appUrl = new URL(url);
+      appUrl.username = 'sbg_app';
+      appUrl.password = appPassword;
+      const app2 = createPool(appUrl.toString());
+      try {
+        const [T1, T2, T3] = [randomUUID(), randomUUID(), randomUUID()];
+        const dev: Record<string, string> = {};
+        for (const [i, t] of [T1, T2, T3].entries()) {
+          await db.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [t, `up-${i}`]);
+          dev[t] = randomUUID();
+          await db.query(
+            "INSERT INTO devices (id, tenant_id, secret_enc, browser, browser_version, extension_version, os) VALUES ($1, $2, $3, 'chrome', '1', '1', 'win')",
+            [dev[t], t, randomBytes(40)],
+          );
+        }
+        await db.query("INSERT INTO policies (tenant_id, version, body, updated_by, updated_at) VALUES ($1, 5, $2, 'admin:old', now() - interval '10 days')", [
+          T1,
+          JSON.stringify({ ...DEFAULT_POLICY, version: 5, mode: 'monitor_only' }),
+        ]);
+        // received_at in the old cursor order; ids chosen so that id order differs from time order.
+        const ev = async (t: string, id: string, at: string) => {
+          await db.query("INSERT INTO events (id, tenant_id, device_id, type, ts, received_at, payload) VALUES ($1, $2, $3, 'dlp', now(), $4::timestamptz, '{}')", [id, t, dev[t], at]);
+          return id;
+        };
+        const r1 = await ev(T1, 'ffffffff-0000-4000-8000-000000000001', '2026-12-01T10:00:00.000001Z');
+        const x1 = await ev(T2, '00000000-0000-4000-8000-00000000000a', '2026-12-01T10:00:00.000001Z');
+        const r2 = await ev(T1, 'eeeeeeee-0000-4000-8000-000000000002', '2026-12-01T10:00:00.000002Z');
+        const r3b = await ev(T1, 'bbbbbbbb-0000-4000-8000-000000000004', '2026-12-01T10:00:00.000003Z');
+        const r3a = await ev(T1, 'aaaaaaaa-0000-4000-8000-000000000003', '2026-12-01T10:00:00.000003Z');
+        const y1 = await ev(T3, '11111111-0000-4000-8000-00000000000b', '2026-12-01T10:00:00.000002Z');
+        const y2 = await ev(T3, '00000000-0000-4000-8000-00000000000c', '2026-12-01T10:00:00.000004Z');
+        const cursor = (t: string, at: string, id: string) =>
+          db.query("INSERT INTO siem_settings (tenant_id, syslog_enabled, syslog_host, cursor_received_at, cursor_id) VALUES ($1, true, 'siem.example.com', $2::timestamptz, $3)", [t, at, id]);
+        await cursor(T1, '2026-12-01T10:00:00.000002Z', r2); // r1, r2 delivered; r3a, r3b not yet
+        await cursor(T2, '2026-12-02T00:00:00Z', '00000000-0000-0000-0000-000000000000'); // everything delivered
+        await cursor(T3, '2026-12-01T09:00:00Z', '00000000-0000-0000-0000-000000000000'); // nothing delivered
+
+        const up = await runMigrations({ connectionString: url.toString() });
+        expect(up.applied).toEqual(all.filter((n) => n > '0012_zzz'));
+
+        const hist = await db.query<{ version: number; mode: string; actor: string; same: boolean }>(
+          `SELECT h.version, h.policy->>'mode' AS mode, h.actor, h.changed_at = p.updated_at AS same
+           FROM policy_history h JOIN policies p USING (tenant_id)`,
+        );
+        expect(hist.rows).toEqual([{ version: 5, mode: 'monitor_only', actor: 'admin:old', same: true }]);
+        const pack = await new PgConsoleStore(app2).complianceData(T1, { from: istanbulDay(-8), to: istanbulDay(-3) });
+        expect(pack).toMatchObject({ policy: { version: 5, mode: 'monitor_only' }, policyChangedAfter: false });
+
+        const siem = new PgSiemStore(app2);
+        const idsAfterCursor = async (t: string) => {
+          const s = await siem.getSettings(t);
+          if (s === null) throw new Error('no settings');
+          const seqs = (await siem.readEvents(t, s.cursor, 100)).map((r) => r.cursor.seq);
+          const rows = await db.query<{ id: string }>('SELECT id FROM events WHERE ingest_seq = ANY($1::bigint[]) ORDER BY ingest_seq', [seqs]);
+          return rows.rows.map((r) => r.id);
+        };
+        expect(await idsAfterCursor(T1)).toEqual([r3a, r3b]);
+        expect(await idsAfterCursor(T2)).toEqual([]);
+        expect(await idsAfterCursor(T3)).toEqual([y1, y2]);
+        void x1;
+        void r1;
+        // New events continue after everything that was there.
+        const fresh = randomUUID();
+        await db.query("INSERT INTO events (id, tenant_id, device_id, type, ts, payload) VALUES ($1, $2, $3, 'dlp', now(), '{}')", [fresh, T2, dev[T2]]);
+        expect(await idsAfterCursor(T2)).toEqual([fresh]);
+        const cols = await db.query<{ column_name: string }>("SELECT column_name FROM information_schema.columns WHERE table_name = 'siem_settings' AND column_name LIKE 'cursor%'");
+        expect(cols.rows.map((r) => r.column_name)).toEqual(['cursor_seq']);
+      } finally {
+        await app2.end();
+        await db.end();
+        await rm(dir, { recursive: true, force: true });
+      }
     });
   });
 

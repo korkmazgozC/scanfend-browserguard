@@ -146,7 +146,6 @@
   "devices_col_enrolled": "Enrolled",
   "devices_never_seen": "Not seen since enrollment",
   "devices_empty": "No devices to show.",
-  "devices_truncated": "Showing the first {0} devices (worst status first). Narrow down with the status filter.",
   "nav_report": "Report",
   "report_title": "Shadow AI Report",
   "report_intro": "A PDF summarising AI use and risks in your company for the selected period:",

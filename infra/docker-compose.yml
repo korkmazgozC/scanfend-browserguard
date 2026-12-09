@@ -65,9 +65,31 @@ services:
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
 
+  # One-shot (ADR-0026): derives the key the SIEM worker needs (HKDF of SBG_SECRET_KEY for the
+  # webhook-secret purpose) and writes it to the siem_key volume. It runs on every `up`, has no
+  # network at all and exits. The worker below never sees SBG_SECRET_KEY.
+  siem-key:
+    image: sbg-api:local
+    command: ['node', 'dist/siem.js', 'derive-key']
+    restart: 'no'
+    healthcheck:
+      disable: true
+    environment:
+      SBG_SECRET_KEY: ${SBG_SECRET_KEY:?set SBG_SECRET_KEY in infra/.env}
+      SBG_SIEM_KEY_FILE: /run/sbg-siem/key
+    volumes:
+      - siem_key:/run/sbg-siem
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
   # SIEM export worker (ADR-0021): every 30 s delivers new events of tenants that enabled the
   # HTTPS webhook and/or Syslog over TLS. Connects as sbg_app (RLS applies, no owner credentials);
-  # egress for the outbound SIEM connections only, no ports.
+  # egress for the outbound SIEM connections only, no ports. Its only key is the derived one.
   siem:
     image: sbg-api:local
     command: ['node', 'dist/siem.js']
@@ -76,11 +98,15 @@ services:
       disable: true
     environment:
       DATABASE_URL: postgres://sbg_app:${SBG_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-sbg}
-      SBG_SECRET_KEY: ${SBG_SECRET_KEY:?set SBG_SECRET_KEY in infra/.env}
+      SBG_SIEM_KEY_FILE: /run/sbg-siem/key
       # "true" only for an on-premises SIEM on a private network (docs/DEPLOYMENT.md §10).
       SIEM_ALLOW_PRIVATE_NETWORKS: ${SIEM_ALLOW_PRIVATE_NETWORKS:-false}
+    volumes:
+      - siem_key:/run/sbg-siem:ro
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      siem-key:
         condition: service_completed_successfully
     networks: [internal, egress]
     read_only: true
@@ -148,6 +174,7 @@ services:
 
 volumes:
   pgdata:
+  siem_key:
   caddy_data:
   caddy_config:
 

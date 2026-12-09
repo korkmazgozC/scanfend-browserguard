@@ -380,6 +380,13 @@ veya yönetici, iki adımlı doğrulamayla). Sunucuda operatörün yapacakları:
    ağlarındadır, port açmaz, dosya sistemi salt okunurdur. API servisi de konsoldaki **Test olayı
    gönder** düğmesi için aynı hedeflere bağlanır.
 
+   `siem` servisi `SBG_SECRET_KEY` taşımaz (ADR-0026). İhtiyacı olan tek anahtarı, her `up`
+   komutunda bir kez çalışıp çıkan, ağı olmayan `siem-key` servisi `siem_key` birimine yazar;
+   `docker compose ps -a` çıktısında `siem-key` için "Exited (0)" beklenen durumdur. Eski bir
+   sürümden yükseltirken ek adım yoktur: `git pull` ve yukarıdaki `up -d --build` yeterlidir.
+   Compose kullanmayan kurulumlarda çalışana `SBG_SIEM_KEY_FILE` (veya `SBG_SIEM_KEY`) verin;
+   değeri `SBG_SECRET_KEY=… SBG_SIEM_KEY_FILE=<dosya> node dist/siem.js derive-key` üretir.
+
 2. **Güvenlik duvarı:** sunucudan SIEM hedefine giden bağlantılara izin verin: webhook için
    hedefin HTTPS portu (çoğunlukla 443), Syslog için TLS portu (varsayılan **6514/TCP**). Düz TCP
    veya UDP Syslog desteklenmez.
@@ -421,3 +428,44 @@ veya yönetici, iki adımlı doğrulamayla). Sunucuda operatörün yapacakları:
 | `connect_failed` / `timeout` | Port kapalı, güvenlik duvarı | Sunucudan hedef porta çıkışa izin verin |
 | `http_redirect` | Webhook adresi yönlendiriyor (ör. http→https, sonda `/`) | Son adresi doğrudan girin; yönlendirmeler izlenmez |
 | `http_client_error` | 401/403/404: imza veya yol hatalı | Anahtarı SIEM'e yeniden girin, adresi kontrol edin |
+
+## 11. Bir kurumu (kiracıyı) silme
+
+KVKK silme talebi veya sözleşmenin sona ermesi durumunda bir kurumun **tüm** verisi sunucudan
+silinir (ADR-0025): cihazlar, olaylar, politika ve geçmişi, yöneticiler, oturumlar, SIEM ayarları
+ve o kurumun denetim kaydı. Konsolda veya API'de bunu yapan bir uç yoktur; işlem yalnızca
+sunucuda, veritabanı sahibi rolüyle yapılır ve **geri alınamaz**.
+
+1. Kurumun kimliğini ve adını bulun:
+
+   ```bash
+   docker compose -f infra/docker-compose.yml run --rm migrate node dist/admin.js tenant:list
+   ```
+
+2. Silin. Betik kurumun **tam adını** terminalden sorar (büyük/küçük harf dahil); ad eşleşmezse
+   hiçbir şey silinmez:
+
+   ```bash
+   sudo bash infra/erase-tenant.sh <tenantId>
+   ```
+
+   Çıktıda tablo başına silinen satır sayıları görünür. Aynı sayılar, kurum kimliği ve zamanla
+   birlikte `tenant_erasures` tablosuna yazılır (ad, e-posta veya başka kişisel veri içermez).
+   Silme kayıtlarını görmek için:
+
+   ```bash
+   docker compose -f infra/docker-compose.yml exec -T postgres \
+     psql -U sbg_owner -d sbg -c "SELECT erased_tenant_id, erased_at, row_counts FROM tenant_erasures ORDER BY erased_at"
+   ```
+
+3. **Yedekler.** Silmeden önce alınmış yedekler (`infra/backup.sh`) kurumun verisini hâlâ içerir.
+   Yerel yedekler `BACKUP_RETENTION_DAYS` (varsayılan 30 gün) sonunda kendiliğinden silinir;
+   talep daha kısa bir süre gerektiriyorsa `BACKUP_DIR` ve `BACKUP_REMOTE` altındaki eski
+   dosyaları elle silin ve yeni bir yedek alın. Eski bir yedekten geri dönerseniz silme işlemini
+   `tenant_erasures` kayıtlarına bakarak yeniden uygulayın.
+
+4. **Cihazlar.** Silinen kurumun cihazları bir sonraki istekte reddedilir ve son politikalarıyla
+   yerel korumaya devam eder. Eklentiyi cihazlardan kaldırmak için §8'e bakın.
+
+Kuruma ait olup bu sunucuda olmayan veriler (kurumun kendi SIEM'ine aktarılmış olaylar, indirilmiş
+PDF raporlar) kurumun sorumluluğundadır.

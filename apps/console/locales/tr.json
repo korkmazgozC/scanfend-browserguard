@@ -146,7 +146,6 @@
   "devices_col_enrolled": "Kayıt",
   "devices_never_seen": "Kayıttan beri görülmedi",
   "devices_empty": "Gösterilecek cihaz yok.",
-  "devices_truncated": "İlk {0} cihaz gösteriliyor (en kötü durumdakiler önce). Durum filtresiyle daraltın.",
   "nav_report": "Rapor",
   "report_title": "Gölge AI Raporu",
   "report_intro": "Seçtiğiniz dönem için şirketinizde yapay zeka kullanımını ve riskleri özetleyen PDF rapor:",

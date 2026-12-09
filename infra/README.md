@@ -8,6 +8,9 @@ ADR-0002 gereği tüm sistem tek bir sanal sunucuda Docker Compose ile çalış�
 | `api` | Fastify API, `sbg_app` rolüyle bağlanır (tablo sahibi değil, RLS atlanamaz) | Hayır |
 | `migrate` | Açılışta migrasyonları sahip rolüyle çalıştırır, `sbg_app` şifresini ayarlar, sonra çıkar | Hayır |
 | `postgres` | PostgreSQL 16, veriler `pgdata` biriminde | Hayır |
+| `maintenance` | Günlük bakım (bölümler, 90 gün saklama), sahip rolüyle | Hayır |
+| `siem-key` | Her açılışta bir kez: SIEM çalışanının anahtarını `SBG_SECRET_KEY`'den türetip `siem_key` birimine yazar, sonra çıkar; ağı yok (ADR-0026) | Hayır |
+| `siem` | SIEM teslim çalışanı, `sbg_app` rolüyle; `SBG_SECRET_KEY` taşımaz | Hayır (yalnızca dışarı çıkış) |
 
 ## Gereksinimler
 
@@ -179,6 +182,12 @@ age --decrypt -i backup-key.txt sbg-<zaman>.sql.gz.age | gunzip | psql -U sbg_ow
 ```
 
 Geri yükleme ayda bir boş bir ortamda denenmelidir.
+
+## Bir kurumu silme
+
+KVKK silme talebi veya sözleşme sonu için `infra/erase-tenant.sh <tenantId>` (kurumun tam adını
+sorar, geri alınamaz). Adımlar ve yedeklerle ilgili notlar: [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md) §11,
+karar: ADR-0025.
 
 ## Güvenlik notları
 

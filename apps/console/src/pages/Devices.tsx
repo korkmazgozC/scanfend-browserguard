@@ -1,6 +1,6 @@
 // Devices and health (S4-02). Health comes from the server (last heartbeat; thresholds in
 // @sbg/contracts deviceHealth). User e-mails and versions are rendered as React text only.
-import { DeviceHealth, type ConsoleDevicesResponse, type ConsoleMe } from '@sbg/contracts';
+import { DeviceHealth, type ConsoleDevice, type ConsoleDevicesResponse, type ConsoleMe, type DevicesCursor } from '@sbg/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure } from '../api.js';
 import { useApp } from '../App.js';
@@ -13,7 +13,10 @@ type RevokeNotice = 'done' | 'mfa' | 'error' | null;
 export function DevicesPage({ me }: { me: ConsoleMe }) {
   const { api, lang, t, plan, reloadPlan } = useApp();
   const [filter, setFilter] = useState<DeviceHealth | ''>('');
-  const [data, setData] = useState<ConsoleDevicesResponse | null>(null);
+  // Pages are appended ("load more"); the summary always covers every device of the tenant.
+  const [devices, setDevices] = useState<ConsoleDevice[] | null>(null);
+  const [summary, setSummary] = useState<ConsoleDevicesResponse['summary'] | undefined>(undefined);
+  const [next, setNext] = useState<DevicesCursor | null>(null);
   const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading');
   // ADR-0014: revoking frees a seat. Two clicks (ask, confirm) instead of a browser dialog.
   const canRevoke = me.permissions.includes('devices:write');
@@ -23,20 +26,30 @@ export function DevicesPage({ me }: { me: ConsoleMe }) {
 
   // Only the newest request may fill the list: an answer for an earlier filter can arrive later.
   const latest = useRef(0);
-  const load = useCallback(() => {
-    const mine = ++latest.current;
-    setStatus('loading');
-    api
-      .devices(filter === '' ? undefined : filter)
-      .then((d) => {
-        if (mine !== latest.current) return;
-        setData(d);
-        setStatus('idle');
-      })
-      .catch(() => mine === latest.current && setStatus('error'));
-  }, [api, filter]);
+  const load = useCallback(
+    (cursor: DevicesCursor | null) => {
+      const mine = ++latest.current;
+      setStatus('loading');
+      api
+        .devices({ ...(filter !== '' ? { health: filter } : {}), ...(cursor !== null ? { cursor } : {}) })
+        .then((page) => {
+          if (mine !== latest.current) return;
+          setDevices((prev) => {
+            if (cursor === null || prev === null) return page.devices;
+            // A device that reported in between moves to a later page: show it once.
+            const have = new Set(prev.map((d) => d.id));
+            return [...prev, ...page.devices.filter((d) => !have.has(d.id))];
+          });
+          setSummary(page.summary);
+          setNext(page.next);
+          setStatus('idle');
+        })
+        .catch(() => mine === latest.current && setStatus('error'));
+    },
+    [api, filter],
+  );
 
-  useEffect(load, [load]);
+  useEffect(() => load(null), [load]);
 
   const revoke = (id: string) => {
     setRevoking(true);
@@ -44,7 +57,7 @@ export function DevicesPage({ me }: { me: ConsoleMe }) {
       .revokeDevice(id)
       .then(() => {
         setRevokeNotice('done');
-        load();
+        load(null);
         reloadPlan();
       })
       .catch((err: unknown) => {
@@ -57,7 +70,6 @@ export function DevicesPage({ me }: { me: ConsoleMe }) {
       });
   };
 
-  const summary = data?.summary;
   const total = summary === undefined ? 0 : DeviceHealth.options.reduce((n, h) => n + (summary[h] ?? 0), 0);
   const stale = summary?.stale ?? 0;
   const now = Date.now();
@@ -77,7 +89,7 @@ export function DevicesPage({ me }: { me: ConsoleMe }) {
             ))}
           </select>
         </label>
-        <button type="button" onClick={load} disabled={status === 'loading'}>
+        <button type="button" onClick={() => load(null)} disabled={status === 'loading'}>
           {t('events_refresh')}
         </button>
       </div>
@@ -138,7 +150,7 @@ export function DevicesPage({ me }: { me: ConsoleMe }) {
             </tr>
           </thead>
           <tbody>
-            {data?.devices.map((d) => (
+            {devices?.map((d) => (
               <tr key={d.id} data-health={d.health}>
                 <td>{d.userEmail ?? t('user_unknown')}</td>
                 <td>
@@ -179,9 +191,13 @@ export function DevicesPage({ me }: { me: ConsoleMe }) {
         </table>
       </div>
 
-      {status === 'idle' && data?.devices.length === 0 && <p className="muted">{t('devices_empty')}</p>}
+      {status === 'idle' && devices?.length === 0 && <p className="muted">{t('devices_empty')}</p>}
       {status === 'loading' && <p className="muted">{t('loading')}</p>}
-      {data?.truncated === true && <p className="muted">{t('devices_truncated', data.devices.length)}</p>}
+      {next !== null && status === 'idle' && (
+        <button type="button" data-devices-more onClick={() => load(next)}>
+          {t('events_load_more')}
+        </button>
+      )}
     </section>
   );
 }

@@ -6,10 +6,12 @@ import type pg from 'pg';
 import { toSiemEvent } from '../siem/format.js';
 import { createWithTenant, type WithTenant } from './with-tenant.js';
 
-/** Position in (received_at, id) order. receivedAt is PostgreSQL timestamptz text (exact, microseconds). */
+/**
+ * events.ingest_seq of the last delivered event (decimal text: bigint), "0" before the first one.
+ * Migration 0015 explains why a row can never appear behind this cursor.
+ */
 export interface SiemCursor {
-  receivedAt: string;
-  id: string;
+  seq: string;
 }
 
 export interface SiemSettingsRow {
@@ -44,14 +46,12 @@ export function siemAuditTarget(s: ConsoleSiemUpdate): string {
   return `webhook=${s.webhook.enabled ? 'on' : 'off'},syslog=${s.syslog.enabled ? 'on' : 'off'}`;
 }
 
-/** Events are read this long after they were received, so a still-open ingest transaction cannot be skipped. */
-export const SIEM_SETTLE_SECONDS = 30;
 
 export interface SiemStore {
   getSettings(tenantId: string): Promise<SiemSettingsRow | null>;
   /**
    * Upserts the settings and writes `siem.update` to the audit log in the same transaction.
-   * Turning SIEM on (no transport enabled before) moves the cursor to now; any save clears the back-off.
+   * Turning SIEM on (no transport enabled before) moves the cursor to the newest stored event; any save clears the back-off.
    */
   saveSettings(tenantId: string, input: ConsoleSiemUpdate, actor: string): Promise<SiemSaveResult>;
   /** Stores a new sealed webhook secret (creating the row if needed) and audits `siem.secret_rotate`. */
@@ -62,8 +62,8 @@ export interface SiemStore {
   readEvents(tenantId: string, after: SiemCursor, limit: number): Promise<SiemEventRow[]>;
   /** Worker: moves the cursor from `from` to `to` (only if it is still at `from`); clears the error back-off. */
   markDelivered(tenantId: string, from: SiemCursor, to: SiemCursor): Promise<boolean>;
-  /** Worker: records a failed attempt (code only) and the next attempt time. */
-  markFailed(tenantId: string, transport: SiemTransport, code: SiemErrorCode, retryAfterSec: number): Promise<void>;
+  /** Worker: records a failed attempt (code only) and the next attempt time. transport null = reading the events failed. */
+  markFailed(tenantId: string, transport: SiemTransport | null, code: SiemErrorCode, retryAfterSec: number): Promise<void>;
 }
 
 interface Row {
@@ -74,8 +74,7 @@ interface Row {
   syslog_host: string | null;
   syslog_port: number;
   syslog_ca_pem: string | null;
-  cursor_received_at: string;
-  cursor_id: string;
+  cursor_seq: string;
   consecutive_failures: number;
   last_success_at: Date | null;
   last_error_at: Date | null;
@@ -96,7 +95,7 @@ export class PgSiemStore implements SiemStore {
     return this.withTenant(tenantId, async (c) => {
       const res = await c.query<Row>(
         `SELECT s.webhook_enabled, s.webhook_url, s.webhook_secret_enc, s.syslog_enabled, s.syslog_host, s.syslog_port,
-                s.syslog_ca_pem, s.cursor_received_at::text AS cursor_received_at, s.cursor_id, s.consecutive_failures,
+                s.syslog_ca_pem, s.cursor_seq::text AS cursor_seq, s.consecutive_failures,
                 s.last_success_at, s.last_error_at, s.last_error_code, s.last_error_transport, s.updated_at, a.email
          FROM siem_settings s
          LEFT JOIN admin_emails a ON a.tenant_id = s.tenant_id AND s.updated_by = 'admin:' || a.id::text
@@ -115,7 +114,7 @@ export class PgSiemStore implements SiemStore {
         syslogHost: r.syslog_host,
         syslogPort: r.syslog_port,
         syslogCaPem: r.syslog_ca_pem,
-        cursor: { receivedAt: r.cursor_received_at, id: r.cursor_id },
+        cursor: { seq: r.cursor_seq },
         consecutiveFailures: r.consecutive_failures,
         lastSuccessAt: r.last_success_at,
         lastErrorAt: r.last_error_at,
@@ -141,10 +140,12 @@ export class PgSiemStore implements SiemStore {
       const values = [tenantId, input.webhook.enabled, input.webhook.url, input.syslog.enabled, input.syslog.host, input.syslog.port, input.syslog.caPem, actor];
       // The row is locked above. INSERT ... ON CONFLICT is not used: CHECK constraints would be
       // evaluated on the proposed row, which never carries the stored secret.
+      // "Now" for the cursor is the newest event of the tenant that is already stored.
+      const newest = '(SELECT coalesce(max(e.ingest_seq), 0) FROM events e WHERE e.tenant_id = $1)';
       if (prev.rows.length === 0) {
         await c.query(
-          `INSERT INTO siem_settings (tenant_id, webhook_enabled, webhook_url, syslog_enabled, syslog_host, syslog_port, syslog_ca_pem, updated_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          `INSERT INTO siem_settings (tenant_id, webhook_enabled, webhook_url, syslog_enabled, syslog_host, syslog_port, syslog_ca_pem, updated_by, cursor_seq)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, ${newest})`,
           values,
         );
       } else {
@@ -152,8 +153,7 @@ export class PgSiemStore implements SiemStore {
           `UPDATE siem_settings SET webhook_enabled = $2, webhook_url = $3, syslog_enabled = $4, syslog_host = $5,
                   syslog_port = $6, syslog_ca_pem = $7, updated_by = $8, updated_at = now(),
                   consecutive_failures = 0, next_attempt_at = now(),
-                  cursor_received_at = CASE WHEN $9 THEN now() ELSE cursor_received_at END,
-                  cursor_id = CASE WHEN $9 THEN '00000000-0000-0000-0000-000000000000'::uuid ELSE cursor_id END
+                  cursor_seq = CASE WHEN $9 THEN ${newest} ELSE cursor_seq END
            WHERE tenant_id = $1`,
           [...values, resetCursor],
         );
@@ -182,25 +182,25 @@ export class PgSiemStore implements SiemStore {
 
   async readEvents(tenantId: string, after: SiemCursor, limit: number): Promise<SiemEventRow[]> {
     return this.withTenant(tenantId, async (c) => {
-      const res = await c.query<{ id: string; device_id: string; received_text: string; received_at: Date; payload: unknown; user_email: string | null }>(
-        `SELECT e.id, e.device_id, e.received_at::text AS received_text, e.received_at, e.payload, d.user_email
+      // One statement = one snapshot: see migration 0015 for why no later row can get a lower ingest_seq.
+      const res = await c.query<{ id: string; device_id: string; seq: string; received_at: Date; payload: unknown; user_email: string | null }>(
+        `SELECT e.id, e.device_id, e.ingest_seq::text AS seq, e.received_at, e.payload, d.user_email
          FROM events e
          LEFT JOIN devices d ON d.id = e.device_id
          WHERE e.tenant_id = $1
-           AND (e.received_at, e.id) > ($2::timestamptz, $3::uuid)
-           AND e.received_at < now() - make_interval(secs => $5)
-           AND NOT (e.type = ANY ($6::text[]))
+           AND e.ingest_seq > $2::bigint
+           AND NOT (e.type = ANY ($4::text[]))
            AND e.ts > now() - interval '90 days'
-         ORDER BY e.received_at, e.id
-         LIMIT $4`,
-        [tenantId, after.receivedAt, after.id, limit, SIEM_SETTLE_SECONDS, SIEM_EXCLUDED_TYPES],
+         ORDER BY e.ingest_seq
+         LIMIT $3`,
+        [tenantId, after.seq, limit, SIEM_EXCLUDED_TYPES],
       );
       return res.rows.map((r) => {
         // Stored payloads were validated on ingest; re-parse so nothing outside the contract is exported.
         const parsed = Event.safeParse(r.payload);
         const ok = parsed.success && parsed.data.id === r.id && !SIEM_EXCLUDED_TYPES.includes(parsed.data.type);
         return {
-          cursor: { receivedAt: r.received_text, id: r.id },
+          cursor: { seq: r.seq },
           event: ok ? toSiemEvent(parsed.data, { receivedAt: r.received_at, deviceId: r.device_id, userEmail: r.user_email }) : null,
         };
       });
@@ -210,16 +210,16 @@ export class PgSiemStore implements SiemStore {
   async markDelivered(tenantId: string, from: SiemCursor, to: SiemCursor): Promise<boolean> {
     return this.withTenant(tenantId, async (c) => {
       const res = await c.query(
-        `UPDATE siem_settings SET cursor_received_at = $4::timestamptz, cursor_id = $5::uuid, last_success_at = now(),
+        `UPDATE siem_settings SET cursor_seq = $3::bigint, last_success_at = now(),
                 consecutive_failures = 0, next_attempt_at = now()
-         WHERE tenant_id = $1 AND cursor_received_at = $2::timestamptz AND cursor_id = $3::uuid`,
-        [tenantId, from.receivedAt, from.id, to.receivedAt, to.id],
+         WHERE tenant_id = $1 AND cursor_seq = $2::bigint`,
+        [tenantId, from.seq, to.seq],
       );
       return res.rowCount === 1;
     });
   }
 
-  async markFailed(tenantId: string, transport: SiemTransport, code: SiemErrorCode, retryAfterSec: number): Promise<void> {
+  async markFailed(tenantId: string, transport: SiemTransport | null, code: SiemErrorCode, retryAfterSec: number): Promise<void> {
     await this.withTenant(tenantId, (c) =>
       c.query(
         `UPDATE siem_settings SET last_error_at = now(), last_error_code = $2, last_error_transport = $3,

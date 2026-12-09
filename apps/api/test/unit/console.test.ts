@@ -908,7 +908,7 @@ describe('console API', () => {
       addDevice(B, 2 * MIN, { email: 'b-only@corp.example.test' });
       const res = await app.inject({ method: 'GET', url: '/api/v1/console/devices', headers: asAdmin(await sessionFor('viewer')) });
       expect(res.statusCode).toBe(200);
-      const body = res.json<{ devices: { id: string; health: string }[]; summary: Record<string, number>; truncated: boolean }>();
+      const body = res.json<{ devices: { id: string; health: string }[]; summary: Record<string, number>; next: unknown }>();
       expect(body.devices.map((d) => [d.id, d.health])).toEqual([
         [never, 'stale'],
         [stale, 'stale'],
@@ -918,8 +918,67 @@ describe('console API', () => {
         [revoked, 'revoked'],
       ]);
       expect(body.summary).toEqual({ stale: 2, quiet: 1, active: 2, revoked: 1 });
-      expect(body.truncated).toBe(false);
+      expect(body.next).toBeNull();
       expect(JSON.stringify(body)).not.toContain('b-only');
+    });
+
+    it('pages through the whole list with a keyset cursor: same order, nothing twice, nothing missing', async () => {
+      const expected = [
+        addDevice(A, null),
+        addDevice(A, 80 * 60 * MIN),
+        addDevice(A, 20 * 60 * MIN),
+        addDevice(A, 3 * MIN),
+        addDevice(A, 2 * MIN),
+        addDevice(A, 30 * MIN, { revoked: true }),
+        addDevice(A, MIN, { revoked: true }),
+      ];
+      addDevice(B, 2 * MIN);
+      const session = await sessionFor('viewer');
+      type Page = { devices: { id: string }[]; summary: Record<string, number>; next: { afterRevoked: boolean; afterTs: string; afterId: string } | null };
+      const seen: string[] = [];
+      let url = '/api/v1/console/devices?limit=3';
+      for (let pages = 0; pages < 10; pages++) {
+        const res = await app.inject({ method: 'GET', url, headers: asAdmin(session) });
+        expect(res.statusCode).toBe(200);
+        const page = res.json<Page>();
+        // The summary is tenant-wide on every page.
+        expect(page.summary).toEqual({ stale: 2, quiet: 1, active: 2, revoked: 2 });
+        seen.push(...page.devices.map((d) => d.id));
+        if (page.next === null) break;
+        expect(page.devices).toHaveLength(3);
+        url = `/api/v1/console/devices?limit=3&afterRevoked=${String(page.next.afterRevoked)}&afterTs=${encodeURIComponent(page.next.afterTs)}&afterId=${page.next.afterId}`;
+      }
+      expect(seen).toEqual(expected);
+
+      // The cursor works together with the health filter and never crosses into another tenant.
+      const first = await app.inject({ method: 'GET', url: '/api/v1/console/devices?limit=1&health=revoked', headers: asAdmin(session) });
+      const p1 = first.json<Page>();
+      expect(p1.devices.map((d) => d.id)).toEqual([expected[5]]);
+      const n = p1.next;
+      if (n === null) throw new Error('expected a second page');
+      const second = await app.inject({
+        method: 'GET',
+        url: `/api/v1/console/devices?limit=1&health=revoked&afterRevoked=${String(n.afterRevoked)}&afterTs=${encodeURIComponent(n.afterTs)}&afterId=${n.afterId}`,
+        headers: asAdmin(session),
+      });
+      expect(second.json<Page>()).toMatchObject({ devices: [{ id: expected[6] }], next: null });
+    });
+
+    it('rejects a partial or malformed cursor and an out-of-range limit', async () => {
+      const session = await sessionFor('viewer');
+      const id = randomUUID();
+      for (const bad of [
+        'limit=0',
+        'limit=501',
+        'afterRevoked=false',
+        `afterId=${id}`,
+        `afterRevoked=false&afterTs=2026-11-30T10:00:00.000Z`,
+        `afterRevoked=maybe&afterTs=2026-11-30T10:00:00.000Z&afterId=${id}`,
+        `afterRevoked=false&afterTs=yesterday&afterId=${id}`,
+        `afterRevoked=false&afterTs=2026-11-30T10:00:00.000Z&afterId=1`,
+      ]) {
+        expect((await app.inject({ method: 'GET', url: `/api/v1/console/devices?${bad}`, headers: asAdmin(session) })).statusCode, bad).toBe(400);
+      }
     });
 
     it('filters by health, rejects unknown params, requires a session', async () => {
@@ -930,7 +989,7 @@ describe('console API', () => {
       const body = res.json<{ devices: { id: string }[]; summary: Record<string, number> }>();
       expect(body.devices.map((d) => d.id)).toEqual([staleId]);
       expect(body.summary).toEqual({ stale: 1, quiet: 0, active: 1, revoked: 0 });
-      for (const bad of ['health=red', `tenantId=${B}`, 'limit=1']) {
+      for (const bad of ['health=red', `tenantId=${B}`, 'offset=1']) {
         expect((await app.inject({ method: 'GET', url: `/api/v1/console/devices?${bad}`, headers: asAdmin(session) })).statusCode, bad).toBe(400);
       }
       expect((await app.inject({ method: 'GET', url: '/api/v1/console/devices' })).statusCode).toBe(401);

@@ -21,6 +21,9 @@ ENV MIGRATIONS_DIR=/app/migrations
 # (npm, npx, corepack, yarn) so their bundled dependencies are not part of the attack surface.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
       /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+# Mount point of the siem_key volume (ADR-0026). A new named volume takes over this ownership,
+# so the unprivileged user can write the derived key and nobody else can read it.
+RUN mkdir -p /run/sbg-siem && chown node:node /run/sbg-siem && chmod 700 /run/sbg-siem
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \

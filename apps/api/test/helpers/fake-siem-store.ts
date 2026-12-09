@@ -1,17 +1,23 @@
 // In-memory SiemStore for unit tests. Mirrors PgSiemStore: rows are keyed by tenant; the cursor
-// is an ISO string here (PostgreSQL text in production), compared with the event id as tiebreaker.
+// is the ingest sequence of the last delivered event (decimal text, compared as BigInt).
 import type { ConsoleSiemUpdate, SiemErrorCode, SiemEvent, SiemTransport } from '@sbg/contracts';
 import { siemAuditTarget, type SiemCursor, type SiemEventRow, type SiemSaveResult, type SiemSettingsRow, type SiemStore } from '../../src/db/siem-store.js';
-import { NIL_UUID } from '../../src/siem/format.js';
 import type { FakeConsoleStore } from './fake-console-store.js';
 
 export class FakeSiemStore implements SiemStore {
   readonly rows = new Map<string, SiemSettingsRow & { nextAttemptAt: number }>();
   readonly events: { tenantId: string; cursor: SiemCursor; event: SiemEvent | null }[] = [];
-  readonly failures: { tenantId: string; transport: SiemTransport; code: SiemErrorCode; retryAfterSec: number }[] = [];
+  readonly failures: { tenantId: string; transport: SiemTransport | null; code: SiemErrorCode; retryAfterSec: number }[] = [];
   now: () => number = Date.now;
 
   constructor(private readonly consoleStore?: FakeConsoleStore) {}
+
+  /** Cursor at the newest stored event of the tenant ("now"). */
+  private newest(tenantId: string): SiemCursor {
+    let max = 0n;
+    for (const e of this.events) if (e.tenantId === tenantId && BigInt(e.cursor.seq) > max) max = BigInt(e.cursor.seq);
+    return { seq: max.toString() };
+  }
 
   private blank(): SiemSettingsRow & { nextAttemptAt: number } {
     return {
@@ -22,7 +28,7 @@ export class FakeSiemStore implements SiemStore {
       syslogHost: null,
       syslogPort: 6514,
       syslogCaPem: null,
-      cursor: { receivedAt: new Date(this.now()).toISOString(), id: NIL_UUID },
+      cursor: { seq: '0' },
       consecutiveFailures: 0,
       lastSuccessAt: null,
       lastErrorAt: null,
@@ -58,7 +64,7 @@ export class FakeSiemStore implements SiemStore {
       updatedBy: this.emailOf(actor),
       consecutiveFailures: 0,
       nextAttemptAt: this.now(),
-      cursor: resetCursor ? { receivedAt: new Date(this.now()).toISOString(), id: NIL_UUID } : prev.cursor,
+      cursor: resetCursor ? this.newest(tenantId) : prev.cursor,
     });
     await this.consoleStore?.audit(tenantId, actor, 'siem.update', siemAuditTarget(input));
     return { ok: true, resetCursor };
@@ -78,7 +84,7 @@ export class FakeSiemStore implements SiemStore {
   }
 
   async readEvents(tenantId: string, after: SiemCursor, limit: number): Promise<SiemEventRow[]> {
-    const gt = (a: SiemCursor, b: SiemCursor) => a.receivedAt > b.receivedAt || (a.receivedAt === b.receivedAt && a.id > b.id);
+    const gt = (a: SiemCursor, b: SiemCursor) => BigInt(a.seq) > BigInt(b.seq);
     return this.events
       .filter((e) => e.tenantId === tenantId && gt(e.cursor, after))
       .sort((x, y) => (gt(x.cursor, y.cursor) ? 1 : -1))
@@ -88,12 +94,12 @@ export class FakeSiemStore implements SiemStore {
 
   async markDelivered(tenantId: string, from: SiemCursor, to: SiemCursor): Promise<boolean> {
     const r = this.rows.get(tenantId);
-    if (r === undefined || r.cursor.receivedAt !== from.receivedAt || r.cursor.id !== from.id) return false;
+    if (r === undefined || r.cursor.seq !== from.seq) return false;
     Object.assign(r, { cursor: { ...to }, lastSuccessAt: new Date(this.now()), consecutiveFailures: 0, nextAttemptAt: this.now() });
     return true;
   }
 
-  async markFailed(tenantId: string, transport: SiemTransport, code: SiemErrorCode, retryAfterSec: number): Promise<void> {
+  async markFailed(tenantId: string, transport: SiemTransport | null, code: SiemErrorCode, retryAfterSec: number): Promise<void> {
     this.failures.push({ tenantId, transport, code, retryAfterSec });
     const r = this.rows.get(tenantId);
     if (r === undefined) return;

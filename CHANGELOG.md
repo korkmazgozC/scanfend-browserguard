@@ -6,6 +6,30 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Extension, ClickFix: a download-and-run command counts as shown on the page only when a person can read it in the window. Text that is off screen, far below, transparent, tiny, in the background colour, clipped or under another element no longer counts, and neither does a command printed next to a "verify you are human" check.
+- Extension, look-alike sign-in pages: a copy that shows the brand only as a logo (no brand in any word or attribute) is caught. Microsoft and Google marks are recognised by their four colours, from inline SVG and from images the page itself loaded; nothing is fetched.
+- Extension, on-premises Outlook: a form counts as the organisation's own only when it posts to `/owa/auth.owa` on the same host and returns to the same host.
+- Extension: customer-content parts of provider domains (`*.core.windows.net`, `*.cloudapp.azure.com`, `sites.google.com`) are no longer official sign-in hosts. Amazon's hosting domains (`amazonaws.com`, `amazoncognito.com`) are no longer official hosts for Turkish brands.
+- Extension, Turkish brands: a host that spells a brand as its own word needs no second sign when the page asks for a card, identity number or SMS code. Official domains were verified against live evidence (bank sites, certificates, BDDK and TÖDEB lists); `ykyatirim.com.tr`, `dhlecommerce.com.tr`, `denizyatirim.com` and three Amazon country sites were added.
+- Extension, invoice fraud in web mail: "from now on pay into this account" and "do not use the old account" are change announcements too. The first mail with an IBAN from a sender that has the name of a known sender under another ending (firma.com.tr / firma.co) shows a card once; the sender is then learned as before.
+- Extension, password protection: password fields inside closed shadow roots are protected. On the identity provider the form's own submit button always counts as a sign-in, whatever its label.
+- Detectors: a connection string whose password is the word `password`, `secret` or `changeme` is a placeholder only next to a host no real server has (`db`, `localhost`, `db.example.com`, `<host>`); on a real host name or address it is reported.
+- Dependencies: minimatch 11.0.12 (GHSA-3924-r96c-gp9w, development tooling only).
+- API, SIEM export: events are exported in the order they were stored (`ingest_seq`), so a slow ingest can no longer be skipped; the 30-second wait is gone. A failed or timed-out read now counts as a failure and backs off.
+- API, KVKK evidence pack: prints the policy that was in force at the end of the period (new `policy_history` table); packs for periods before this release keep the note.
+- Console: the device list loads in pages instead of stopping at 500.
+
+### Added
+
+- Operator-only tenant erasure for KVKK erasure requests and the end of a contract: `infra/erase-tenant.sh` (ADR-0025). The API role cannot call it; the audit log stays append-only for everyone else.
+
+### Changed
+
+- The SIEM worker no longer receives the master key: a one-shot `siem-key` service derives the one key it needs (ADR-0026). `docker compose up -d --build` is enough on an existing installation.
+- Migrations 0013 to 0015 run on start. 0015 rewrites every `events` row once: expect a pause on a large table and take a backup first. Ingest of one organisation is now stored one batch after another.
+
 ## [0.8.4] - 2026-12-10
 
 ### Fixed

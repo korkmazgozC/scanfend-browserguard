@@ -8,6 +8,7 @@ import {
   ConsoleDevicesResponse,
   ConsoleDrillsResponse,
   ConsoleEventsResponse,
+  DEVICES_PAGE_DEFAULT,
   DEVICES_PAGE_MAX,
   DeviceHealth,
   ConsolePolicyHistory,
@@ -54,7 +55,19 @@ const EventsQuery = z
   .strict()
   .refine((q) => (q.beforeTs === undefined) === (q.beforeId === undefined), 'cursor needs beforeTs and beforeId');
 
-const DevicesQuery = z.object({ health: DeviceHealth.optional() }).strict();
+const DevicesQuery = z
+  .object({
+    health: DeviceHealth.optional(),
+    limit: z.coerce.number().int().min(1).max(DEVICES_PAGE_MAX).default(DEVICES_PAGE_DEFAULT),
+    afterRevoked: z.enum(['true', 'false']).optional(),
+    afterTs: z.string().datetime().optional(),
+    afterId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine(
+    (q) => (q.afterRevoked === undefined) === (q.afterTs === undefined) && (q.afterTs === undefined) === (q.afterId === undefined),
+    'cursor needs afterRevoked, afterTs and afterId',
+  );
 
 const AuditQuery = z
   .object({
@@ -118,15 +131,18 @@ export function registerConsole(app: FastifyInstance, deps: ConsoleDeps): void {
     const admin = requireAdmin(request);
     const q = DevicesQuery.safeParse(request.query);
     if (!q.success) return sendError(request, reply, 400, 'invalid_request');
+    const { health, limit, afterRevoked, afterTs, afterId } = q.data;
     const list = await deps.store.listDevices(admin.tenantId, {
-      limit: DEVICES_PAGE_MAX + 1,
-      ...(q.data.health !== undefined ? { health: q.data.health } : {}),
+      limit,
+      ...(health !== undefined ? { health } : {}),
+      ...(afterRevoked !== undefined && afterTs !== undefined && afterId !== undefined
+        ? { after: { revoked: afterRevoked === 'true', contact: afterTs, id: afterId } }
+        : {}),
     });
-    const page = list.devices.slice(0, DEVICES_PAGE_MAX);
     return ConsoleDevicesResponse.parse({
-      devices: page.map((d) => ({ ...d, enrolledAt: d.enrolledAt.toISOString(), lastSeenAt: d.lastSeenAt?.toISOString() ?? null })),
+      devices: list.devices.map((d) => ({ ...d, enrolledAt: d.enrolledAt.toISOString(), lastSeenAt: d.lastSeenAt?.toISOString() ?? null })),
       summary: list.summary,
-      truncated: list.devices.length > DEVICES_PAGE_MAX,
+      next: list.next === null ? null : { afterRevoked: list.next.revoked, afterTs: list.next.contact, afterId: list.next.id },
     });
   });
 

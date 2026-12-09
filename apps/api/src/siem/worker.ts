@@ -2,9 +2,10 @@
 // Every 30 s, for each due tenant: read events after the cursor (oldest first, at most 500),
 // hand them to every enabled transport, and advance the cursor only when all of them accepted
 // the batch (at-least-once). On failure the cursor stays, a code is stored and the tenant backs
-// off exponentially. Logs carry tenant ids, counts and codes only.
+// off exponentially. A failed or timed-out database read counts as a failure too (transport
+// null). Logs carry tenant ids, counts and codes only.
 import { SIEM_READ_BATCH_MAX, type SiemErrorCode, type SiemEvent, type SiemTransport } from '@sbg/contracts';
-import type { SiemStore } from '../db/siem-store.js';
+import type { SiemEventRow, SiemStore } from '../db/siem-store.js';
 import { openWebhookSecret } from './secret.js';
 import type { DeliveryResult, Transports } from './transport.js';
 
@@ -24,7 +25,7 @@ export function backoffSec(failures: number): number {
 export interface WorkerDeps {
   store: SiemStore;
   transports: Transports;
-  /** Key from deriveSiemKey(SBG_SECRET_KEY). */
+  /** The purpose-specific key (deriveSiemKey); the worker process never holds SBG_SECRET_KEY itself. */
   key: Buffer;
   log: (line: string) => void;
 }
@@ -32,11 +33,16 @@ export interface WorkerDeps {
 export type TenantOutcome =
   | { kind: 'idle' }
   | { kind: 'delivered'; events: number }
-  | { kind: 'failed'; transport: SiemTransport; code: SiemErrorCode; delivered: number };
+  | { kind: 'failed'; transport: SiemTransport | null; code: SiemErrorCode; delivered: number };
 
-async function fail(deps: WorkerDeps, tenantId: string, failures: number, transport: SiemTransport, code: SiemErrorCode, delivered: number): Promise<TenantOutcome> {
+async function fail(deps: WorkerDeps, tenantId: string, failures: number, transport: SiemTransport | null, code: SiemErrorCode, delivered: number): Promise<TenantOutcome> {
   await deps.store.markFailed(tenantId, transport, code, backoffSec(failures + 1));
   return { kind: 'failed', transport, code, delivered };
+}
+
+/** SQLSTATE 57014 (query_canceled) is what statement_timeout raises. */
+export function readErrorCode(err: unknown): SiemErrorCode {
+  return pgCode(err) === '57014' ? 'timeout' : 'internal_error';
 }
 
 export async function deliverTenant(deps: WorkerDeps, tenantId: string): Promise<TenantOutcome> {
@@ -62,7 +68,13 @@ export async function deliverTenant(deps: WorkerDeps, tenantId: string): Promise
   let cursor = s.cursor;
   let delivered = 0;
   for (let round = 0; round < SIEM_MAX_ROUNDS; round++) {
-    const rows = await deps.store.readEvents(tenantId, cursor, SIEM_READ_BATCH_MAX);
+    let rows: SiemEventRow[];
+    try {
+      rows = await deps.store.readEvents(tenantId, cursor, SIEM_READ_BATCH_MAX);
+    } catch (err) {
+      deps.log(`siem read failed tenant=${tenantId} code=${pgCode(err)}`);
+      return fail(deps, tenantId, s.consecutiveFailures, null, readErrorCode(err), delivered);
+    }
     const last = rows[rows.length - 1];
     if (last === undefined) break;
     const events = rows.flatMap((r) => (r.event === null ? [] : [r.event]));
@@ -94,9 +106,16 @@ export async function siemTick(deps: WorkerDeps): Promise<void> {
     try {
       const out = await deliverTenant(deps, tenantId);
       if (out.kind === 'delivered') deps.log(`siem ok tenant=${tenantId} events=${out.events}`);
-      if (out.kind === 'failed') deps.log(`siem failed tenant=${tenantId} transport=${out.transport} code=${out.code} delivered=${out.delivered}`);
+      if (out.kind === 'failed') deps.log(`siem failed tenant=${tenantId} transport=${out.transport ?? 'read'} code=${out.code} delivered=${out.delivered}`);
     } catch (err) {
       deps.log(`siem error tenant=${tenantId} code=${pgCode(err)}`);
+      // Settings could not be read or a result could not be stored: count it, so the console shows
+      // the failure and the tenant backs off. The failure count is unknown here: shortest back-off.
+      try {
+        await deps.store.markFailed(tenantId, null, readErrorCode(err), backoffSec(1));
+      } catch {
+        // The database is unreachable; the next tick tries again.
+      }
     }
   }
 }

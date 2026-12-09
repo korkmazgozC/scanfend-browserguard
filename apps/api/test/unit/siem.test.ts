@@ -23,7 +23,8 @@ import {
 } from '../../src/siem/format.js';
 import { deriveSiemKey, newWebhookSecret, openWebhookSecret, sealWebhookSecret } from '../../src/siem/secret.js';
 import { createTransports, errorCodeOf, type ConnectFn, type DeliveryResult, type RequestFn, type Transports } from '../../src/siem/transport.js';
-import { BACKOFF_MAX_SEC, SIEM_INTERVAL_MS, backoffSec, deliverTenant, pgCode, siemTick, startSiemLoop } from '../../src/siem/worker.js';
+import { BACKOFF_MAX_SEC, SIEM_INTERVAL_MS, backoffSec, deliverTenant, pgCode, readErrorCode, siemTick, startSiemLoop } from '../../src/siem/worker.js';
+import { EnvError, loadSiemKey, writeSiemKeyFile } from '../../src/cli/siem.js';
 import { FakeSiemStore } from '../helpers/fake-siem-store.js';
 
 const DEVICE = '1b4e28ba-2fa1-41d2-883f-0016d3cca427';
@@ -335,7 +336,7 @@ describe('delivery worker', () => {
       syslogHost: 'siem.example.com',
       syslogPort: 6514,
       syslogCaPem: null,
-      cursor: { receivedAt: '2026-11-30T10:00:00.000Z', id: '00000000-0000-0000-0000-000000000000' },
+      cursor: { seq: '0' },
       consecutiveFailures: 0,
       lastSuccessAt: null,
       lastErrorAt: null,
@@ -345,12 +346,13 @@ describe('delivery worker', () => {
       updatedBy: null,
       nextAttemptAt: 0,
     });
-    const add = (n: number, at = '2026-11-30T10:00:05.000Z') => {
+    // The n-th event ever added has ingest sequence n.
+    const add = (n: number) => {
       const ids: string[] = [];
       for (let i = 0; i < n; i++) {
         const id = `00000000-0000-4000-8000-${String(store.events.length).padStart(12, '0')}`;
         ids.push(id);
-        store.events.push({ tenantId: T, cursor: { receivedAt: at, id }, event: ev({ id }) });
+        store.events.push({ tenantId: T, cursor: { seq: String(store.events.length + 1) }, event: ev({ id }) });
       }
       return ids;
     };
@@ -361,13 +363,13 @@ describe('delivery worker', () => {
   it('delivers oldest first in batches of 500 and advances the cursor after each accepted batch', async () => {
     const s = setup({ syslog: true });
     const ids = s.add(1200);
-    s.store.events.push({ tenantId: randomUUID(), cursor: { receivedAt: '2026-11-30T10:00:06.000Z', id: randomUUID() }, event: ev() });
+    s.store.events.push({ tenantId: randomUUID(), cursor: { seq: '1201' }, event: ev() });
     expect(await deliverTenant(s.deps, T)).toEqual({ kind: 'delivered', events: 1200 });
     expect(s.calls.map((c) => [c.transport, c.ids.length])).toEqual([
       ['webhook', 500], ['syslog', 500], ['webhook', 500], ['syslog', 500], ['webhook', 200], ['syslog', 200],
     ]);
     expect(s.calls.flatMap((c) => (c.transport === 'webhook' ? c.ids : []))).toEqual(ids);
-    expect((await s.store.getSettings(T))?.cursor.id).toBe(ids[ids.length - 1]);
+    expect((await s.store.getSettings(T))?.cursor.seq).toBe('1200');
     // Nothing new: idle, no transport call.
     expect(await deliverTenant(s.deps, T)).toEqual({ kind: 'idle' });
     expect(s.calls).toHaveLength(6);
@@ -378,13 +380,58 @@ describe('delivery worker', () => {
     const ids = s.add(3);
     expect(await deliverTenant(s.deps, T)).toEqual({ kind: 'failed', transport: 'syslog', code: 'tls_failed', delivered: 0 });
     const after = await s.store.getSettings(T);
-    expect(after?.cursor.id).toBe('00000000-0000-0000-0000-000000000000');
+    expect(after?.cursor.seq).toBe('0');
     expect(after).toMatchObject({ lastErrorCode: 'tls_failed', lastErrorTransport: 'syslog', consecutiveFailures: 1 });
     expect(s.store.failures.at(-1)?.retryAfterSec).toBe(30);
     expect(await s.store.dueTenants(10)).toEqual([]);
     expect(await deliverTenant(s.deps, T)).toEqual({ kind: 'delivered', events: 3 });
     expect(s.calls.filter((c) => c.transport === 'webhook').map((c) => c.ids)).toEqual([ids, ids]);
-    expect(await s.store.getSettings(T)).toMatchObject({ consecutiveFailures: 0, cursor: { id: ids[2] } });
+    expect(await s.store.getSettings(T)).toMatchObject({ consecutiveFailures: 0, cursor: { seq: '3' } });
+  });
+
+  it('a failed or timed-out read counts as a failure: code stored, back-off, cursor kept, nothing sent', async () => {
+    const s = setup();
+    s.add(2);
+    const realRead = s.store.readEvents.bind(s.store);
+    s.store.readEvents = async () => Promise.reject(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }));
+    expect(await deliverTenant(s.deps, T)).toEqual({ kind: 'failed', transport: null, code: 'timeout', delivered: 0 });
+    expect(await s.store.getSettings(T)).toMatchObject({ consecutiveFailures: 1, lastErrorCode: 'timeout', lastErrorTransport: null, cursor: { seq: '0' } });
+    expect(s.store.failures.at(-1)).toMatchObject({ transport: null, retryAfterSec: 30 });
+    expect(s.lines).toEqual([`siem read failed tenant=${T} code=57014`]);
+    expect(s.calls).toEqual([]);
+
+    // Any other read error (connection lost, ...) is an internal_error; the count keeps growing.
+    const row = s.store.rows.get(T);
+    if (row !== undefined) row.nextAttemptAt = 0;
+    s.store.readEvents = async () => Promise.reject(new Error('Connection terminated unexpectedly'));
+    await siemTick(s.deps);
+    expect(await s.store.getSettings(T)).toMatchObject({ consecutiveFailures: 2, lastErrorCode: 'internal_error' });
+    expect(s.store.failures.at(-1)?.retryAfterSec).toBe(60);
+    expect(s.lines.at(-1)).toBe(`siem failed tenant=${T} transport=read code=internal_error delivered=0`);
+    expect(s.lines.join('')).not.toContain('Connection terminated');
+    expect(readErrorCode(Object.assign(new Error('x'), { code: '57014' }))).toBe('timeout');
+
+    // The read works again: both events are delivered, the failure count is cleared.
+    s.store.readEvents = realRead;
+    if (row !== undefined) row.nextAttemptAt = 0;
+    expect(await deliverTenant(s.deps, T)).toEqual({ kind: 'delivered', events: 2 });
+    expect(await s.store.getSettings(T)).toMatchObject({ consecutiveFailures: 0, cursor: { seq: '2' } });
+  });
+
+  it('the tick counts a failure when the settings cannot be read at all', async () => {
+    const s = setup();
+    s.add(1);
+    const realGet = s.store.getSettings.bind(s.store);
+    s.store.getSettings = async () => Promise.reject(Object.assign(new Error('boom'), { code: '57014' }));
+    await siemTick(s.deps);
+    s.store.getSettings = realGet;
+    expect(s.lines).toEqual([`siem error tenant=${T} code=57014`]);
+    expect(await s.store.getSettings(T)).toMatchObject({ consecutiveFailures: 1, lastErrorCode: 'timeout', lastErrorTransport: null });
+    // Recording the failure may fail as well (database down): the tick still never throws.
+    const t = setup();
+    t.store.getSettings = async () => Promise.reject(new Error('down'));
+    t.store.markFailed = async () => Promise.reject(new Error('down'));
+    await expect(siemTick(t.deps)).resolves.toBeUndefined();
   });
 
   it('back-off doubles up to 15 minutes', () => {
@@ -407,7 +454,7 @@ describe('delivery worker', () => {
     if (first !== undefined) first.event = null;
     expect(await deliverTenant(s.deps, T)).toEqual({ kind: 'delivered', events: 1 });
     expect(s.calls[0]?.ids).toEqual([ids[1]]);
-    expect((await s.store.getSettings(T))?.cursor.id).toBe(ids[1]);
+    expect((await s.store.getSettings(T))?.cursor.seq).toBe('2');
   });
 
   it('stops when the cursor moved underneath (settings re-saved during delivery)', async () => {
@@ -449,5 +496,59 @@ describe('delivery worker', () => {
     const e = testEvent(randomUUID(), new Date('2026-11-30T10:00:00.000Z'));
     expect(e).toMatchObject({ type: 'siem_test', userEmail: null });
     expect(formatCef(e)).toContain('|siem_test|SIEM test event|1|');
+  });
+});
+
+describe('worker key material (ADR-0026)', () => {
+  const master = randomBytes(32);
+  const derived = deriveSiemKey(master).toString('base64');
+  const memory = () => {
+    const files = new Map<string, string>();
+    return {
+      files,
+      io: {
+        read: (p: string) => {
+          const v = files.get(p);
+          if (v === undefined) throw new Error('ENOENT');
+          return v;
+        },
+        write: (p: string, c: string) => void files.set(p, c),
+      },
+    };
+  };
+
+  it('derive-key writes the purpose key only; the worker loads it from the file', () => {
+    const m = memory();
+    writeSiemKeyFile({ SBG_SECRET_KEY: master.toString('base64'), SBG_SIEM_KEY_FILE: '/run/k' }, m.io);
+    expect(m.files.get('/run/k')).toBe(`${derived}\n`);
+    expect(m.files.get('/run/k')).not.toContain(master.toString('base64'));
+    // Running it again gives the same file (the compose service runs on every `up`).
+    writeSiemKeyFile({ SBG_SECRET_KEY: master.toString('base64'), SBG_SIEM_KEY_FILE: '/run/k' }, m.io);
+    expect(m.files.get('/run/k')).toBe(`${derived}\n`);
+
+    const key = loadSiemKey({ SBG_SIEM_KEY_FILE: '/run/k' }, m.io);
+    expect(key.equals(deriveSiemKey(master))).toBe(true);
+    // The loaded key opens what the API sealed with the key it derives from SBG_SECRET_KEY.
+    const tenant = randomUUID();
+    expect(openWebhookSecret(key, tenant, sealWebhookSecret(deriveSiemKey(master), tenant, 's3'))).toBe('s3');
+  });
+
+  it('the worker also accepts the key inline and never falls back to SBG_SECRET_KEY', () => {
+    const m = memory();
+    expect(loadSiemKey({ SBG_SIEM_KEY: derived }, m.io).toString('base64')).toBe(derived);
+    expect(() => loadSiemKey({ SBG_SECRET_KEY: master.toString('base64') }, m.io)).toThrow(EnvError);
+    expect(() => loadSiemKey({ SBG_SIEM_KEY: 'c2hvcnQ=' }, m.io)).toThrow('invalid environment: SBG_SIEM_KEY');
+    expect(() => loadSiemKey({ SBG_SIEM_KEY_FILE: '/missing' }, m.io)).toThrow('invalid environment: SBG_SIEM_KEY_FILE');
+    m.files.set('/bad', 'not a key');
+    expect(() => loadSiemKey({ SBG_SIEM_KEY_FILE: '/bad' }, m.io)).toThrow('invalid environment: SBG_SIEM_KEY_FILE');
+  });
+
+  it('derive-key names the wrong variable and never prints a value', () => {
+    const m = memory();
+    expect(() => writeSiemKeyFile({ SBG_SIEM_KEY_FILE: '/run/k' }, m.io)).toThrow('invalid environment: SBG_SECRET_KEY');
+    expect(() => writeSiemKeyFile({ SBG_SECRET_KEY: master.toString('base64'), SBG_SIEM_KEY_FILE: '' }, m.io)).toThrow('invalid environment: SBG_SIEM_KEY_FILE');
+    const short = randomBytes(31).toString('base64').padEnd(44, 'A');
+    expect(() => writeSiemKeyFile({ SBG_SECRET_KEY: `${short}AAAAAAAA`, SBG_SIEM_KEY_FILE: '/run/k' }, m.io)).toThrow('invalid environment: SBG_SECRET_KEY');
+    expect(m.files.size).toBe(0);
   });
 });

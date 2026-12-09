@@ -29,6 +29,7 @@ import {
   type ConsoleRole,
   type ConsoleSiemUpdate,
   type DeviceHealth,
+  type DevicesCursor,
   type EventType,
   type MfaVerifyInput,
   type Policy,
@@ -115,8 +116,18 @@ export function createApi(fetchImpl: FetchLike) {
     drills: () => get('/api/v1/console/drills', ConsoleDrillsResponse),
     audit: (beforeSeq?: number) =>
       get(`/api/v1/console/audit?limit=50${beforeSeq === undefined ? '' : `&beforeSeq=${String(beforeSeq)}`}`, ConsoleAuditResponse),
-    devices: (health?: DeviceHealth) =>
-      get(`/api/v1/console/devices${health === undefined ? '' : `?health=${health}`}`, ConsoleDevicesResponse),
+    /** One page (the server's default size); pass the previous page's `next` as cursor for the following one. */
+    devices: (opts: { health?: DeviceHealth; cursor?: DevicesCursor } = {}) => {
+      const q = new URLSearchParams();
+      if (opts.health !== undefined) q.set('health', opts.health);
+      if (opts.cursor !== undefined) {
+        q.set('afterRevoked', String(opts.cursor.afterRevoked));
+        q.set('afterTs', opts.cursor.afterTs);
+        q.set('afterId', opts.cursor.afterId);
+      }
+      const query = q.toString();
+      return get(`/api/v1/console/devices${query === '' ? '' : `?${query}`}`, ConsoleDevicesResponse);
+    },
     plan: () => get('/api/v1/console/plan', ConsolePlan),
     revokeDevice: async (deviceId: string) => {
       await post(`/api/v1/console/devices/${encodeURIComponent(deviceId)}/revoke`, {}, null);

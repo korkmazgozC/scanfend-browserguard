@@ -14,9 +14,12 @@ export interface PolicyChange {
 
 export interface ComplianceRaw {
   tenantName: string;
-  /** Current stored policy body: the state when the pack is made, not at the end of the period. */
+  /**
+   * Policy body in force at the end of the period (policy_history). Only when no history exists
+   * for that time (saves made before migration 0013): the current stored policy.
+   */
   policy: unknown;
-  /** True when the policy was changed after the period ended (the pack then shows a later state). */
+  /** True only in that fallback, when the policy was changed after the period ended (the pack then shows a later state). */
   policyChangedAfter: boolean;
   /** Current device health summary. */
   devices: Record<DeviceHealth, number>;

@@ -95,6 +95,11 @@ sınırlı ve ölçülü denetim; gizli izleme hukuka aykırı; log incelemesi d
 - İçerik ve eşleşen değerler cihazdan çıkmaz.
 - İlk çalıştırmada kullanıcı bilgilendirilir (F9).
 - Olaylar 90 gün sonra silinir (zamanlanmış iş + test): compose `maintenance` servisi her gün `events_maintenance()` çalıştırır (`apps/api/src/cli/maintenance.ts`).
+- Silme talebi ve sözleşme sonu: bir kurumun tüm verisi, denetim kaydı dahil, operatör tarafından
+  sunucuda silinir (`infra/erase-tenant.sh`, ADR-0025, `docs/DEPLOYMENT.md` §11). API rolü bu
+  işlevi çağıramaz; geriye yalnızca kişisel veri içermeyen bir silme kaydı kalır.
+- KVKK kanıt paketi, istenen dönemin sonunda yürürlükte olan politikayı basar (`policy_history`);
+  politika sürümleri kurum var oldukça saklanır (ayar içerir, kişisel veri içermez).
 - SIEM aktarımı (ADR-0021) müşterinin kendi açtığı bir aktarımdır: olay özetleri ve cihaz
   kullanıcısının e-postası müşterinin seçtiği sisteme gider; o sistemdeki saklama müşterinin
   sorumluluğundadır. Varsayılan kapalıdır, ilk açılışta geçmiş olaylar gönderilmez.

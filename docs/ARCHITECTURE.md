@@ -144,7 +144,7 @@ sayfa başlığı, DOM parçası.
 | `POST /api/v1/events` | cihaz | `EventBatch`; 200 olaya kadar; cihaz başı 60 istek/dk. Zarf katıdır (400); olaylar tek tek doğrulanır, geçersiz olan kaydedilmeden atlanır, `counts` içindeki bilinmeyen veri türü anahtarları düşürülür (yeni eklenti, eski sunucu). Yanıt: `{ accepted, stored, rejected }` |
 | `GET /api/v1/intel/blocklist` | cihaz | Kiracıya özel + genel engel listesi, sürümlü |
 | `/api/v1/console/*` | OIDC oturumu + RBAC | Konsol uçları |
-| `GET /api/v1/console/devices?health=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet |
+| `GET /api/v1/console/devices?health=&limit=&afterRevoked=&afterTs=&afterId=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet. Sayfalı (keyset): sıra iptal edilmemişler önce, en uzun süredir görülmeyen önce, sonra kimlik; `limit` varsayılan 100, en fazla 500; yanıttaki `next` bir sonraki sayfanın imlecidir, son sayfada `null` |
 | `GET /api/v1/console/reports/kvkk.pdf?from=&to=&lang=` | `compliance:read` (owner, admin) | KVKK uyum kanıt paketi (ADR-0012): teknik tedbirler, dönemdeki politika değişiklikleri ve değiştiren yönetici e-postası, `audit_log_verify()` sonucu, olay sayıları, cihaz kapsaması; varsayılan 30 gün, en fazla 90; `report.download` denetim kaydı |
 | `GET /api/v1/console/reports/shadow-ai.pdf?from=&to=&lang=` | `reports:read` | Gölge AI Raporu PDF (sunucuda pdfkit + DejaVu Sans), İstanbul günleri, en fazla 90 gün, yönetici başına hız sınırı, `report.download` denetim kaydı; yalnızca sayılar |
 | `GET /api/v1/console/mfa`, `POST …/mfa/setup\|confirm\|verify\|reset` | oturum (tüm roller) | TOTP iki adımlı doğrulama: kurulum (girişten sonra 15 dk), onay + 10 kurtarma kodu, oturumu MFA'ya yükseltme, sıfırlama (MFA gerekli) — ADR-0007 |
@@ -186,7 +186,9 @@ tenants(id, name, created_at)
 enrollment_tokens(id, tenant_id, token_hash, expires_at, revoked_at)
 devices(id, tenant_id, secret_hash, user_email, browser, last_seen_at, revoked_at)
 policies(tenant_id, version, body jsonb, updated_by, updated_at)
-events(id, tenant_id, device_id, type, ts, payload jsonb)   -- aylık bölümleme, 90 gün saklama (`maintenance` servisi, günlük)
+policy_history(tenant_id, version, policy jsonb, changed_at, actor)   -- 0013: her politika kaydı aynı işlemde buraya da yazılır; sbg_app yalnızca SELECT + INSERT; KVKK paketi dönem sonunda yürürlükte olan sürümü buradan okur; kiracı var oldukça saklanır
+events(id, tenant_id, device_id, type, ts, received_at, payload jsonb, ingest_seq)   -- aylık bölümleme, 90 gün saklama (`maintenance` servisi, günlük)
+  -- ingest_seq (0015, ADR-0026): BEFORE INSERT tetikleyicisi kiracı başına işlem kilidi alıp genel diziden atar; SIEM imlecinin sırası
 ai_usage_daily(tenant_id, user_email, ai_tool, day, visits)   -- 90 günden eski satırlar günlük bakımda silinir (0012)
 extensions(tenant_id, device_id, ext_id, name, version, permissions, risk_score, seen_at)  -- risk_score: ingest'te 0–100 (izin ağırlıkları, tüm siteler, sideload; admin kurulumu yarı)
 admins(id, tenant_id, oidc_issuer, oidc_sub, email, role, last_login_at)   -- oidc_sub NULL = bekleyen davet (ADR-0006)
@@ -198,28 +200,37 @@ console_sessions(id_hash, tenant_id, admin_id, mfa, idp_mfa, created_at, expires
 admin_totp(admin_id, tenant_id, secret_enc, confirmed_at, last_step)   -- AES-256-GCM, ADR-0007
 admin_recovery_codes(admin_id, tenant_id, code_hash, used_at)   -- sadece SHA-256 özeti
 audit_log(id, tenant_id, actor, action, target, ts, prev_hash, hash)   -- append-only
+  -- tek istisna (0014, ADR-0025): tenant_erase() içinde, tablo sahibi olarak, silinen kiracının satırları
+tenant_erasures(id, erased_tenant_id, erased_at, row_counts jsonb)   -- 0014: kiracıya bağlı değil, kişisel veri yok, sbg_app okuyamaz
+-- tenant_erase(tenant, tam ad): SECURITY DEFINER, EXECUTE yalnızca sahip rolünde (infra/erase-tenant.sh);
+--   tenant_id sütunu olan her tabloyu siler, listesinde olmayan bir tablo varsa hata verir
 former_admins(id, tenant_id, email, removed_at)   -- 0011: kaldırılan yöneticinin e-postası; admin_emails görünümü (admins ∪ former_admins, security_invoker) denetim/politika/SIEM "kim" sütunlarını besler
 tenant_plans(tenant_id, plan, seat_limit, starts_at, ends_at, updated_at)   -- ADR-0014; sbg_app yalnızca SELECT, satır yoksa sınırsız
 -- koltuk = kullanıcı: tenant_active_seats(), tenant_user_has_seat() (0008)
 siem_settings(tenant_id, webhook_enabled, webhook_url, webhook_secret_enc, syslog_enabled, syslog_host, syslog_port,
-              syslog_ca_pem, cursor_received_at, cursor_id, consecutive_failures, next_attempt_at,
+              syslog_ca_pem, cursor_seq, consecutive_failures, next_attempt_at,
               last_success_at, last_error_at, last_error_code, last_error_transport, updated_by, updated_at)
-  -- ADR-0021 (0009): secret AES-256-GCM; imleç = son teslim edilen events (received_at, id); hata yalnızca kod
+  -- ADR-0021 (0009): secret AES-256-GCM; hata yalnızca kod (last_error_transport NULL = olay okuması başarısız)
+  -- ADR-0026 (0015): imleç = son teslim edilen olayın events.ingest_seq değeri
 -- siem_due_tenants(limit): SECURITY DEFINER, yalnızca teslim zamanı gelmiş kiracı kimlikleri (siem çalışanı)
 -- console_memberships(session_hash): SECURITY DEFINER (0010, ADR-0023), CANLI oturumun kimliğinin
 --   üyelikleri (admin_id, tenant_id, tenant_name, role); kimlik oturumdan türetilir, serbest parametre yok
 -- admin_login_lookup (0010): bekleyen tüm davetleri bağlar, en son kullanılan üyeliği döndürür
--- events_tenant_received_idx (tenant_id, received_at, id): SIEM teslim sırası
+-- events_tenant_ingest_idx (tenant_id, ingest_seq): SIEM teslim sırası
 ```
 
-### SIEM teslim çalışanı (ADR-0021)
+### SIEM teslim çalışanı (ADR-0021, ADR-0026)
 
 `siem` compose servisi (`node dist/siem.js`, `internal` + `egress`, salt okunur, `cap_drop: ALL`)
-`sbg_app` rolüyle bağlanır, sahip kimliği taşımaz. 30 saniyede bir `siem_due_tenants()` ile
+`sbg_app` rolüyle bağlanır, sahip kimliği taşımaz. `SBG_SECRET_KEY` de taşımaz: yalnızca webhook
+imza anahtarlarını açan türetilmiş anahtarı, ağı olmayan tek seferlik `siem-key` servisinin
+`siem_key` birimine yazdığı dosyadan okur. 30 saniyede bir `siem_due_tenants()` ile
 teslim zamanı gelen kurumları bulur; her biri için `withTenant` içinde imleçten sonraki en fazla
-500 olayı (`drill` ve `heartbeat` hariç, 30 sn'den eski) okur, açık yollara (webhook: 200'lük
+500 olayı (`drill` ve `heartbeat` hariç) `ingest_seq` sırasıyla okur, açık yollara (webhook: 200'lük
 POST'lar, Syslog: tek TLS bağlantısında RFC 5425 çerçeveler) gönderir ve hepsi kabul edince imleci
-ilerletir. Hata: imleç kalır, kod saklanır, 30 sn → 15 dk üstel bekleme. Hedef adresler çözülür,
+ilerletir. Bekleme süresi yoktur: `ingest_seq` kiracı başına işlem kilidi altında atandığı için
+geç tamamlanan bir kayıt işlemi imlecin gerisinde kalamaz (0015). Hata (teslim veya olay okuması):
+imleç kalır, kod saklanır, 30 sn → 15 dk üstel bekleme. Hedef adresler çözülür,
 iç/ayrılmış adresler reddedilir, bağlantı çözülen adrese sabitlenir (`SIEM_ALLOW_PRIVATE_NETWORKS`).
 
 Uygulama kullanıcısı tablo sahibi değildir (RLS atlanamaz). `with-tenant.ts` her istekte

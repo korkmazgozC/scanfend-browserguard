@@ -249,14 +249,22 @@ export const ConsoleDevice = z
 export type ConsoleDevice = z.infer<typeof ConsoleDevice>;
 
 export const DEVICES_PAGE_MAX = 500;
+export const DEVICES_PAGE_DEFAULT = 100;
+
+/**
+ * Where the next page of devices starts: the last device of this page in list order (not revoked
+ * first, then longest without contact, then id). afterTs carries the server's microseconds.
+ */
+export const DevicesCursor = z.object({ afterRevoked: z.boolean(), afterTs: z.string().datetime(), afterId: z.string().uuid() }).strict();
+export type DevicesCursor = z.infer<typeof DevicesCursor>;
 
 export const ConsoleDevicesResponse = z
   .object({
     devices: z.array(ConsoleDevice).max(DEVICES_PAGE_MAX),
     /** Counts over ALL devices of the tenant (not just this page). */
     summary: z.partialRecord(DeviceHealth, z.number().int().min(0)),
-    /** More devices match than were returned (worst health first). */
-    truncated: z.boolean(),
+    /** null on the last page. */
+    next: DevicesCursor.nullable(),
   })
   .strict();
 export type ConsoleDevicesResponse = z.infer<typeof ConsoleDevicesResponse>;

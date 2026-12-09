@@ -173,22 +173,26 @@ describe('console SIEM API', () => {
     expect(JSON.stringify(consoleStore.auditLog)).not.toContain('corp-a.example.com');
   });
 
-  it('first enable starts the cursor at now (no history dump); later saves keep it', async () => {
+  it('enabling starts the cursor at the newest stored event (no history dump); later saves keep it', async () => {
     const admin = await session(A, 'admin');
     const before = siem.rows.get(A)?.cursor;
     expect(before).toBeUndefined();
     await write(admin.cookie, 'PUT', '/api/v1/console/siem', settings({ syslog: { enabled: true, host: 'syslog.corp-a.example.com' } }));
     const first = siem.rows.get(A)?.cursor;
-    expect(first?.receivedAt).toBe(new Date(now).toISOString());
+    expect(first).toEqual({ seq: '0' });
     now += 60_000;
+    // Three events arrive and are delivered; a fourth is stored while SIEM is off.
+    for (const seq of ['1', '2', '3']) siem.events.push({ tenantId: A, cursor: { seq }, event: null });
     const row = siem.rows.get(A);
-    if (row !== undefined) row.cursor = { receivedAt: '2026-11-30T09:00:30.000Z', id: randomUUID() };
+    if (row !== undefined) row.cursor = { seq: '3' };
     const moved = siem.rows.get(A)?.cursor;
     await write(admin.cookie, 'PUT', '/api/v1/console/siem', settings({ syslog: { enabled: true, host: 'syslog2.corp-a.example.com' } }));
     expect(siem.rows.get(A)?.cursor).toEqual(moved);
     await write(admin.cookie, 'PUT', '/api/v1/console/siem', settings());
+    siem.events.push({ tenantId: A, cursor: { seq: '4' }, event: null });
+    siem.events.push({ tenantId: B, cursor: { seq: '9' }, event: null });
     await write(admin.cookie, 'PUT', '/api/v1/console/siem', settings({ syslog: { enabled: true, host: 'syslog.corp-a.example.com' } }));
-    expect(siem.rows.get(A)?.cursor.receivedAt).toBe(new Date(now).toISOString());
+    expect(siem.rows.get(A)?.cursor).toEqual({ seq: '4' });
   });
 
   it.each([

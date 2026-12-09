@@ -119,13 +119,30 @@ export interface DeviceRow {
   health: DeviceHealth;
 }
 
+/**
+ * Keyset position in the device list order (not revoked first, then longest without contact,
+ * then id). `contact` is coalesce(last_seen_at, enrolled_at) as an ISO timestamp with the
+ * database's microseconds, so two devices seen in the same millisecond are not skipped.
+ */
+export interface DeviceCursor {
+  revoked: boolean;
+  contact: string;
+  id: string;
+}
+
+export interface DeviceQuery {
+  health?: DeviceHealth;
+  limit: number;
+  after?: DeviceCursor;
+}
+
+/** One page of devices and where the next page starts (null on the last page). */
 export interface DeviceList {
   devices: DeviceRow[];
   summary: Record<DeviceHealth, number>;
+  next: DeviceCursor | null;
 }
 
-/** Sort rank: worst health first. */
-export const HEALTH_RANK: Record<DeviceHealth, number> = { stale: 0, quiet: 1, active: 2, revoked: 3 };
 
 export interface AuditRow {
   seq: number;
@@ -224,13 +241,14 @@ export interface ConsoleStore {
   listEvents(tenantId: string, query: EventQuery): Promise<EventPage>;
   /**
    * Devices with health (see deviceHealth in @sbg/contracts), worst first and, within a health,
-   * longest without contact first. The summary counts ALL devices of the tenant.
+   * longest without contact first, one page at a time. The summary counts ALL devices of the tenant.
    */
-  listDevices(tenantId: string, query: { health?: DeviceHealth; limit: number }): Promise<DeviceList>;
+  listDevices(tenantId: string, query: DeviceQuery): Promise<DeviceList>;
   getPolicy(tenantId: string): Promise<StoredPolicy | null>;
   /**
    * Optimistic concurrency on version; writes the audit log (with the changed sections) in the
-   * same transaction. A save without changes creates no version (changes = []).
+   * same transaction, and the new version to policy_history. A save without changes creates no
+   * version (changes = []).
    */
   updatePolicy(tenantId: string, expectedVersion: number, policy: Policy, actor: string): Promise<PolicyUpdateResult>;
   policyHistory(tenantId: string, limit: number): Promise<PolicyHistoryEntry[]>;
@@ -422,7 +440,7 @@ export class PgConsoleStore implements ConsoleStore {
     });
   }
 
-  async listDevices(tenantId: string, q: { health?: DeviceHealth; limit: number }): Promise<DeviceList> {
+  async listDevices(tenantId: string, q: DeviceQuery): Promise<DeviceList> {
     // Same thresholds as deviceHealth(); the database clock decides "now".
     const healthSql = `CASE WHEN revoked_at IS NOT NULL THEN 'revoked'
         WHEN coalesce(last_seen_at, enrolled_at) > now() - make_interval(secs => $2) THEN 'active'
@@ -440,18 +458,26 @@ export class PgConsoleStore implements ConsoleStore {
         enrolled_at: Date;
         last_seen_at: Date | null;
         health: string;
+        revoked: boolean;
+        contact_text: string;
       }>(
-        `SELECT * FROM (
+        // (revoked, contact, id) is the old "worst health first" order: among devices that are not
+        // revoked, health is a function of the contact time (stale = oldest). Unlike the health
+        // itself it does not change while someone pages through the list.
+        `SELECT d.*, to_char(d.contact AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS contact_text FROM (
            SELECT id, user_email, browser, browser_version, extension_version, os, enrolled_at, last_seen_at,
+                  revoked_at IS NOT NULL AS revoked, coalesce(last_seen_at, enrolled_at) AS contact,
                   ${healthSql} AS health
            FROM devices WHERE tenant_id = $1
          ) d
          WHERE ($4::text IS NULL OR d.health = $4)
-         ORDER BY CASE d.health WHEN 'stale' THEN 0 WHEN 'quiet' THEN 1 WHEN 'active' THEN 2 ELSE 3 END,
-                  coalesce(d.last_seen_at, d.enrolled_at) ASC, d.id
-         LIMIT $5`,
-        [...params, q.health ?? null, q.limit],
+           AND ($5::boolean IS NULL OR (d.revoked, d.contact, d.id) > ($5::boolean, $6::timestamptz, $7::uuid))
+         ORDER BY d.revoked, d.contact, d.id
+         LIMIT $8`,
+        [...params, q.health ?? null, q.after?.revoked ?? null, q.after?.contact ?? null, q.after?.id ?? null, q.limit + 1],
       );
+      const page = rows.rows.slice(0, q.limit);
+      const last = page[page.length - 1];
       const counts = await c.query<{ health: string; n: string }>(
         `SELECT ${healthSql} AS health, count(*)::text AS n FROM devices WHERE tenant_id = $1 GROUP BY 1`,
         params,
@@ -460,7 +486,8 @@ export class PgConsoleStore implements ConsoleStore {
       for (const r of counts.rows) summary[DeviceHealth.parse(r.health)] = Number(r.n);
       return {
         summary,
-        devices: rows.rows.map((r) => ({
+        next: rows.rows.length > q.limit && last !== undefined ? { revoked: last.revoked, contact: last.contact_text, id: last.id } : null,
+        devices: page.map((r) => ({
           id: r.id,
           userEmail: r.user_email,
           browser: r.browser,
@@ -516,6 +543,14 @@ export class PgConsoleStore implements ConsoleStore {
         const now = await c.query<{ version: number }>('SELECT version FROM policies WHERE tenant_id = $1', [tenantId]);
         return { ok: false, currentVersion: now.rows[0]?.version ?? 0 };
       }
+      // Same transaction, same timestamp as policies.updated_at: the evidence pack reads the
+      // version that was in force at the end of a past period from here (migration 0013).
+      await c.query('INSERT INTO policy_history (tenant_id, version, policy, changed_at, actor) VALUES ($1, $2, $3, now(), $4)', [
+        tenantId,
+        version,
+        body,
+        actor,
+      ]);
       await c.query('INSERT INTO audit_log (tenant_id, actor, action, target) VALUES ($1, $2, $3, $4)', [
         tenantId,
         actor,
@@ -707,7 +742,16 @@ export class PgConsoleStore implements ConsoleStore {
          LIMIT 500`,
         p,
       );
-      // Only the current policy is stored. When it changed after the period, say so in the pack.
+      // The version in force at the end of the period. Saves made before migration 0013 have no
+      // history row: then the current policy is printed and, when it changed after the period,
+      // the pack says so.
+      const inForce = await c.query<{ policy: unknown }>(
+        `SELECT h.policy FROM policy_history h
+         WHERE h.tenant_id = $1 AND h.changed_at < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul'
+         ORDER BY h.changed_at DESC, h.version DESC
+         LIMIT 1`,
+        [tenantId, range.to],
+      );
       const later = await c.query(
         `SELECT 1 FROM audit_log l
          WHERE l.tenant_id = $1 AND l.action = 'policy.update' AND l.ts >= ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul' LIMIT 1`,
@@ -743,11 +787,11 @@ export class PgConsoleStore implements ConsoleStore {
       const bad = chain.rows[0]?.bad ?? null;
       return {
         tenantName: tenant.rows[0]?.name ?? '',
-        policy: policy.rows[0]?.body ?? null,
+        policy: inForce.rows[0]?.policy ?? policy.rows[0]?.body ?? null,
         devices,
         reportingDevices: reporting.rows[0]?.n ?? 0,
         policyChanges,
-        policyChangedAfter: later.rows.length > 0,
+        policyChangedAfter: inForce.rows.length === 0 && later.rows.length > 0,
         chainBrokenAt: bad === null ? null : Number(bad),
         events: events.rows,
         dlp: dlpRows,

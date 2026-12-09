@@ -389,7 +389,7 @@ describe('devices page (S4-02)', () => {
       device({}),
     ],
     summary: { stale: 2, quiet: 1, active: 1, revoked: 0 },
-    truncated: false,
+    next: null,
   };
 
   it('shows the summary, the 72-hour warning and per-device health; hostile values stay text', async () => {
@@ -414,7 +414,7 @@ describe('devices page (S4-02)', () => {
     const { host, calls } = await render(
       {
         'GET /api/v1/console/me': () => json(200, ME),
-        'GET /api/v1/console/devices': () => json(200, { devices: [], summary: { stale: 0, quiet: 0, active: 0, revoked: 0 }, truncated: false }),
+        'GET /api/v1/console/devices': () => json(200, { devices: [], summary: { stale: 0, quiet: 0, active: 0, revoked: 0 }, next: null }),
       },
       '/devices',
     );
@@ -424,6 +424,40 @@ describe('devices page (S4-02)', () => {
     await act(async () => setValue(select, 'stale'));
     await settle();
     expect(calls).toContain('GET /api/v1/console/devices?health=stale');
+  });
+
+  it('loads further pages with the cursor of the previous one and appends them once', async () => {
+    const first = device({ lastSeenAt: ago(90 * 3_600_000), health: 'stale' });
+    const second = device({ lastSeenAt: ago(6 * 3_600_000), health: 'quiet' });
+    const cursor = { afterRevoked: false, afterTs: '2026-11-20T10:00:00.123456Z', afterId: first.id };
+    const urls: string[] = [];
+    const api = createApi(async (input) => {
+      urls.push(input);
+      if (input.startsWith('/api/v1/console/me')) return json(200, ME);
+      if (!input.startsWith('/api/v1/console/devices')) return json(404, { error: 'not_found', requestId: 'x' });
+      const summary = { stale: 1, quiet: 1, active: 0, revoked: 0 };
+      // The second page repeats the first device (it moved while paging) and adds a new one.
+      return input.includes('afterId=') ? json(200, { devices: [first, second], summary, next: null }) : json(200, { devices: [first], summary, next: cursor });
+    });
+    window.history.replaceState(null, '', '/devices');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<App api={api} initialLang="tr" path="/devices" />);
+    });
+    await settle();
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(host.textContent).not.toContain('İlk ');
+    const more = host.querySelector('[data-devices-more]') as HTMLButtonElement;
+    expect(more.textContent).toBe('Daha fazla yükle');
+    await act(async () => more.click());
+    await settle();
+    expect(urls.at(-1)).toBe(`/api/v1/console/devices?afterRevoked=false&afterTs=${encodeURIComponent(cursor.afterTs)}&afterId=${first.id}`);
+    expect([...host.querySelectorAll('tbody tr')].map((r) => r.getAttribute('data-health'))).toEqual(['stale', 'quiet']);
+    expect(host.querySelector('.summary')?.textContent).toContain('2 cihaz');
+    expect(host.querySelector('[data-devices-more]')).toBeNull();
+    await act(() => root.unmount());
   });
 
   it('rejects a devices response outside the contract', async () => {
@@ -703,7 +737,7 @@ describe('plans and device revoke (ADR-0014)', () => {
     lastSeenAt: new Date().toISOString(),
     health: 'active',
   };
-  const LIST = { devices: [DEV], summary: { active: 1 }, truncated: false };
+  const LIST = { devices: [DEV], summary: { active: 1 }, next: null };
 
   it('picks the banner: nothing below 90 %, then near, over the limit, at the allowance, grace and expired', () => {
     expect(planBanner(null)).toBeNull();

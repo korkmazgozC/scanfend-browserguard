@@ -13,6 +13,7 @@ import type {
   ConsoleSession,
   ConsoleStore,
   DeviceList,
+  DeviceQuery,
   DeviceRow,
   EventQuery,
   EventPage,
@@ -26,7 +27,7 @@ import type {
   StoredPolicy,
   TotpRecord,
 } from '../../src/db/console-store.js';
-import { HEALTH_RANK, OVERVIEW_EXCLUDED_TYPES, nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
+import { OVERVIEW_EXCLUDED_TYPES, nextPolicy, parsePolicyAuditTarget, policyAuditTarget } from '../../src/db/console-store.js';
 import type { ReportRange, ReportRaw } from '../../src/report/model.js';
 
 export interface FakeAdmin {
@@ -154,7 +155,7 @@ export class FakeConsoleStore implements ConsoleStore {
     return { rows, next: all.length > q.limit && last !== undefined ? { ts: last.event.ts, id: last.event.id } : null };
   }
 
-  async listDevices(tenantId: string, q: { health?: DeviceHealth; limit: number }): Promise<DeviceList> {
+  async listDevices(tenantId: string, q: DeviceQuery): Promise<DeviceList> {
     const summary: Record<DeviceHealth, number> = { stale: 0, quiet: 0, active: 0, revoked: 0 };
     const rows: DeviceRow[] = [];
     for (const { tenantId: t, revokedAt, ...d } of this.devices) {
@@ -164,8 +165,20 @@ export class FakeConsoleStore implements ConsoleStore {
       if (q.health === undefined || q.health === health) rows.push({ ...d, health });
     }
     const contact = (d: DeviceRow) => (d.lastSeenAt ?? d.enrolledAt).getTime();
-    rows.sort((x, y) => HEALTH_RANK[x.health] - HEALTH_RANK[y.health] || contact(x) - contact(y) || x.id.localeCompare(y.id));
-    return { devices: rows.slice(0, q.limit), summary };
+    const revoked = (d: DeviceRow) => (d.health === 'revoked' ? 1 : 0);
+    const cmp = (x: { revoked: number; contact: number; id: string }, y: { revoked: number; contact: number; id: string }) =>
+      x.revoked - y.revoked || x.contact - y.contact || x.id.localeCompare(y.id);
+    const keyOf = (d: DeviceRow) => ({ revoked: revoked(d), contact: contact(d), id: d.id });
+    rows.sort((x, y) => cmp(keyOf(x), keyOf(y)));
+    const after = q.after === undefined ? null : { revoked: q.after.revoked ? 1 : 0, contact: Date.parse(q.after.contact), id: q.after.id };
+    const rest = after === null ? rows : rows.filter((d) => cmp(keyOf(d), after) > 0);
+    const page = rest.slice(0, q.limit);
+    const last = page[page.length - 1];
+    return {
+      devices: page,
+      summary,
+      next: rest.length > q.limit && last !== undefined ? { revoked: last.health === 'revoked', contact: new Date(contact(last)).toISOString(), id: last.id } : null,
+    };
   }
 
   async getPolicy(tenantId: string): Promise<StoredPolicy | null> {
