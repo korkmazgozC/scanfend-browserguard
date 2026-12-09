@@ -24,11 +24,29 @@ describe('BEC text signals', () => {
     'Lütfen yeni IBAN numaramızı kullanın.',
     'Our bank details have changed, please remit to the account below.',
     'Please use our new bank account for this invoice.',
+    'Hesap numaramız değişti, ödemeyi yeni hesabımıza yapınız.',
+    'Banka bilgilerimiz güncellendi.',
+    'Please note that our account details have changed.',
+    'Kindly update your records: new IBAN below.',
   ])('change language: %s', (text) => {
     expect(textSignals(text).change).toBe(true);
   });
 
-  it.each(['Fatura ektedir. IBAN: TR..', 'Toplantı notları ektedir.', 'Account statement for October.'])('no change language: %s', (text) => {
+  it.each([
+    'Fatura ektedir. IBAN: TR..',
+    'Toplantı notları ektedir.',
+    'Account statement for October.',
+    // Everyday accounting language (code review 09.12.2026).
+    'Güncel hesap ekstreniz ekte yer almaktadır.',
+    'Cari hesap mutabakatı için güncel ekstreniz ektedir.',
+    'Banka hesap bilgilerimiz aşağıdadır, güncel kur üzerinden hesaplanmıştır.',
+    'Hesap numaramız değişmemiştir.',
+    'IBAN bilgimizi değiştirmedik.',
+    'Your payment status has been updated.',
+    'Your account information was updated successfully.',
+    'Please renew account subscription before the end of the month.',
+    'Yeni hesap dönemi için fiyat listemiz ektedir.',
+  ])('no change language: %s', (text) => {
     expect(textSignals(text).change).toBe(false);
   });
 

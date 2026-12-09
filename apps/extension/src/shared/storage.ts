@@ -47,7 +47,7 @@ const SCHEMAS = {
   lastInventoryAt: z.number(),
   /** ADR-0009: per-device HMAC key and digests of remembered web mail sender domains. */
   becKey: B64,
-  becKnown: z.array(z.object({ e: z.string().max(24), n: z.array(z.string().max(24)).max(200) }).strict()).max(1000),
+  becKnown: z.array(z.object({ e: z.string().max(24), n: z.array(z.string().max(24)).max(200), m: z.string().max(24).optional() }).strict()).max(1000),
   /** Personal mode (ADR-0015): policy chosen on the options page; ignored while managed. */
   localPolicy: Policy,
   /** Personal mode: hosts where the user chose to keep using a reused password. Ignored while managed. */

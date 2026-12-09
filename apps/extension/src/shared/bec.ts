@@ -45,12 +45,18 @@ export function isFreemail(domain: string): boolean {
 }
 
 
-/** "Our bank account / IBAN has changed", "please use our new IBAN" (TR + EN). */
+/**
+ * "Our bank account / IBAN has changed", "please use our new IBAN" (TR + EN). Affirmative forms
+ * only: "güncel hesap ekstreniz", "hesap numaramız değişmemiştir" and "account information was
+ * updated" (a service notice) are everyday mail, not a change of payee.
+ */
+const CHANGED_TR = String.raw`(?:değişti(?!rme)|degisti(?!rme)|değişmiş|degismis|güncellen(?:di|miş)|guncellen(?:di|mis)|yenilen(?:di|miş|mis))`;
 const CHANGE = [
-  /(?:iban|hesap|banka)[^.\n]{0,60}?(?:değiş|degis|güncel|guncel)/iu,
-  /(?:yeni|güncel|guncel|değişen|degisen)\s+(?:iban|hesap|banka\s+hesab)/iu,
-  /(?:bank|account|iban|payment|remittance)\s+(?:details|information|info|number)?[^.\n]{0,40}?(?:changed|updated|has\s+changed|have\s+changed)/iu,
-  /new\s+(?:bank|account|iban|banking)/iu,
+  new RegExp(String.raw`(?:iban|hesap\s+(?:numara|bilgi)\p{L}*|banka\s+(?:hesab|hesap|bilgi)\p{L}*)[^.\n]{0,40}?${CHANGED_TR}`, 'iu'),
+  /(?:yeni|değişen|degisen)\s+(?:iban|hesap\s+(?:numara|bilgi)|banka\s+hesab|hesab[ıi]m[ıi]z)/iu,
+  /(?:güncel|guncel)\s+(?:iban|banka\s+hesap\s+(?:numara|bilgi))/iu,
+  /(?:bank(?:ing)?|iban|remittance|our\s+account|our\s+payment)\s+(?:account\s+)?(?:details|information|info|number)[^.\n]{0,40}?(?:has\s+changed|have\s+changed|changed|(?:has|have)\s+been\s+updated)/iu,
+  /(?<![a-z])new\s+(?:bank|iban|banking|account\s+(?:details|number))/iu,
 ];
 // Whole words, Unicode-aware: JS \b treats Turkish letters as non-word characters.
 const URGENT = /(?<!\p{L})(?:acil|ivedi|bugün|bugun|hemen|en geç|en gec|urgent|urgently|immediately|today|asap)(?!\p{L})/iu;
