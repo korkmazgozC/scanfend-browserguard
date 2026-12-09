@@ -424,6 +424,30 @@ test.describe('Password reuse', () => {
     await expect(page.locator('#i0118')).toHaveValue(pw);
   });
 
+  test('a password field inside a web component (shadow root) or an address-less frame is protected too', async ({ page, context }) => {
+    const pw = 'Kurumsal-Sifre-2026!';
+    await page.goto('https://login.microsoftonline.com/');
+    await page.fill('#i0116', 'user@example.com');
+    await page.fill('#i0118', pw);
+    await page.click('#idSIButton9');
+    await page.waitForTimeout(2000);
+
+    const body =
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Portal</title></head><body><div id="host"></div>' +
+      '<iframe id="fr" srcdoc="<input id=p type=password>"></iframe>' +
+      '<script>const r = document.getElementById("host").attachShadow({ mode: "open" }); const i = document.createElement("input"); i.type = "password"; i.id = "p"; r.append(i);</script></body></html>';
+    await context.route('https://portal.sbg-test.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }));
+    await page.goto('https://portal.sbg-test.com/');
+    const inShadow = page.locator('#host #p');
+    await inShadow.pressSequentially(pw);
+    await expect(inShadow).toHaveValue('', { timeout: 10_000 });
+
+    await page.goto('https://portal.sbg-test.com/?frame');
+    const inFrame = page.frameLocator('#fr').locator('#p');
+    await inFrame.pressSequentially(pw);
+    await expect(inFrame).toHaveValue('', { timeout: 10_000 });
+  });
+
   test('Enter pressed before the check is ready still submits a clean password', async ({ page, context }) => {
     const body =
       '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shop</title></head><body><form id="f"><input id="u" name="u" /><input id="p" type="password" name="p" /></form>' +
@@ -470,6 +494,7 @@ test.describe('ClickFix warn action (ADR-0008)', () => {
     await page.evaluate(() => navigator.clipboard.writeText('before'));
     await page.click('#verify');
     await expect.poll(() => cardShown(page)).toBe(1);
+    await page.waitForTimeout(450); // the card arms after 400 ms
     await page.keyboard.press('Tab'); // → Cancel
     await page.keyboard.press('Enter');
     await expect.poll(() => cardShown(page)).toBe(0);
@@ -481,6 +506,7 @@ test.describe('ClickFix warn action (ADR-0008)', () => {
     await page.goto('https://clickfix.sbg-test.com/');
     await page.click('#verify');
     await expect.poll(() => cardShown(page)).toBe(1);
+    await page.waitForTimeout(450); // the card arms after 400 ms
     await page.keyboard.press('Enter'); // the only button: OK
     await expect.poll(() => cardShown(page)).toBe(0);
     expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain('powershell');
@@ -573,6 +599,7 @@ test.describe('IBAN-change fraud in web mail (ADR-0009)', () => {
   test('copying the flagged IBAN shows a second reminder', async ({ page, sw }) => {
     await page.goto('https://mail.google.com/mail/u/0/#change');
     await expect.poll(() => cardShown(page)).toBe(1);
+    await page.waitForTimeout(450); // the card arms after 400 ms
     await page.keyboard.press('Enter'); // OK
     await expect.poll(() => cardShown(page)).toBe(0);
     await page.locator('#body').selectText();

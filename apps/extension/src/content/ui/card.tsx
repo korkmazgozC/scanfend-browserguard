@@ -29,6 +29,11 @@ const HOST_TAG = 'sbg-guard-ui';
 let hostEl: HTMLElement | undefined;
 let mountEl: HTMLElement | undefined;
 let pending: ((r: CardResult) => void) | undefined;
+/** Resolves when the card now on screen is closed; later cards wait for it. */
+let queue: Promise<unknown> = Promise.resolve();
+
+/** A card ignores answers this soon after it appears: the Enter that submitted a form is still down. */
+export const CARD_ARM_MS = 400;
 
 /** True when the event originated inside our own UI (so DLP/password handlers ignore it). */
 export function isOwnUiEvent(e: Event): boolean {
@@ -91,6 +96,8 @@ function ensureHost(): HTMLElement {
 }
 
 function Card(props: CardOptions & { onDone: (r: CardResult) => void }) {
+  const shownAt = useRef(performance.now());
+  const armed = () => performance.now() - shownAt.current >= CARD_ARM_MS;
   const [reason, setReason] = useState('');
   const first = useRef<HTMLTextAreaElement | HTMLButtonElement>(null);
   // Synchronous focus so keystrokes go to the card, not the page underneath.
@@ -135,7 +142,7 @@ function Card(props: CardOptions & { onDone: (r: CardResult) => void }) {
             <>
               {props.altLabel !== undefined && (
                 // Only a real click counts: a page script cannot choose this for the user.
-                <button type="button" class="secondary" onClick={(e) => e.isTrusted && props.onDone({ proceed: true })}>
+                <button type="button" class="secondary" onClick={(e) => e.isTrusted && armed() && props.onDone({ proceed: true })}>
                   {props.altLabel}
                 </button>
               )}
@@ -143,7 +150,7 @@ function Card(props: CardOptions & { onDone: (r: CardResult) => void }) {
                 type="button"
                 class="primary"
                 ref={first as preact.Ref<HTMLButtonElement>}
-                onClick={() => props.onDone({ proceed: false })}
+                onClick={() => armed() && props.onDone({ proceed: false })}
               >
                 {props.okLabel ?? t('btn_ok')}
               </button>
@@ -160,21 +167,28 @@ function close(): void {
   hostEl?.remove();
 }
 
-/** Shows a card; resolves when the user closes it. A newer card cancels an older one. */
+/**
+ * Shows a card; resolves when the user closes it. A card that arrives while another is on screen
+ * waits its turn: closing the first one for the user would answer it with a choice nobody made.
+ */
 export function showCard(opts: CardOptions): Promise<CardResult> {
-  pending?.({ proceed: false });
-  return new Promise((resolve) => {
-    const done = (r: CardResult) => {
-      if (pending !== done) return;
-      pending = undefined;
-      close();
-      resolve(r);
-    };
-    pending = done;
-    try {
-      render(<Card {...opts} onDone={done} />, ensureHost());
-    } catch {
-      done({ proceed: false }); // fail open: never break the page
-    }
-  });
+  const shown = queue.then(
+    () =>
+      new Promise<CardResult>((resolve) => {
+        const done = (r: CardResult) => {
+          if (pending !== done) return;
+          pending = undefined;
+          close();
+          resolve(r);
+        };
+        pending = done;
+        try {
+          render(<Card {...opts} onDone={done} />, ensureHost());
+        } catch {
+          done({ proceed: false }); // fail open: never break the page
+        }
+      }),
+  );
+  queue = shown.catch(() => undefined);
+  return shown;
 }

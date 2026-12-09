@@ -9,6 +9,7 @@ import { installBecGuard } from './bec.js';
 import { installClickfixBridge } from './clickfix-bridge.js';
 import { installDlp } from './dlp.js';
 import { scheduleDrill } from './drill.js';
+import { frameHost } from './frame-host.js';
 import { installPasswordGuard } from './password.js';
 import { pageVerdict } from './page-verdict.js';
 import { installCardShield, showCard } from './ui/card.js';
@@ -20,6 +21,9 @@ function guard(code: string, fn: () => void): void {
     reportError(code);
   }
 }
+
+const LATE_CHECK_MS = 2000;
+const MAX_LATE_CHECKS = 15;
 
 function schedulePhishingCheck(host: string, policyReady: Promise<void>): void {
   let done = false;
@@ -49,18 +53,34 @@ function schedulePhishingCheck(host: string, policyReady: Promise<void>): void {
       void showCard({ variant: 'block', title, body });
     });
   // Decide with the real policy, not the defaults: AiTM may be set to warn (ADR-0020).
+  // Single-page apps draw the sign-in form late, or only after a click: look again when the page
+  // changes, at most every two seconds and a limited number of times.
+  let checks = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const watch = () => {
+    const observer = new MutationObserver(() => {
+      if (done || checks >= MAX_LATE_CHECKS) return observer.disconnect();
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        checks += 1;
+        run();
+      }, LATE_CHECK_MS);
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  };
   const start = () =>
     void policyReady.then(() => {
       run();
       setTimeout(run, 2500); // SPA login pages render late
+      guard('phishing_watch', watch);
     });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
 }
 
 function main(): void {
-  const host = location.hostname.toLowerCase();
-  if (!host) return; // about:blank, data:, file: etc.
+  const host = frameHost(location, self.origin);
+  if (!host) return; // data:, file:, sandboxed frames
   const isTop = window === window.top;
   const policyReady = loadPolicy();
   keepPolicyFresh();

@@ -45,6 +45,19 @@ export function createTypedTracker() {
   };
 }
 
+const RE_NOT_SUBMIT = /show|hide|reveal|forgot|reset|cancel|back|göster|gizle|unuttum|sıfırla|iptal|geri|vazgeç/i;
+
+/** True when a click on `el` cannot be the submission of `field`'s form. */
+export function isOtherControl(el: Element, field: HTMLInputElement): boolean {
+  const btn = el.closest('button, input[type="submit"], [role="button"], a');
+  if (!btn) return false; // Enter in the field, or the form itself
+  const form = btn.closest('form');
+  if (form && field.form && form !== field.form) return true;
+  if (btn.hasAttribute('aria-pressed') || btn.getAttribute('aria-controls') === field.id) return true;
+  const label = `${btn.getAttribute('aria-label') ?? ''} ${btn.getAttribute('title') ?? ''} ${btn.textContent ?? ''}`.slice(0, 200);
+  return RE_NOT_SUBMIT.test(label);
+}
+
 export function installPasswordGuard(host: string): void {
   // Last check result for the current field value (kept only in this isolated world's memory).
   let last: { value: string; reuse: boolean | undefined; canAllow?: boolean } | undefined;
@@ -53,12 +66,19 @@ export function installPasswordGuard(host: string): void {
   let bypass = false;
   const tracker = createTypedTracker();
 
+  // The field typed into last. A field inside a web component's shadow root is not found by a
+  // document query, and events from it name the component as their target.
+  let lastField: HTMLInputElement | undefined;
+
   function typedPasswordField(scope: ParentNode = document): HTMLInputElement | undefined {
     for (const el of Array.from(scope.querySelectorAll('input[type="password"]'))) {
       if (el instanceof HTMLInputElement && tracker.isTyped(el)) return el;
     }
-    return undefined;
+    return lastField?.isConnected && lastField.type === 'password' && tracker.isTyped(lastField) ? lastField : undefined;
   }
+
+  /** The element the event really started on, also inside open shadow roots. */
+  const origin = (e: Event): EventTarget | null => e.composedPath()[0] ?? e.target;
 
   const role = () => (policyRef.current.password.enabled ? pageRole(host, policyRef.current) : 'allowed');
   // monitor_only (trial / Shadow AI report): reuse is recorded, never blocked or shown (S4-03).
@@ -119,9 +139,10 @@ export function installPasswordGuard(host: string): void {
 
   // Check while typing (debounced) so the verdict is usually ready before submit.
   function onInput(e: Event): void {
-    if (!(e.target instanceof HTMLInputElement) || e.target.type !== 'password') return;
-    const field = e.target;
+    const field = origin(e);
+    if (!(field instanceof HTMLInputElement) || field.type !== 'password') return;
     tracker.note(field, e.isTrusted);
+    if (e.isTrusted) lastField = field;
     // The user typed again: a password blocked before is judged afresh (card and all), instead
     // of leaving a form that silently refuses to submit.
     if (e.isTrusted) blockedValue = undefined;
@@ -142,14 +163,16 @@ export function installPasswordGuard(host: string): void {
 
   function onSubmitAttempt(e: Event, resend: () => void): void {
     if (bypass || isOwnUiEvent(e)) return;
-    const scope = e.target instanceof Element ? (e.target.closest('form') ?? document) : document;
+    const from = origin(e);
+    const scope = from instanceof Element ? (from.closest('form') ?? document) : document;
     // Only a password the user typed is checked; a value set by a page script is let through
     // (checking it would tell the page whether its guess is the corporate password).
     const field = typedPasswordField(scope) ?? typedPasswordField();
     if (!field) return;
     const r = role();
     if (r === 'idp') {
-      capturePassword(field.value);
+      // "Show password", "Forgot password" and buttons of another form are not a sign-in.
+      if (!(from instanceof Element) || !isOtherControl(from, field)) capturePassword(field.value);
       return;
     }
     if (r !== 'other' || field.value.length < MIN_LENGTH) return;
@@ -191,8 +214,8 @@ export function installPasswordGuard(host: string): void {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-    const target = e.target;
+    const target = origin(e);
+    if (e.key !== 'Enter' || !(target instanceof HTMLInputElement)) return;
     onSubmitAttempt(e, () => {
       // A script-made key press reaches the page's own handlers but never submits a form by
       // itself; when the page did not handle it, submit the form the way Enter would have.
@@ -204,8 +227,9 @@ export function installPasswordGuard(host: string): void {
   }
 
   function onClick(e: MouseEvent): void {
-    if (!(e.target instanceof Element)) return;
-    const btn = e.target.closest('button, input[type="submit"], [role="button"]');
+    const from = origin(e);
+    if (!(from instanceof Element)) return;
+    const btn = from.closest('button, input[type="submit"], [role="button"]');
     if (!(btn instanceof HTMLElement)) return;
     onSubmitAttempt(e, () => btn.click());
   }

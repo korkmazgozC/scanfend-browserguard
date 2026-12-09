@@ -8,6 +8,8 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Fixed
 
+- Extension: password, DLP and clipboard protection also run in frames without an address of their own (about:blank, srcdoc) and for password fields inside web components. The look-alike sign-in check runs again when a page draws its form late.
+- Extension: a second warning card waits for the first instead of answering it for the user, and a card ignores key presses in its first 0.4 seconds (the Enter that submitted the form). On the identity provider, "show password", "forgot password" and buttons of another form no longer record the typed value as the corporate password.
 - API: heartbeats are no longer stored as events (the device's last-seen time is still updated); migration 0012 removes the stored ones. They made up almost all rows and slowed reports and the SIEM export.
 - API: AI usage totals (who used which tool on which day) are deleted after 90 days by the daily job, like events. Reports can no longer be requested for a period older than that.
 - API: enrollment is rate limited on failed attempts (10 a minute per address) instead of on every request, so a roll-out behind one address is not refused; a wide limit of 300 a minute bounds the rest.

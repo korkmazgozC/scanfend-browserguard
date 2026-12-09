@@ -216,7 +216,8 @@ type Reply = PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | Welc
 
 async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const policy = await currentPolicy();
-  const host = hostOf(sender.url);
+  // A frame without an address of its own (about:blank, srcdoc) reports the origin it runs as.
+  const host = hostOf(sender.url) ?? hostOf(sender.origin);
   switch (msg.kind) {
     case 'getPolicy':
       return { policy };
