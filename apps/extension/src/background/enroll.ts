@@ -1,5 +1,5 @@
 import type { DeviceInfo } from '@sbg/contracts';
-import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
+import { getItem, removeItem, setItem, type DeviceCreds } from '../shared/storage.js';
 import { readManagedConfig } from './config.js';
 import { enroll } from './transport.js';
 
@@ -36,18 +36,50 @@ export async function deviceInfo(): Promise<DeviceInfo> {
   };
 }
 
-/** Returns device credentials, enrolling first if needed. Undefined when not configured. */
-export async function ensureEnrolled(): Promise<DeviceCreds | undefined> {
+const BASE_RETRY_MS = 60_000;
+const MAX_RETRY_MS = 6 * 60 * 60_000;
+
+let pending: Promise<DeviceCreds | undefined> | undefined;
+
+/**
+ * Returns device credentials, enrolling first if needed. Undefined when not configured, or while
+ * waiting to retry a failed enrollment. Callers at the same moment share one attempt: boot, the
+ * alarms and a full queue all ask at once, and each separate request registered another device.
+ */
+export function ensureEnrolled(now: () => number = Date.now): Promise<DeviceCreds | undefined> {
+  pending ??= enrollOnce(now).finally(() => {
+    pending = undefined;
+  });
+  return pending;
+}
+
+async function enrollOnce(now: () => number): Promise<DeviceCreds | undefined> {
   const cfg = await readManagedConfig();
   if (!cfg) return undefined;
   const existing = await getItem('device');
   if (existing && existing.tenantId === cfg.tenantId && existing.apiBaseUrl === cfg.apiBaseUrl) return existing;
-  const res = await enroll(cfg.apiBaseUrl, {
-    tenantId: cfg.tenantId,
-    enrollmentToken: cfg.enrollmentToken,
-    deviceInfo: await deviceInfo(),
-  });
+  if (existing) {
+    // Another organisation or server: what was collected and fetched for the old one stays behind.
+    for (const key of ['device', 'queue', 'flushState', 'policy', 'enrollState'] as const) await removeItem(key);
+  }
+  const state = (await getItem('enrollState')) ?? { failures: 0, backoffUntil: 0 };
+  if (state.backoffUntil > now()) return undefined;
+  let res;
+  try {
+    res = await enroll(cfg.apiBaseUrl, {
+      tenantId: cfg.tenantId,
+      enrollmentToken: cfg.enrollmentToken,
+      deviceInfo: await deviceInfo(),
+    });
+  } catch (err) {
+    // A wrong token or an unreachable server stays wrong for a while: back off instead of asking
+    // again on every alarm.
+    const failures = state.failures + 1;
+    await setItem('enrollState', { failures, backoffUntil: now() + Math.min(BASE_RETRY_MS * 2 ** (failures - 1), MAX_RETRY_MS) });
+    throw err;
+  }
   const creds: DeviceCreds = { ...res, apiBaseUrl: cfg.apiBaseUrl, tenantId: cfg.tenantId };
   await setItem('device', creds);
+  await removeItem('enrollState');
   return creds;
 }

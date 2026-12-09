@@ -36,6 +36,8 @@ const SCHEMAS = {
   policy: StoredPolicy,
   queue: z.array(Event).max(10_000),
   flushState: FlushState,
+  /** Failed enrollments so far and when the next attempt is allowed. */
+  enrollState: FlushState,
   blocklist: Blocklist,
   pwSalt: B64,
   pwHashes: z.array(B64).max(5),

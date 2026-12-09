@@ -326,6 +326,11 @@ describe('queue / dnr helpers', () => {
     expect(q.map((e: { id: string }) => e.id)).toEqual(['1', '3']);
     expect(trimQueue([ev('dlp', 1), ev('dlp', 2), ev('dlp', 3)], 2).map((e: { id: string }) => e.id)).toEqual(['2', '3']);
   });
+  it('an unreachable server\'s heartbeats never push out real events', () => {
+    const ev = (type: string, i: number) => ({ id: `${i}`, type, ts: '' }) as never;
+    const q = trimQueue([ev('dlp', 1), ev('heartbeat', 2), ev('ai_usage', 3), ev('heartbeat', 4), ev('dlp', 5)], 3);
+    expect(q.map((e: { id: string }) => e.id)).toEqual(['1', '3', '5']);
+  });
   it('builds chunked DNR block rules and matches parents', () => {
     (globalThis as unknown as { chrome: unknown }).chrome = {
       declarativeNetRequest: { RuleActionType: { BLOCK: 'block' }, ResourceType: { MAIN_FRAME: 'main_frame', SUB_FRAME: 'sub_frame' } },

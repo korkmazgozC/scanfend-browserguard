@@ -1,5 +1,5 @@
 // Persistent event queue in storage.local (ARCHITECTURE "Kuyruk"): max 5,000 events, batch send
-// every 30 s or at 50 events, exponential backoff, drop oldest ai_usage first when full.
+// every 30 s or at 50 events, exponential backoff, drop heartbeats, then ai_usage, first when full.
 import { MAX_BATCH, type Event } from '@sbg/contracts';
 import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
 import { TransportError, postEvents } from './transport.js';
@@ -17,10 +17,12 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** When full: the oldest heartbeat goes first, then the oldest ai_usage, then the oldest event. */
 export function trimQueue(queue: Event[], max = MAX_QUEUE): Event[] {
   let q = queue;
   while (q.length > max) {
-    const idx = q.findIndex((e) => e.type === 'ai_usage');
+    let idx = q.findIndex((e) => e.type === 'heartbeat');
+    if (idx < 0) idx = q.findIndex((e) => e.type === 'ai_usage');
     q = idx >= 0 ? [...q.slice(0, idx), ...q.slice(idx + 1)] : q.slice(1);
   }
   return q;
