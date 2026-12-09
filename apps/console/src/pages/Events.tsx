@@ -1,12 +1,13 @@
 // Events list. Every value is attacker-influenced (extension names, reasons, domains) and is
 // rendered ONLY as React text children (docs/SECURITY.md: no HTML rendering in the console).
 import { EventType, type ConsoleEvent, type EventsCursor } from '@sbg/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../App.js';
 import { actionLabel, channelLabel, detailOf, formatTime, siteOf, typeLabel } from '../format.js';
 
 // ADR-0013: drill events are never listed (the API drops them too).
-const TYPES = EventType.options.filter((x) => x !== 'drill');
+// Heartbeats are not stored as events (the device list shows when a device was last seen).
+const TYPES = EventType.options.filter((x) => x !== 'drill' && x !== 'heartbeat');
 
 export function EventsPage() {
   const { api, lang, t } = useApp();
@@ -15,17 +16,21 @@ export function EventsPage() {
   const [next, setNext] = useState<EventsCursor | null>(null);
   const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading');
 
+  // Only the newest request may fill the list: an answer for an earlier filter can arrive later.
+  const latest = useRef(0);
   const load = useCallback(
     (cursor: EventsCursor | null) => {
+      const mine = ++latest.current;
       setStatus('loading');
       api
         .events({ ...(type !== '' ? { type } : {}), ...(cursor !== null ? { cursor } : {}) })
         .then((page) => {
+          if (mine !== latest.current) return;
           setEvents((prev) => (cursor === null ? page.events : [...prev, ...page.events]));
           setNext(page.next);
           setStatus('idle');
         })
-        .catch(() => setStatus('error'));
+        .catch(() => mine === latest.current && setStatus('error'));
     },
     [api, type],
   );

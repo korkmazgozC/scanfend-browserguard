@@ -1,7 +1,7 @@
 // Devices and health (S4-02). Health comes from the server (last heartbeat; thresholds in
 // @sbg/contracts deviceHealth). User e-mails and versions are rendered as React text only.
 import { DeviceHealth, type ConsoleDevicesResponse, type ConsoleMe } from '@sbg/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure } from '../api.js';
 import { useApp } from '../App.js';
 import { formatLastDay, formatRelative, formatTime } from '../format.js';
@@ -21,15 +21,19 @@ export function DevicesPage({ me }: { me: ConsoleMe }) {
   const [revoking, setRevoking] = useState(false);
   const [revokeNotice, setRevokeNotice] = useState<RevokeNotice>(null);
 
+  // Only the newest request may fill the list: an answer for an earlier filter can arrive later.
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const mine = ++latest.current;
     setStatus('loading');
     api
       .devices(filter === '' ? undefined : filter)
       .then((d) => {
+        if (mine !== latest.current) return;
         setData(d);
         setStatus('idle');
       })
-      .catch(() => setStatus('error'));
+      .catch(() => mine === latest.current && setStatus('error'));
   }, [api, filter]);
 
   useEffect(load, [load]);

@@ -8,6 +8,8 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Fixed
 
+- Console: a slow answer for an earlier filter can no longer replace the list of the current one (events, devices). Heartbeat is no longer offered as an event filter.
+- CI: every GitHub Action is pinned to a commit (the tag is kept as a comment; Dependabot updates both).
 - Extension: password, DLP and clipboard protection also run in frames without an address of their own (about:blank, srcdoc) and for password fields inside web components. The look-alike sign-in check runs again when a page draws its form late.
 - Extension: a second warning card waits for the first instead of answering it for the user, and a card ignores key presses in its first 0.4 seconds (the Enter that submitted the form). On the identity provider, "show password", "forgot password" and buttons of another form no longer record the typed value as the corporate password.
 - API: heartbeats are no longer stored as events (the device's last-seen time is still updated); migration 0012 removes the stored ones. They made up almost all rows and slowed reports and the SIEM export.
