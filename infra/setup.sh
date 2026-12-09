@@ -20,6 +20,12 @@
 # Without them the script asks (secrets are read without echo). Redirect URI to register:
 #   https://<domain>/api/v1/console/auth/callback
 #
+# A server the internet cannot reach cannot get a Let's Encrypt certificate. Give it one from
+# your own certificate authority instead (PEM; the certificate first, then its intermediates):
+#   sudo bash infra/setup.sh --domain guard.corp.example --email it@example.com \
+#        --tls-cert /root/guard.crt --tls-key /root/guard.key …
+# The same two options on an installed server replace the certificate (renewal).
+#
 # --env-only writes infra/.env and stops (CI, or to review it before starting).
 set -euo pipefail
 
@@ -34,10 +40,13 @@ ADMIN_EMAIL=''
 IDP=''
 ENV_ONLY=0
 TOKEN_DAYS=90
+TLS_CERT=''
+TLS_KEY=''
+TLS_DIR=$ROOT/infra/tls
 
 die() { echo "setup: $*" >&2; exit 1; }
 say() { echo "==> $*"; }
-usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -49,6 +58,8 @@ while [ $# -gt 0 ]; do
     --entra) IDP=entra; shift ;;
     --no-oidc) IDP=none; shift ;;
     --env-only) ENV_ONLY=1; shift ;;
+    --tls-cert) TLS_CERT=${2:-}; shift 2 ;;
+    --tls-key) TLS_KEY=${2:-}; shift 2 ;;
     -h|--help) usage 0 ;;
     *) echo "setup: unknown option $1" >&2; usage 2 ;;
   esac
@@ -73,12 +84,40 @@ if [ "$ENV_ONLY" = 0 ]; then
   command -v curl >/dev/null || die 'curl is required'
 fi
 
+# ---- 0. the organisation's own certificate (optional, ADR-0027) -----------------------------
+fingerprint() { openssl x509 -noout -fingerprint -sha256 | sed 's/^.*=//'; }
+check_tls() { # check_tls HOST: the files are a certificate for HOST and its private key
+  [ -n "$TLS_CERT" ] && [ -n "$TLS_KEY" ] || die '--tls-cert and --tls-key go together'
+  # Caddy runs as root in its container without CAP_DAC_OVERRIDE: it can read a root-only key
+  # only if root owns it.
+  [ "$(id -u)" = 0 ] || die 'run as root (sudo) with --tls-cert, so that only root can read the installed private key'
+  [ -r "$TLS_CERT" ] || die "cannot read the certificate: $TLS_CERT"
+  [ -r "$TLS_KEY" ] || die "cannot read the private key: $TLS_KEY"
+  openssl x509 -in "$TLS_CERT" -noout 2>/dev/null || die "not a PEM certificate: $TLS_CERT"
+  local cert_pub key_pub
+  cert_pub=$(openssl x509 -in "$TLS_CERT" -noout -pubkey | openssl pkey -pubin -outform DER 2>/dev/null | openssl dgst -sha256)
+  key_pub=$(openssl pkey -in "$TLS_KEY" -pubout -outform DER -passin pass: 2>/dev/null | openssl dgst -sha256) \
+    || die "not an unencrypted PEM private key: $TLS_KEY (remove the passphrase first)"
+  [ "$cert_pub" = "$key_pub" ] || die 'the private key does not belong to the certificate'
+  openssl x509 -in "$TLS_CERT" -noout -checkend 0 >/dev/null || die 'the certificate has expired'
+  openssl x509 -in "$TLS_CERT" -noout -checkhost "$1" | grep -q 'does match' \
+    || die "the certificate is not valid for $1 (it must list the name as a subject alternative name)"
+  openssl x509 -in "$TLS_CERT" -noout -checkend 2592000 >/dev/null || say 'warning: the certificate expires within 30 days'
+}
+install_tls() {
+  mkdir -p "$TLS_DIR"
+  install -m 644 "$TLS_CERT" "$TLS_DIR/cert.pem"
+  install -m 600 "$TLS_KEY" "$TLS_DIR/key.pem"
+  say "installed the certificate in $TLS_DIR (key: root only, mode 600)"
+}
+
 # ---- 1. infra/.env -------------------------------------------------------------------------
 write_env() {
   [ -n "$DOMAIN" ] || ask DOMAIN 'Domain for this server (DNS must point here), e.g. guard.example.com'
   is_host "$DOMAIN" || die "not a domain name: $DOMAIN"
-  [ -n "$EMAIL" ] || ask EMAIL 'E-mail for Let'"'"'s Encrypt and security.txt'
+  [ -n "$EMAIL" ] || ask EMAIL 'E-mail for security.txt (and Let'"'"'s Encrypt, unless you bring your own certificate)'
   is_email "$EMAIL" || die "not an e-mail address: $EMAIL"
+  [ -z "$TLS_CERT$TLS_KEY" ] || check_tls "$DOMAIN"
 
   if [ -z "$IDP" ]; then
     if [ -n "${SBG_OIDC_GOOGLE_CLIENT_ID:-}" ]; then IDP=google
@@ -112,6 +151,7 @@ write_env() {
     echo "# SBG_SECRET_KEY (losing it makes every device enroll again). Never commit this file."
     echo "SBG_DOMAIN=$DOMAIN"
     echo "ACME_EMAIL=$EMAIL"
+    [ -z "$TLS_CERT" ] || echo "SBG_TLS_FILES=1"
     echo "SECURITY_CONTACT=mailto:$EMAIL"
     echo "# security.txt expiry (RFC 9116): renew yearly."
     echo "SECURITY_TXT_EXPIRES=$expires"
@@ -139,11 +179,16 @@ if [ -f "$ENV_FILE" ]; then
 else
   write_env
 fi
-[ "$ENV_ONLY" = 0 ] || exit 0
-
 env_get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
 DOMAIN=$(env_get SBG_DOMAIN)
 [ -n "$DOMAIN" ] || die "SBG_DOMAIN is missing in $ENV_FILE"
+if [ -n "$TLS_CERT$TLS_KEY" ]; then
+  check_tls "$DOMAIN"
+  install_tls
+  # The one line this script adds to an existing infra/.env: switching to the installed files.
+  [ "$(env_get SBG_TLS_FILES)" = 1 ] || { echo 'SBG_TLS_FILES=1' >> "$ENV_FILE"; say "set SBG_TLS_FILES=1 in $ENV_FILE"; }
+fi
+[ "$ENV_ONLY" = 0 ] || exit 0
 
 # ---- 2. admin console ----------------------------------------------------------------------
 if [ "$(env_get CONSOLE_DIST)" = '../apps/console/dist' ]; then
@@ -164,6 +209,20 @@ done
 if [ "$ok" = 0 ]; then
   "${COMPOSE[@]}" logs --tail 40
   die 'the stack did not answer on HTTPS within 4 minutes (see the logs above)'
+fi
+if [ "$(env_get SBG_TLS_FILES)" = 1 ]; then
+  [ -r "$TLS_DIR/cert.pem" ] || die "SBG_TLS_FILES=1 but $TLS_DIR/cert.pem is missing (run again with --tls-cert and --tls-key)"
+  # A replaced certificate is read when Caddy starts.
+  [ -z "$TLS_CERT" ] || "${COMPOSE[@]}" restart caddy >/dev/null
+  want=$(fingerprint < "$TLS_DIR/cert.pem")
+  got=''
+  for _ in $(seq 30); do
+    got=$(openssl s_client -connect 127.0.0.1:443 -servername "$DOMAIN" </dev/null 2>/dev/null | fingerprint 2>/dev/null || true)
+    [ "$got" != "$want" ] || break
+    sleep 2
+  done
+  [ "$got" = "$want" ] || die "the server does not present the installed certificate (docker compose logs caddy)"
+  say 'the server presents your certificate'
 fi
 say 'stack is up'
 

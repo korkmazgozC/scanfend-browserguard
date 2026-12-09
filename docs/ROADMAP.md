@@ -254,5 +254,12 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     (`infra/erase-tenant.sh`); politika geçmişi; türetilmiş SIEM anahtarı ve alım sırasına göre
     aktarım; cihaz listesinde sayfalama. Göç 0012–0015.
   - Açık: canlı sunucuda güncelleme denemesi; kiracı başına sıralı olay alımının yük altında ölçümü.
+- [x] **F2-22 Kurumun kendi TLS sertifikasıyla kurulum** (ADR-0027; kullanıcı onayı 2026-12-10)
+  - Kabul: `setup.sh --tls-cert/--tls-key` dosyaları kurmadan önce denetler (anahtar eşleşmesi, ad,
+    süre), root'a özel kurar, sunulan sertifikayı parmak izinden doğrular; aynı komut yeniler;
+    varsayılan (Let's Encrypt) değişmez; CI kurulum işi yalnızca kurum köküne güvenen istemciyle
+    bağlanır ve yanlış ad / yanlış anahtarı reddeder.
+  - Açık: gerçek bir AD CS sertifikasıyla ve etki alanındaki bir cihazla elle deneme; kurum içi
+    kimlik sağlayıcı ve tamamen kapalı ağ (hazır imaj paketi) kapsam dışı.
 
 Diğer: bağımsız pentest.

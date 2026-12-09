@@ -29,6 +29,11 @@
 }
 
 {$SBG_DOMAIN} {
+	# Empty: Caddy obtains the certificate itself (Let's Encrypt; its own CA for localhost).
+	# With the organisation's own certificate (setup.sh --tls-cert/--tls-key, ADR-0027) this
+	# expands to "tls /certs/cert.pem /certs/key.pem" and no certificate authority is contacted.
+	{$SBG_TLS_LINE}
+
 	encode zstd gzip
 
 	import security_headers

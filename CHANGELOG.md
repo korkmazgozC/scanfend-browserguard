@@ -6,6 +6,10 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+### Added
+
+- Server: installation with the organisation's own TLS certificate, for servers the internet cannot reach (ADR-0027). `infra/setup.sh --tls-cert <chain.pem> --tls-key <key.pem>` checks the files (the key belongs to the certificate, the name matches, not expired), installs them readable by root only and verifies that the server presents them. The same command renews. Let's Encrypt stays the default. The server still needs outbound access to download images during installation and to reach Google or Microsoft for console sign-in.
+
 ## [0.8.5] - 2026-12-10
 
 ### Fixed

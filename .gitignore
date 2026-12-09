@@ -15,5 +15,8 @@ coverage/
 test-results/
 playwright-report/
 dist-types/
+# The organisation's own TLS certificate and key (infra/setup.sh --tls-cert)
+infra/tls/*
+!infra/tls/.gitkeep
 # Local trial files (contain enrollment tokens)
 local-trial/

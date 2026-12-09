@@ -4,7 +4,7 @@ ADR-0002 gereği tüm sistem tek bir sanal sunucuda Docker Compose ile çalış�
 
 | Servis | Görev | Dışarı açık mı |
 | --- | --- | --- |
-| `caddy` | TLS (Let's Encrypt), `/api/*` → API, `/` → konsol statik dosyaları, güvenlik başlıkları | Evet (80, 443) |
+| `caddy` | TLS (Let's Encrypt ya da kurumun kendi sertifikası), `/api/*` → API, `/` → konsol statik dosyaları, güvenlik başlıkları | Evet (80, 443) |
 | `api` | Fastify API, `sbg_app` rolüyle bağlanır (tablo sahibi değil, RLS atlanamaz) | Hayır |
 | `migrate` | Açılışta migrasyonları sahip rolüyle çalıştırır, `sbg_app` şifresini ayarlar, sonra çıkar | Hayır |
 | `postgres` | PostgreSQL 16, veriler `pgdata` biriminde | Hayır |
@@ -15,7 +15,8 @@ ADR-0002 gereği tüm sistem tek bir sanal sunucuda Docker Compose ile çalış�
 ## Gereksinimler
 
 - Docker Engine 24+ ve Docker Compose v2
-- Sunucunun genel IP adresine yönlenmiş bir alan adı (A/AAAA kaydı), 80 ve 443 portları açık
+- Sunucuya yönlenmiş bir alan adı (A/AAAA kaydı). Let's Encrypt için 80 ve 443 internetten
+  erişilebilir olmalı; değilse kurumun kendi sertifikasını verin (aşağıda)
 - Yedek için: `age` (ve isteğe bağlı `rclone`)
 
 ## Tek komutla kurulum
@@ -31,6 +32,28 @@ kurumu oluşturur, ilk konsol sahibini davet eder ve `tenantId`, `apiBaseUrl`, `
 değerlerini **bir kez** ekrana yazar. Eksik değerleri sorar (sırlar ekranda görünmez). Microsoft
 için `--entra` ve `SBG_OIDC_ENTRA_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET`. Yalnızca `.env`
 üretmek için `--env-only`. Betik tekrar çalıştırılabilir; mevcut veriye ve sırlara dokunmaz.
+
+### İnternetten erişilemeyen sunucu: kurumun kendi sertifikası (ADR-0027)
+
+Sunucu yalnızca iç ağdan erişilebiliyorsa Let's Encrypt sertifika veremez. Kendi sertifika
+otoritenizden (ör. AD CS) sunucu adı için bir sertifika alın ve kuruluma verin:
+
+```bash
+sudo -E bash infra/setup.sh --domain guard.kurum.local --email it@kurum.example \
+     --tls-cert /root/guard.crt --tls-key /root/guard.key --org "Kurum" --admin-email it@kurum.example --google
+```
+
+- `--tls-cert`: PEM; önce sunucu sertifikası, ardından ara sertifikalar. Sertifika sunucu adını
+  **SAN** alanında taşımalı. `--tls-key`: parolasız PEM özel anahtar.
+- Betik dosyaları kurmadan önce denetler (anahtar sertifikaya ait mi, ad tutuyor mu, süresi
+  dolmuş mu) ve sonunda sunucunun bu sertifikayı sunduğunu doğrular. Dosyalar `infra/tls/` altına
+  kopyalanır; anahtarı yalnızca root okur. Bu seçenek `sudo` ile çalıştırılmalıdır.
+- **Yenileme:** aynı iki seçenekle betiği yeniden çalıştırın (`sudo bash infra/setup.sh --tls-cert … --tls-key …`).
+  Otomatik yenileme yoktur; bitiş tarihini takviminize yazın.
+- **Cihazlar** kurum kök sertifikasına güvenmelidir (etki alanındaki cihazlarda AD CS kökü zaten
+  dağıtılır). Eklenti geçersiz sertifikayı kabul etmez.
+- **Hâlâ gereken internet erişimi:** kurulum sırasında imajların indirilmesi ve konsol girişi için
+  API'den Google / Microsoft'a **dışarı doğru** 443. İçeri doğru erişim gerekmez.
 
 **Elle kurulum** (betik yerine):
 

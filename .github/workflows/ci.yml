@@ -87,6 +87,26 @@ jobs:
           before=$(sha256sum infra/.env)
           bash infra/setup.sh </dev/null
           test "$before" = "$(sha256sum infra/.env)"
+      # ADR-0027: a server the internet cannot reach gets a certificate from the organisation's
+      # own certificate authority. A client that trusts only that authority must be able to connect.
+      - name: The organisation's own certificate is checked, installed and served
+        run: |
+          ec=(-newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes)
+          openssl req -x509 "${ec[@]}" -days 2 -subj '/CN=CI Root' -keyout ca.key -out ca.crt
+          openssl req "${ec[@]}" -subj '/CN=localhost' -keyout srv.key -out srv.csr
+          openssl req "${ec[@]}" -subj '/CN=other.invalid' -keyout other.key -out other.csr
+          sign() { printf 'subjectAltName=DNS:%s\n' "$2" > san.ext; openssl x509 -req -in "$1.csr" -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -extfile san.ext -out "$1.crt"; }
+          sign srv localhost
+          sign other other.invalid
+          ! curl -sf --cacert ca.crt --resolve localhost:443:127.0.0.1 https://localhost/.well-known/security.txt
+          ! sudo bash infra/setup.sh --tls-cert other.crt --tls-key other.key </dev/null
+          ! sudo bash infra/setup.sh --tls-cert srv.crt --tls-key other.key </dev/null
+          ! bash infra/setup.sh --tls-cert srv.crt --tls-key srv.key </dev/null
+          ! grep -q SBG_TLS_FILES infra/.env
+          sudo bash infra/setup.sh --tls-cert srv.crt --tls-key srv.key </dev/null
+          grep -q '^SBG_TLS_FILES=1$' infra/.env
+          test "$(sudo stat -c '%a %U' infra/tls/key.pem)" = '600 root'
+          curl -sf --cacert ca.crt --resolve localhost:443:127.0.0.1 https://localhost/.well-known/security.txt >/dev/null
       - if: failure()
         run: docker compose -f infra/docker-compose.yml --env-file infra/.env logs --tail 80
 

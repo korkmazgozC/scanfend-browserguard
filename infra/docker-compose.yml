@@ -155,6 +155,9 @@ services:
     environment:
       SBG_DOMAIN: ${SBG_DOMAIN:?set SBG_DOMAIN in infra/.env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in infra/.env}
+      # Set by setup.sh --tls-cert/--tls-key: serve the files in infra/tls instead of asking a
+      # certificate authority (ADR-0027).
+      SBG_TLS_LINE: ${SBG_TLS_FILES:+tls /certs/cert.pem /certs/key.pem}
       SECURITY_CONTACT: ${SECURITY_CONTACT:?set SECURITY_CONTACT in infra/.env}
       SECURITY_TXT_EXPIRES: ${SECURITY_TXT_EXPIRES:?set SECURITY_TXT_EXPIRES in infra/.env}
     ports:
@@ -164,6 +167,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ${CONSOLE_DIST:-./console-placeholder}:/srv/console:ro
+      - ./tls:/certs:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [api]
