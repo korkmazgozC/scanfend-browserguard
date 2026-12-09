@@ -1,6 +1,7 @@
 // Look-alike sign-in page heuristics (PRD F5, second bullet). Pure scoring is separated from the
 // DOM so it can be unit-tested against test/malicious-pages/fake-login.html.
 import { type TrPageSignals, classifyInputs } from '../shared/tr-brands.js';
+import { showsBrandLogo } from './brand-logo.js';
 
 export { OFFICIAL_LOGIN_DOMAINS, isOfficialHost } from '../shared/official-hosts.js';
 
@@ -24,6 +25,13 @@ export interface PageSignals {
   hasEmailField: boolean;
   /** ids / names / image sources and alts, lowercased and joined. */
   markers: string;
+  /** A Microsoft or Google mark is drawn above the password field (brand-logo.ts). */
+  brandLogo?: boolean;
+  /**
+   * The sign-in form is the on-premises Outlook one of this very host: it posts to /owa/auth.owa
+   * here and returns to this host. Absent means "judge by the form action in `markers`".
+   */
+  owaOwnForm?: boolean;
 }
 
 const RE_BRAND_MS = /microsoft|office ?365|outlook|onedrive|sharepoint|entra|azure ad/i;
@@ -73,11 +81,13 @@ export function scoreLookalike(s: PageSignals): number {
   const claim = stripNotClaims(`${s.title}\n${s.headings ?? prose}`);
   const weak = `${stripNotClaims(prose)}\n${stripNotClaims(s.controls ?? '').replace(RE_CONTROL_SSO, ' ')}`;
   const asks = RE_ACCOUNT_ASK.test(prose);
-  if (namesBrand(claim) || asks) score += 2;
+  // A picture of the mark above a password box says whose page this claims to be, without a word.
+  const logo = s.brandLogo === true && s.hasPasswordField;
+  if (namesBrand(claim) || asks || logo) score += 2;
   else if (namesBrand(weak)) score += 1; // running text, provider pickers, plain SSO buttons
   const allText = `${s.title}\n${s.text}`;
   const phrase = RE_LOGIN_PHRASES.test(allText);
-  const owaCopy = RE_OWA_TITLE.test(s.title) && s.hasPasswordField && !RE_OWA_ACTION.test(s.markers);
+  const owaCopy = RE_OWA_TITLE.test(s.title) && s.hasPasswordField && !(s.owaOwnForm ?? RE_OWA_ACTION.test(s.markers));
   const lure = RE_DOC_LURE.test(allText) || asks || owaCopy;
   const markers = RE_MARKERS.test(s.markers);
   if (phrase) score += 1;
@@ -86,7 +96,7 @@ export function scoreLookalike(s: PageSignals): number {
   if (s.hasPasswordField) score += 1;
   // A brand name next to a password box is not enough (an on-premises Outlook, an intranet):
   // the page must also copy the genuine page's wording or markup, or bait with a document.
-  if (!phrase && !lure && !markers) return Math.min(score, PHISHING_THRESHOLD - 1);
+  if (!phrase && !lure && !markers && !logo) return Math.min(score, PHISHING_THRESHOLD - 1);
   return score;
 }
 
@@ -147,9 +157,28 @@ export function pageText(doc: Document, max: number): string {
   return textParts(doc, max).all;
 }
 
-export function collectSignals(doc: Document): PageSignals {
+/** The on-premises Outlook form of `host` itself: posts to /owa/auth.owa here, returns here. */
+function isOwnOwaForm(doc: Document, host: string): boolean {
+  const hostOf = (url: string | null | undefined): string | undefined => {
+    try {
+      return url ? new URL(url, `https://${host}/`).hostname.toLowerCase() : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  for (const form of Array.from(doc.querySelectorAll('form[action]')).slice(0, 20)) {
+    const action = form.getAttribute('action') ?? '';
+    if (!RE_OWA_ACTION.test(action) || hostOf(action) !== host) continue;
+    const destination = form.querySelector('input[name="destination"]')?.getAttribute('value');
+    if (hostOf(destination) === host) return true;
+  }
+  return false;
+}
+
+export function collectSignals(doc: Document, host?: string): PageSignals {
   const title = doc.title.slice(0, 300);
-  const hasPasswordField = doc.querySelector('input[type="password"]') !== null;
+  const password = doc.querySelector('input[type="password"]');
+  const hasPasswordField = password !== null;
   const hasEmailField = doc.querySelector('input[type="email"], input[name="loginfmt"], input[name="identifier"], input[autocomplete="username"]') !== null;
   // No credential field means score 0 (see scoreLookalike), so skip the text walk entirely.
   if (!hasPasswordField && !hasEmailField) return { title, text: '', hasPasswordField, hasEmailField, markers: '' };
@@ -169,6 +198,8 @@ export function collectSignals(doc: Document): PageSignals {
     hasPasswordField,
     hasEmailField,
     markers: markers.join(' ').toLowerCase().slice(0, 50_000),
+    brandLogo: password !== null && showsBrandLogo(doc, password),
+    ...(host === undefined ? {} : { owaOwnForm: isOwnOwaForm(doc, host.toLowerCase()) }),
   };
 }
 

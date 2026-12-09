@@ -26,7 +26,7 @@ const b = (id: string, name: string, category: TrBrandCategory, domains: string[
   hostTokens,
 });
 
-// Amazon's country sites and its hosting platform (sign-in pages of other products live there).
+// Amazon's country sites.
 const AMAZON_DOMAINS = [
   'amazon.com.tr',
   'amazon.com',
@@ -49,9 +49,16 @@ const AMAZON_DOMAINS = [
   'amazon.com.br',
   'amazon.com.au',
   'amazon.sg',
-  'amazoncognito.com',
-  'amazonaws.com',
+  'amazon.ie',
+  'amazon.co.za',
+  'amazon.cn',
 ];
+
+/**
+ * Hosting platforms whose own name contains a brand. Anyone can put a page there, so they are
+ * not official hosts; the platform's name is only left out when looking for a brand in a host.
+ */
+const PLATFORM_SUFFIXES = ['amazoncognito.com', 'amazonaws.com'];
 
 export const TR_BRANDS: readonly TrBrand[] = [
   // Public services (every *.gov.tr host is trusted as well)
@@ -79,13 +86,13 @@ export const TR_BRANDS: readonly TrBrand[] = [
     ['garanti'],
   ),
   b('akbank', 'Akbank', 'bank', ['akbank.com', 'akbank.com.tr', 'akyatirim.com.tr', 'axess.com.tr'], /akbank|\baxess\b/, ['akbank']),
-  b('yapikredi', 'Yapı Kredi', 'bank', ['yapikredi.com.tr', 'yapikrediyatirim.com.tr', 'worldcard.com.tr'], /yapi ?kredi|world ?kart/, ['yapikredi']),
+  b('yapikredi', 'Yapı Kredi', 'bank', ['yapikredi.com.tr', 'yapikrediyatirim.com.tr', 'ykyatirim.com.tr', 'worldcard.com.tr'], /yapi ?kredi|world ?kart/, ['yapikredi']),
   b('halkbank', 'Halkbank', 'bank', ['halkbank.com.tr', 'halkbankkobi.com.tr', 'halkyatirim.com.tr', 'paraf.com.tr'], /halk ?bank(?:asi)?|\bparaf\b/, [
     'halkbank',
   ]),
   b('vakifbank', 'VakıfBank', 'bank', ['vakifbank.com.tr', 'vakifkatilim.com.tr', 'vakifyatirim.com.tr'], /vakif ?bank(?:asi)?/, ['vakifbank']),
   b('qnb', 'QNB', 'bank', ['qnb.com.tr', 'qnbfinansbank.com', 'qnbesolutions.com.tr'], /\bqnb\b|finansbank|cardfinans/, ['qnb', 'finansbank']),
-  b('denizbank', 'DenizBank', 'bank', ['denizbank.com', 'denizbank.at', 'denizbank.de'], /deniz ?bank/, ['denizbank']),
+  b('denizbank', 'DenizBank', 'bank', ['denizbank.com', 'denizbank.at', 'denizbank.de', 'denizyatirim.com'], /deniz ?bank/, ['denizbank']),
   b('ing', 'ING', 'bank', ['ing.com.tr', 'ingbank.com.tr'], /\bing ?bank|\bing turkiye/, ['ingbank']),
   b('enpara', 'Enpara', 'bank', ['enpara.com'], /enpara/, ['enpara']),
   b('teb', 'TEB', 'bank', ['teb.com.tr', 'cepteteb.com.tr', 'tebyatirim.com.tr'], /turk ekonomi bankasi|\bteb\b/, ['teb']),
@@ -95,7 +102,7 @@ export const TR_BRANDS: readonly TrBrand[] = [
   b('ptt', 'PTT', 'cargo', ['ptt.gov.tr', 'pttavm.com'], /\bptt\b/, ['ptt']),
   b('yurtici', 'Yurtiçi Kargo', 'cargo', ['yurticikargo.com'], /yurtici ?kargo/, ['yurtici']),
   b('aras', 'Aras Kargo', 'cargo', ['araskargo.com.tr'], /aras ?kargo/, ['aras', 'araskargo']),
-  b('mng', 'MNG Kargo', 'cargo', ['mngkargo.com.tr'], /mng ?kargo/, ['mng', 'mngkargo']),
+  b('mng', 'MNG Kargo', 'cargo', ['mngkargo.com.tr', 'dhlecommerce.com.tr'], /mng ?kargo/, ['mng', 'mngkargo']),
   b('surat', 'Sürat Kargo', 'cargo', ['suratkargo.com.tr'], /surat ?kargo/, ['suratkargo']),
   b('hepsijet', 'HepsiJET', 'cargo', ['hepsijet.com'], /hepsi ?jet/, ['hepsijet']),
   // E-commerce
@@ -149,13 +156,30 @@ export function isTrustedHost(host: string): boolean {
 }
 
 const LONG_TOKEN = 6;
+/** Host tokens that are everyday Turkish words as well ("garanti": warranty, "getir": bring). */
+const EVERYDAY_TOKENS = new Set(['garanti', 'aras', 'getir', 'ziraat']);
+
+function hostWithoutPlatform(host: string): string {
+  const h = host.toLowerCase();
+  const platform = PLATFORM_SUFFIXES.find((d) => under(h, d));
+  return platform === undefined ? h : h.slice(0, Math.max(0, h.length - platform.length - 1));
+}
 
 /** The brand whose name appears in a (non-official) host, if any. */
 export function brandInHost(host: string): TrBrand | undefined {
-  const h = host.toLowerCase();
+  const h = hostWithoutPlatform(host);
   const parts = new Set(h.split(/[.-]/));
   const joined = h.replace(/[.-]/g, '');
   return TR_BRANDS.find((x) => x.hostTokens.some((tk) => (tk.length >= LONG_TOKEN ? joined.includes(tk) : parts.has(tk))));
+}
+
+/**
+ * True when the host spells the brand out as a word of its own ("isbank-onay.example"), with a
+ * name that is nothing but the brand. "uzatilmisgaranti" and "garanti-merkezi" are not that.
+ */
+export function hostIsBrandWord(host: string, brand: TrBrand): boolean {
+  const parts = new Set(hostWithoutPlatform(host).split(/[.-]/));
+  return brand.hostTokens.some((tk) => parts.has(tk) && !EVERYDAY_TOKENS.has(tk));
 }
 
 export type SensitiveField = 'none' | 'password' | 'identity' | 'card' | 'otp';
@@ -179,7 +203,9 @@ const TITLE_WORDS = new Set(
   (
     'internet sube subesi bireysel kurumsal giris girisi mobil sifre sifresi dogrulama guvenli guvenlik online bankacilik bankaciligi ' +
     'hesap hesabim musteri islem islemleri kapisi turkiye resmi bankasi bank kart karti sorgu sorgulama basvuru teslimat gonderi takip ' +
-    'kargo odeme login sign in oturum ac acma hosgeldiniz hos geldiniz as tc com tr www anasayfa ana sayfa portal ve ile icin'
+    'kargo odeme login sign in oturum ac acma hosgeldiniz hos geldiniz as tc com tr www anasayfa ana sayfa portal ve ile icin ' +
+    // greetings and prompts of a log-in page, which a copy often puts in its title
+    'sayin degerli musterimiz musterilerimiz kullanici adi parola parolanizi sifrenizi giriniz girin lutfen yap yapin yapiniz e posta eposta sistemi ekrani sayfasi'
   ).split(' '),
 );
 
@@ -214,8 +240,9 @@ export function matchTrBrand(s: TrPageSignals): TrBrandMatch | undefined {
     const logo = brand.pattern.test(logos) || brand.hostTokens.some((tk) => logos.includes(tk));
     const lure = LURES[brand.category].test(`${title} ${text}`);
     // A brand's letters inside a host say little on their own ("uzatilmisgaranti", a warranty
-    // shop): the page must name the brand as well, or use the wording of these scams.
-    if (host && !titled && !inText && !logo && !lure) continue;
+    // shop): the page must name the brand as well, or use the wording of these scams. A host
+    // that spells out a brand name as its own word needs no second sign.
+    if (host && !titled && !inText && !logo && !lure && !hostIsBrandWord(s.host, brand)) continue;
     const score = fieldScore + (host ? 3 : 0) + (titled ? 2 : 0) + (inText ? 1 : 0) + (logo ? 1 : 0) + (lure ? 2 : 0);
     // A title that names the brand next to an ordinary log-in box is also what a forum thread, a
     // news story or a complaints page about the brand looks like. Unless the title reads like the

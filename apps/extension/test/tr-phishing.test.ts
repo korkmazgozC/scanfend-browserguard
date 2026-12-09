@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '../locales/en.json';
 import tr from '../locales/tr.json';
-import { TR_BRANDS, TR_PHISHING_THRESHOLD, brandInHost, classifyInputs, isTrustedHost, matchTrBrand, type TrPageSignals } from '../src/shared/tr-brands.js';
+import { TR_BRANDS, TR_PHISHING_THRESHOLD, brandInHost, classifyInputs, hostIsBrandWord, isTrustedHost, matchTrBrand, type TrPageSignals } from '../src/shared/tr-brands.js';
 
 const page = (over: Partial<TrPageSignals>): TrPageSignals => ({
   host: 'example.com',
@@ -112,6 +112,41 @@ describe('Turkish brand impersonation score', () => {
   it('score is monotonic with the threshold', () => {
     const r = matchTrBrand(page({ host: 'edevlet-giris.com', title: 'e-Devlet Kapısı', text: 'e-Devlet şifresi', sensitive: 'identity' }));
     expect(r?.score).toBeGreaterThanOrEqual(TR_PHISHING_THRESHOLD);
+  });
+});
+
+describe('Turkish brands: hosts and bare pages', () => {
+  const brand = (id: string) => {
+    const found = TR_BRANDS.find((x) => x.id === id);
+    if (!found) throw new Error(`no brand ${id}`);
+    return found;
+  };
+
+  it('a hosting platform is nobody\'s official host; its own name is not a brand claim', () => {
+    expect(isTrustedHost('bucket.s3.amazonaws.com')).toBe(false);
+    expect(isTrustedHost('acme.auth.eu-west-1.amazoncognito.com')).toBe(false);
+    expect(brandInHost('acme.auth.eu-west-1.amazoncognito.com')).toBeUndefined();
+    expect(brandInHost('isbank-giris.auth.eu-west-1.amazoncognito.com')?.id).toBe('isbank');
+    expect(brandOf(page({ host: 'acme.auth.eu-west-1.amazoncognito.com', title: 'Signin', text: 'Sign in with your email and password', sensitive: 'otp' }))).toBeUndefined();
+    expect(
+      brandOf(page({ host: 'isbank-giris.s3.amazonaws.com', title: 'İş Bankası İnternet Şubesi', text: 'Müşteri numarası Şifre SMS onay kodu', sensitive: 'otp' })),
+    ).toBe('isbank');
+  });
+
+  it('a host that spells a brand as its own word needs no second sign on the page', () => {
+    expect(hostIsBrandWord('isbank-onay.example', brand('isbank'))).toBe(true);
+    expect(hostIsBrandWord('garanti-merkezi.example', brand('garanti'))).toBe(false);
+    expect(hostIsBrandWord('uzatilmisgaranti.example', brand('garanti'))).toBe(false);
+    expect(brandOf(page({ host: 'isbank-onay.example', title: 'Onay', text: 'Kart numaranız', sensitive: 'card' }))).toBe('isbank');
+    expect(brandOf(page({ host: 'garanti-merkezi.example', title: 'Ödeme', text: 'Kart numaranız', sensitive: 'card' }))).toBeUndefined();
+    expect(brandOf(page({ host: 'uzatilmisgaranti.example', title: 'Ödeme', text: 'Kart numaranız', sensitive: 'card' }))).toBeUndefined();
+  });
+
+  it('a title made of the brand and log-in greetings is the page of the brand; a thread about the brand is not', () => {
+    const copy = page({ host: 'musteri-giris.online', title: 'Garanti BBVA Sayın Müşterimiz Hoşgeldiniz', text: 'Garanti BBVA Müşteri numarası Parola Giriş', logos: 'garanti-logo.png', sensitive: 'password' });
+    expect(brandOf(copy)).toBe('garanti');
+    const thread = page({ ...copy, title: 'Garanti BBVA kart aidatı şikayeti', text: `Garanti BBVA kart aidatı. ${'Forum yorumu, başka bir yorum. '.repeat(40)} Giriş yap`, logos: '' });
+    expect(brandOf(thread)).toBeUndefined();
   });
 });
 

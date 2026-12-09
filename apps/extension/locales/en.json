@@ -88,6 +88,10 @@
     "message": "The sender's domain ($DOMAIN$) looks like a domain you have corresponded with, but it is not the same. Before paying to the IBAN in this email, call the other party on a phone number you already know.",
     "placeholders": { "domain": { "content": "$1" } }
   },
+  "bec_body_sibling": {
+    "message": "The sender's domain ($DOMAIN$) has the same name as a domain you have corresponded with, under a different ending, and this is the first IBAN from it. It may be another address of the same company; fraudsters register such addresses too. Before paying, call the other party on a phone number you already know.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
   "bec_body_generic": { "message": "This email from a sender you do not know contains an IBAN and asks you to hurry. Before paying, call the other party on a phone number you already know." },
   "bec_copy_title": { "message": "Verify this IBAN" },
   "bec_copy_body": { "message": "The IBAN you copied comes from a suspicious email. Before paying, call the other party on a phone number you already know." },

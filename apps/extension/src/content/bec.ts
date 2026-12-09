@@ -112,13 +112,14 @@ export function installBecGuard(): void {
             freemail: sender ? isFreemail(sender.domain) : false,
             unknown: !mem.known,
             lookalike: mem.lookalike,
+            sibling: mem.sibling === true,
           };
           if (becScore(signals) < BEC_THRESHOLD) continue;
           warned.add(key);
           flaggedIbans.add(iban);
           if (sender) suspicious.add(sender.domain);
           const reason = becReason(signals);
-          warn('page', t('bec_title'), reason === 'lookalike' ? t('bec_body_lookalike', [sender?.domain ?? '']) : t(`bec_body_${reason}`));
+          warn('page', t('bec_title'), reason === 'lookalike' || reason === 'sibling' ? t(`bec_body_${reason}`, [sender?.domain ?? '']) : t(`bec_body_${reason}`));
         }
       }
     }

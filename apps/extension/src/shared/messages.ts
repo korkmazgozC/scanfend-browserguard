@@ -73,7 +73,7 @@ export type PolicyReply = z.infer<typeof PolicyReply>;
 /** `canAllow`: this browser is not managed, so the card may offer to keep using the password here. */
 export const PwCheckReply = z.object({ reuse: z.boolean(), canAllow: z.boolean().optional() }).strict();
 export type PwCheckReply = z.infer<typeof PwCheckReply>;
-export const BecCheckReply = z.object({ known: z.boolean(), lookalike: z.boolean() }).strict();
+export const BecCheckReply = z.object({ known: z.boolean(), lookalike: z.boolean(), sibling: z.boolean().optional() }).strict();
 export type BecCheckReply = z.infer<typeof BecCheckReply>;
 export const DrillClaimReply = z.object({ scenario: DrillScenario.nullable() }).strict();
 export type DrillClaimReply = z.infer<typeof DrillClaimReply>;

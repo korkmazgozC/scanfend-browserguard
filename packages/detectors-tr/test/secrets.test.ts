@@ -117,12 +117,21 @@ describe('secret: what documentation prints instead of a secret', () => {
     join('postgres', '://app:', 'xxxxx', '@db/app'),
     join('postgres', '://app:', '****', '@db/app'),
     join('postgres', '://app:', 'şifre', '@db/app'),
+    join('postgres', '://app:', 'password', '@127.0.0.1/app'),
+    join('postgres', '://app:', 'secret', '@db.example.com:5432/app'),
+    join('postgres', '://app:', 'password', '@pg.internal/app'),
+    join('mongodb+srv', '://app:', 'password', '@your-cluster.mongodb.net/app'),
+    join('mysql', '://app:', 'password', '@<host>:3306/app'),
+    join('redis', '://app:', 'changeme', '@cache'),
     join('AKIA', 'IOSFODNN7', 'EXAMPLE'),
   ])('is not a secret: %s', (text) => {
     expect(scan(`config: ${text} end`).counts.secret).toBeUndefined();
   });
   it('a real-looking password or key next to them still is', () => {
     expect(scan(join('postgres', '://user:', 'password1Aq9', '@db/app')).counts.secret).toBe(1);
+    // The word itself on a real host is a password somebody set.
+    expect(scan(join('postgres', '://app:', 'password', '@db.firma.com.tr:5432/app')).counts.secret).toBe(1);
+    expect(scan(join('postgres', '://app:', 'changeme', '@10.0.4.12/app')).counts.secret).toBe(1);
     expect(scan(join('AKIA', 'IOSFODNN7', 'EXAMPLF')).counts.secret).toBe(1);
   });
 });

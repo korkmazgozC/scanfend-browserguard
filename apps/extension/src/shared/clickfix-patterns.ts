@@ -115,6 +115,49 @@ export function looksLikeClickfixInstructions(text: string, test: RegexTest = de
   return test(RE_RUN_DIALOG, text) && test(RE_PASTE, text) && test(RE_PRETEXT, text) && test(RE_STEPS_NEAR, text);
 }
 
+/** A human check asked next to a command: the pretext of every ClickFix page, with or without key names. */
+const RE_HUMAN_CHECK =
+  /\b(?:i am|i'm) (?:not a robot|human)\b|verify (?:that )?you(?: are|'re) (?:a )?human|are you (?:a )?human|robot değilim|robot olmadığınızı|insan olduğunuzu/i;
+
+export function looksLikeHumanCheck(text: string, test: RegexTest = defaultTest): boolean {
+  return test(RE_HUMAN_CHECK, text);
+}
+
+/** Measured facts about the element that prints a piece of text (all lengths in CSS pixels). */
+export interface TextBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  fontSize: number;
+  textIndent: number;
+  /** Largest channel difference between text and background, 0-255; undefined when unknown. */
+  contrast: number | undefined;
+  /** Alpha of the text colour, 0-1. */
+  alpha: number;
+}
+
+const MIN_BOX = 3;
+const MIN_FONT = 5;
+const MAX_INDENT = 200;
+const MIN_CONTRAST = 24;
+const MIN_ALPHA = 0.25;
+
+/**
+ * Whether a person looking at the window can read text printed in this box: it has a size, lies
+ * inside the window, and is not drawn tiny, shifted away, transparent or in the background colour.
+ */
+export function boxIsReadable(b: TextBox): boolean {
+  if (b.right - b.left < MIN_BOX || b.bottom - b.top < MIN_BOX) return false;
+  if (b.right <= 0 || b.bottom <= 0 || b.left >= b.viewportWidth || b.top >= b.viewportHeight) return false;
+  if (b.fontSize < MIN_FONT) return false;
+  if (b.textIndent > MAX_INDENT || b.textIndent < -MAX_INDENT) return false;
+  if (b.alpha < MIN_ALPHA) return false;
+  return b.contrast === undefined || b.contrast >= MIN_CONTRAST;
+}
+
 /** Cheap pre-filter run before reading layout-dependent innerText. */
 export function mightContainPasteInstruction(text: string): boolean {
   return RE_PASTE.test(text);

@@ -24,6 +24,16 @@ export const OFFICIAL_LOGIN_DOMAINS = [
   'youtube.com',
 ];
 
+/**
+ * Parts of those domains where customers publish their own pages (storage and static sites,
+ * virtual machines, site builders). A sign-in page there is not the provider's.
+ */
+const CUSTOMER_CONTENT = ['core.windows.net', 'cloudapp.azure.com', 'sites.google.com'];
+
+const under = (host: string, d: string) => host === d || host.endsWith(`.${d}`);
+
+/** `extra` (the organisation's own list) always counts; the built-in list not for customer content. */
 export function isOfficialHost(host: string, extra: readonly string[]): boolean {
-  return [...OFFICIAL_LOGIN_DOMAINS, ...extra].some((d) => host === d || host.endsWith(`.${d}`));
+  if (extra.some((d) => under(host, d))) return true;
+  return OFFICIAL_LOGIN_DOMAINS.some((d) => under(host, d)) && !CUSTOMER_CONTENT.some((d) => under(host, d));
 }

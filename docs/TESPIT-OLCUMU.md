@@ -13,10 +13,10 @@ kaldığını doğrular; oranları `[corpus]` satırlarında yazar. CI'da her de
 
 ## Set
 
-- `phish/` (22): Microsoft 365 ve Google klonları (TR/EN), resmî logoyu dışarıdan çeken klon,
+- `phish/` (25): Microsoft 365 ve Google klonları (TR/EN), resmî logoyu dışarıdan çeken klon,
   OneDrive ve Adobe PDF paylaşım tuzakları, Outlook Web App, sesli mesaj tuzağı, AiTM vekil
   sayfaları, e-Devlet, banka internet şube, SMS kodu, PTT gümrük, HGS, kargo adresi, çekiliş.
-- `benign/` (33): sahte sayfalara en çok benzeyen normal sayfalar: kendi giriş formunun yanında
+- `benign/` (35): sahte sayfalara en çok benzeyen normal sayfalar: kendi giriş formunun yanında
   "Google ile giriş" düğmeleri, reCAPTCHA notu, mağaza rozetleri, alt bilgide iş ortağı yazısı,
   "Sign in with Google" anlatan belge, banka taksit listesi olan ödeme sayfası, haberler.
 
@@ -59,11 +59,41 @@ Düzeltme:
   da işaretlemesini taşımalı, belge tuzağı kurmalı veya metinde Microsoft/Google hesabıyla oturum
   açmayı istemelidir. `passwd`, "enter password", "to continue to" gibi genel işaretler çıkarıldı.
 - Şirket içi Outlook: formu `/owa/auth.owa` adresine gönderen sayfa gerçek sayılır; başka yere
-  gönderen kopya yakalanır.
+  gönderen kopya yakalanır. (10.12.2026'da sıkılaştırıldı, aşağıya bakın.)
 - Türk markaları: bankaların grup alan adları ve Amazon ülke siteleri resmî listeye eklendi. Ana
   makinede marka harflerinin geçmesi tek başına yetmez. Başlığı markanın kendi sayfası gibi
   okunmayan (forum, haber, şikâyet) ve yalnızca parola soran sayfada tüm işaretler aranır.
 - Microsoft ulusal bulut ve Entra External ID alan adları resmî giriş listesine eklendi.
+
+## Sonuç (10.12.2026): önceden özel izlenen kaçırmalar kapatıldı
+
+Sete 3 sahte ve 2 normal sayfa eklendi (toplam 25 sahte, 35 normal). Sonuç: yakalama 25/25,
+yanlış alarm 0/35.
+
+- **Markası yalnızca logo olan kopya.** Hiçbir kelimede ve öznitelikte marka geçmeyen, markayı
+  yalnızca çizilmiş ya da resim olarak gösteren giriş sayfası artık yakalanır. Microsoft ve Google
+  işaretleri dört rengiyle tanınır (`apps/extension/src/content/brand-logo.ts`): sayfa içi SVG'nin
+  boya öznitelikleri ve sayfanın kendi yüklediği resimlerin pikselleri cihazda okunur, ağ çağrısı
+  yapılmaz. İşaret parola kutusunun üstünde olmalıdır; bağlantı, düğme, gezinme ve alt bilgideki
+  işaretler ile "… ile giriş" kutuları marka iddiası sayılmaz.
+- **Şirket içi Outlook.** Form yalnızca `/owa/auth.owa` yoluna gönderdiği için değil, aynı ana
+  makineye gönderdiği **ve** dönüş adresi (`destination`) de aynı ana makine olduğu için gerçek
+  sayılır. Başka sunucuya gönderen ya da kopyalandığı sunucunun dönüş adresini taşıyan kopya
+  yakalanır.
+- **Müşterilerin kendi sayfalarını yayımladığı sağlayıcı alanları** (`*.core.windows.net`,
+  `*.cloudapp.azure.com`, `sites.google.com`) artık resmî giriş alanı sayılmaz; oradaki bir giriş
+  sayfası sağlayıcının değildir. Kurumun kendi listesine eklediği alan adı yine geçerlidir.
+- **Türk markaları.** Amazon'un barındırma alanları (`amazonaws.com`, `amazoncognito.com`) resmî
+  listeden çıkarıldı: orada herkes sayfa açabilir. Platformun kendi adı marka iddiası sayılmaz, ama
+  alt alan adındaki marka sayılır. Ana makinesi bir markayı kendi başına kelime olarak yazan sayfa
+  (gündelik kelime olan "garanti", "aras", "getir", "ziraat" dışında) kart, kimlik no ya da SMS kodu
+  istiyorsa sayfada ikinci bir işaret aranmaz. Giriş sayfası selamlamalarından oluşan başlık
+  ("Sayın Müşterimiz …") markanın kendi sayfası gibi okunur.
+- **Resmî alan adları canlı doğrulandı (10.12.2026).** Listedeki 76 alan adının her biri için
+  bankanın ana sitesinden bağlantı, yönlendirme, sertifikadaki kuruluş adı ya da BDDK / TÖDEB
+  listesi arandı; 75'i doğrulandı, yanlış çıkan olmadı. `suratkargo.com.tr` yalnızca sitenin kendi
+  beyanına dayanıyor. Eklendi: `ykyatirim.com.tr`, `dhlecommerce.com.tr` (MNG Kargo'nun yeni adı),
+  `denizyatirim.com`, `amazon.ie`, `amazon.co.za`, `amazon.cn`.
 
 ## Sınırlar
 

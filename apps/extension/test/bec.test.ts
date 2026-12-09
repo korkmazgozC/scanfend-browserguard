@@ -28,6 +28,13 @@ describe('BEC text signals', () => {
     'Banka bilgilerimiz güncellendi.',
     'Please note that our account details have changed.',
     'Kindly update your records: new IBAN below.',
+    // The same announcement without the word "changed".
+    'Ödemelerinizi bundan sonra aşağıdaki hesaba yapınız.',
+    'Bu tarihten itibaren ödemeler şu IBAN numarasına yapılacaktır.',
+    'Eski hesabımızı kullanmayınız.',
+    'From now on, please send all payments to the account below.',
+    'Payments should going forward be made to this IBAN.',
+    'Our previous account is no longer in use.',
   ])('change language: %s', (text) => {
     expect(textSignals(text).change).toBe(true);
   });
@@ -46,6 +53,10 @@ describe('BEC text signals', () => {
     'Your account information was updated successfully.',
     'Please renew account subscription before the end of the month.',
     'Yeni hesap dönemi için fiyat listemiz ektedir.',
+    'Ödemenizi aldık, teşekkür ederiz. Bundan sonra faturalar e-posta ile gönderilecektir.',
+    'Eski hesap ekstreleriniz arşivde durmaktadır.',
+    'From now on invoices are sent by email.',
+    'Your previous account statement is attached.',
   ])('no change language: %s', (text) => {
     expect(textSignals(text).change).toBe(false);
   });
@@ -71,6 +82,9 @@ describe('BEC score', () => {
   it('reason picks the most specific explanation', () => {
     expect(becReason({ ...none, lookalike: true, change: true })).toBe('lookalike');
     expect(becReason({ ...none, change: true })).toBe('change');
+    expect(becReason({ ...none, sibling: true, unknown: true })).toBe('sibling');
+    expect(becScore({ ...none, sibling: true, unknown: true })).toBeGreaterThanOrEqual(BEC_THRESHOLD);
+    expect(becScore({ ...none, unknown: true, urgent: true })).toBeLessThan(BEC_THRESHOLD);
     expect(becReason({ ...none, unknown: true, urgent: true, freemail: true })).toBe('generic');
   });
 });

@@ -64,18 +64,26 @@ async function fingerprint(key: CryptoKey, p: Parsed): Promise<Fingerprint> {
   return { e, n, m };
 }
 
-function verdict(known: Known, fp: Fingerprint): { known: boolean; lookalike: boolean } {
+export interface SenderVerdict {
+  known: boolean;
+  lookalike: boolean;
+  /** New to this device, with the exact name of a remembered domain under another suffix. */
+  sibling?: true;
+}
+
+function verdict(known: Known, fp: Fingerprint): SenderVerdict {
   if (known.some((k) => k.e === fp.e)) return { known: true, lookalike: false };
   // The same name, letter for letter, under another suffix (firma.com / firma.com.tr) is the same
-  // company far more often than a forgery: new to this device, but not a look-alike, and learned
-  // like any other. Entries remembered before this digest existed keep the old behaviour.
-  if (known.some((k) => k.m === fp.m)) return { known: false, lookalike: false };
+  // company far more often than a forgery: new to this device, not a look-alike, and learned like
+  // any other. It is also how a payee is forged, so the first mail from it that carries an IBAN
+  // gets a card. Entries remembered before this digest existed keep the old behaviour.
+  if (known.some((k) => k.m === fp.m)) return { known: false, lookalike: false, sibling: true };
   const neighbors = new Set(known.flatMap((k) => k.n));
   return { known: false, lookalike: fp.n.some((x) => neighbors.has(x)) };
 }
 
 /** Is the sender domain remembered, or a look-alike of a remembered one? */
-export async function checkSenderDomain(raw: string): Promise<{ known: boolean; lookalike: boolean }> {
+export async function checkSenderDomain(raw: string): Promise<SenderVerdict> {
   const p = parse(raw);
   if (!p) return { known: false, lookalike: false };
   const known = (await getItem('becKnown')) ?? [];

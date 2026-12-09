@@ -2,7 +2,7 @@
 // Every primitive used after startup is captured now, so page code that later patches
 // Reflect, RegExp, Blob, Selection, etc. cannot blind or bypass the checks. Wrappers are
 // installed non-writable and non-configurable. No chrome.* APIs exist here.
-import { MAX_HOOK_TEXT, commandVerdict, looksLikeClickfixInstructions, shownOnPage, type RegexTest } from '../shared/clickfix-patterns.js';
+import { MAX_HOOK_TEXT, boxIsReadable, commandVerdict, looksLikeClickfixInstructions, looksLikeHumanCheck, shownOnPage, type RegexTest } from '../shared/clickfix-patterns.js';
 
 /**
  * Where block notifications go. A frame without a URL of its own (about:blank, about:srcdoc,
@@ -72,17 +72,146 @@ function notifyTarget(): Document {
         return '';
       }
     };
+    // What a person can actually read in the window right now. innerText still lists text that
+    // is off screen, transparent, tiny, in the background colour or under another element.
+    const win = window;
+    const createWalker = Document.prototype.createTreeWalker;
+    const nextNode = TreeWalker.prototype.nextNode;
+    const nodeValueGet = getDesc(Node.prototype, 'nodeValue')?.get;
+    const parentElGet = getDesc(Node.prototype, 'parentElement')?.get;
+    const nodeContains = Node.prototype.contains;
+    const getStyle = win.getComputedStyle;
+    const styleValue = CSSStyleDeclaration.prototype.getPropertyValue;
+    const getRect = Element.prototype.getBoundingClientRect;
+    const fromPoint = Document.prototype.elementFromPoint;
+    const innerWGet = getDesc(win, 'innerWidth')?.get;
+    const innerHGet = getDesc(win, 'innerHeight')?.get;
+    const reExec = RegExp.prototype.exec;
+    const toNumber = Number;
+    const MapCtor = Map;
+    const mapGet = Map.prototype.get;
+    const mapSet = Map.prototype.set;
+    const perfNow = Performance.prototype.now;
+    const perf = performance;
+    const now = (): number => apply(perfNow, perf, []) as number;
+    // Computed colours are serialised as rgb(r, g, b) or rgba(r, g, b, a).
+    const RE_RGB = /^rgb\((\d{1,3}), (\d{1,3}), (\d{1,3})\)$/;
+    const RE_RGBA = /^rgba\((\d{1,3}), (\d{1,3}), (\d{1,3}), ([\d.]{1,12})\)$/;
+    const MAX_NODES = 40_000;
+    const BUDGET_MS = 300;
+    type Rgba = readonly [number, number, number, number];
+    const colour = (v: string): Rgba | undefined => {
+      const m = (apply(reExec, RE_RGB, [v]) ?? apply(reExec, RE_RGBA, [v])) as RegExpExecArray | null;
+      if (m === null) return undefined;
+      const a = m[4] === undefined ? 1 : toNumber(m[4]);
+      return [toNumber(m[1]), toNumber(m[2]), toNumber(m[3]), a];
+    };
+    const css = (el: Element, name: string): string => apply(styleValue, apply(getStyle, win, [el]) as CSSStyleDeclaration, [name]) as string;
+    const px = (v: string): number => {
+      const n = parseFloat(v);
+      return n === n ? n : 0;
+    };
+    const parentOf = (n: Node): Element | null => (parentElGet ? (apply(parentElGet, n, []) as Element | null) : null);
+    const diff = (a: number, b: number): number => (a > b ? a - b : b - a);
+
+    /** Undefined means the budget ran out: the caller treats the command as not shown. */
+    const readableText = (): string | undefined => {
+      const body = bodyGet ? (apply(bodyGet, ownDoc, []) as HTMLElement | null) : null;
+      if (!body || !nodeValueGet || !innerWGet || !innerHGet) return '';
+      const vw = apply(innerWGet, win, []) as number;
+      const vh = apply(innerHGet, win, []) as number;
+      const started = now();
+      // Box facts are inherited: an element inside a hidden, faded or collapsed box is not shown.
+      const boxes = new MapCtor<Element, boolean>();
+      const boxShown = (el: Element, depth: number): boolean => {
+        const known = apply(mapGet, boxes, [el]) as boolean | undefined;
+        if (known !== undefined) return known;
+        let ok = true;
+        const up = parentOf(el);
+        if (up !== null && depth < 60 && !boxShown(up, depth + 1)) ok = false;
+        if (ok) {
+          if (css(el, 'display') === 'none' || css(el, 'content-visibility') === 'hidden' || px(css(el, 'opacity')) < 0.25) ok = false;
+          else if (css(el, 'overflow-x') !== 'visible' || css(el, 'overflow-y') !== 'visible' || css(el, 'clip-path') !== 'none') {
+            const r = apply(getRect, el, []) as DOMRect;
+            if (r.width < 3 || r.height < 3 || css(el, 'clip-path') !== 'none') ok = false;
+          }
+        }
+        apply(mapSet, boxes, [el, ok]);
+        return ok;
+      };
+      const background = (el: Element): Rgba | undefined => {
+        let at: Element | null = el;
+        for (let i = 0; at !== null && i < 60; i++) {
+          if (css(at, 'background-image') !== 'none') return undefined;
+          const c = colour(css(at, 'background-color'));
+          if (c === undefined) return undefined;
+          if (c[3] >= 0.5) return c;
+          at = parentOf(at);
+        }
+        return [255, 255, 255, 1];
+      };
+      const texts = new MapCtor<Element, boolean>();
+      const textShown = (el: Element): boolean => {
+        const known = apply(mapGet, texts, [el]) as boolean | undefined;
+        if (known !== undefined) return known;
+        let ok = false;
+        const r = apply(getRect, el, []) as DOMRect;
+        const visibility = css(el, 'visibility');
+        if (visibility === 'visible' && boxShown(el, 0)) {
+          const fg = colour(css(el, 'color'));
+          const bg = fg === undefined ? undefined : background(el);
+          const contrast = fg === undefined || bg === undefined ? undefined : Math.max(diff(fg[0], bg[0]), diff(fg[1], bg[1]), diff(fg[2], bg[2]));
+          ok = boxIsReadable({
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+            viewportWidth: vw,
+            viewportHeight: vh,
+            fontSize: px(css(el, 'font-size')),
+            textIndent: px(css(el, 'text-indent')),
+            contrast,
+            alpha: fg === undefined ? 1 : fg[3],
+          });
+          if (ok) {
+            // Something else drawn over the middle of the visible part hides it as well.
+            const x = (Math.max(r.left, 0) + Math.min(r.right, vw)) / 2;
+            const y = (Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2;
+            const hit = apply(fromPoint, ownDoc, [x, y]) as Element | null;
+            if (hit !== null && hit !== el && !(apply(nodeContains, el, [hit]) as boolean) && !(apply(nodeContains, hit, [el]) as boolean)) ok = false;
+          }
+        }
+        apply(mapSet, texts, [el, ok]);
+        return ok;
+      };
+      const walker = apply(createWalker, ownDoc, [body, 4]) as TreeWalker; // NodeFilter.SHOW_TEXT
+      let out = '';
+      for (let i = 0; i < MAX_NODES; i++) {
+        const node = apply(nextNode, walker, []) as Node | null;
+        if (node === null) return out;
+        if ((i & 63) === 63 && now() - started > BUDGET_MS) return undefined;
+        const el = parentOf(node);
+        if (el !== null && textShown(el)) out += `${(apply(nodeValueGet, node, []) as string | null) ?? ''}`;
+      }
+      return undefined;
+    };
     /**
      * Attack hallmarks are always stopped. A download-and-run command is what real installers
-     * look like, so it is stopped only when the page does not show it to the user, or when the
-     * page walks the user through pasting it into the Run dialog.
+     * look like, so it is stopped only when the user cannot read it in the window, or when the
+     * page asks for a human check or walks the user through pasting it into the Run dialog.
      */
     const bad = (s: string): boolean => {
       const verdict = commandVerdict(s, test);
       if (verdict === 'none') return false;
       if (verdict === 'strong') return true;
-      const shown = pageText();
-      return !shownOnPage(s, shown, find) || looksLikeClickfixInstructions(shown, test);
+      const all = pageText();
+      if (!shownOnPage(s, all, find) || looksLikeClickfixInstructions(all, test) || looksLikeHumanCheck(all, test)) return true;
+      try {
+        const readable = readableText();
+        return readable === undefined || !shownOnPage(s, readable, find);
+      } catch {
+        return false; // fail open: the page printed the command and measuring it failed
+      }
     };
     const lock = (target: object, name: string, value: unknown): void => {
       const d = getDesc(target, name);

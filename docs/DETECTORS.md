@@ -85,8 +85,11 @@ ile doğrulanmalı (fixture'a konmaz, tek seferlik manuel kontrol).
   `xox[abposr]-`, `AIza` + 35, `[sr]k_live_`, `sk-` + 20+, JWT (`eyJ….eyJ….…`).
 - Parolalı adres: `şema://kullanıcı:parola@…` (adresin tamamı).
 - Açık anahtar (`ssh-ed25519`, `ssh-rsa`, `BEGIN PUBLIC KEY`) ve sertifika **yakalanmaz**.
-- Belgelerdeki yer tutucular **yakalanmaz**: parolası `password`, `<password>`, `${DB_PASS}`,
-  `{{password}}`, `xxx`, `***`, `changeme` olan adresler ve `…EXAMPLE` ile biten örnek erişim anahtarı.
+- Belgelerdeki yer tutucular **yakalanmaz**: parolası `<password>`, `${DB_PASS}`, `{{password}}`,
+  `xxx`, `***` olan adresler ve `…EXAMPLE` ile biten örnek erişim anahtarı. Parolası `password`,
+  `secret`, `changeme` gibi bir kelime olan adres yalnızca sunucu adı gerçek olamayacaksa yer
+  tutucudur (`db`, `localhost`, `127.0.0.1`, `db.example.com`, `pg.internal`, `<host>`,
+  `your-cluster…`); gerçek bir sunucu adında (`db.firma.com.tr`, `10.0.4.12`) yakalanır.
 - Gizli bilginin içindeki rakamlar ve e-posta biçimli parçalar diğer türlere sayılmaz.
 - Varsayılan eylem `warn`; bu türden önce kaydedilmiş politikalarda da `warn` (`configuredAction`).
 

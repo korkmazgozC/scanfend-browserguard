@@ -205,7 +205,7 @@ test.describe('ClickFix and ordinary copying', () => {
   const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
   test('an install command printed on the page, and text that only names PowerShell, can be copied', async ({ page, context }) => {
-    await serve(context, 'docs.sbg-test.com', `<h1>Install</h1><pre><code>&gt; irm https://get.scoop.sh\n  | iex</code></pre><button id="copy">Copy</button><button id="plain">Copy steps</button>`);
+    await serve(context, 'docs.sbg-test.com', `<h1>Install</h1><pre><code>&gt; <span>irm</span> <span>https://get.</span><span>scoop.sh</span>\n  | iex</code></pre><button id="copy">Copy</button><button id="plain">Copy steps</button>`);
     await page.goto('https://docs.sbg-test.com/');
     await page.click('#copy');
     await expect.poll(() => clip(page)).toBe(CHAIN);
@@ -223,6 +223,26 @@ test.describe('ClickFix and ordinary copying', () => {
       await page.click('#copy');
       await expect.poll(() => cardShown(page)).toBe(1);
       expect(await clip(page)).toBe('before');
+    }
+  });
+  test('a command the page prints where nobody can read it is not shown', async ({ page, context }) => {
+    const hidden: Record<string, string> = {
+      offscreen: `<pre style="position:absolute;left:-9999px">${CHAIN}</pre>`,
+      transparent: `<pre style="opacity:0.01">${CHAIN}</pre>`,
+      samecolour: `<pre style="color:#fff;background:#fff">${CHAIN}</pre>`,
+      tiny: `<pre style="font-size:1px">${CHAIN}</pre>`,
+      clipped: `<div style="width:1px;height:1px;overflow:hidden"><pre>${CHAIN}</pre></div>`,
+      covered: `<div style="position:relative"><pre>${CHAIN}</pre><div style="position:absolute;inset:0;background:#fff"></div></div>`,
+      farbelow: `<div style="height:6000px"></div><pre>${CHAIN}</pre>`,
+      humancheck: `<p>Verify you are human</p><pre>${CHAIN}</pre>`,
+    };
+    for (const [name, body] of Object.entries(hidden)) {
+      await serve(context, `${name}.sbg-test.com`, `<h1>Checking your browser</h1><button id="copy">Continue</button><button id="plain">x</button>${body}`);
+      await page.goto(`https://${name}.sbg-test.com/`);
+      await page.evaluate(() => navigator.clipboard.writeText('before'));
+      await page.click('#copy');
+      await expect.poll(() => cardShown(page), { message: name }).toBe(1);
+      expect(await clip(page), name).toBe('before');
     }
   });
 });
@@ -330,6 +350,24 @@ test.describe('Phishing', () => {
 
   test('the same page on the real Microsoft host is not flagged', async ({ page }) => {
     await page.goto('https://login.microsoftonline.com/');
+    await page.waitForTimeout(3000);
+    expect(await cardShown(page)).toBe(0);
+  });
+
+  test('a sign-in page whose brand is only a logo image is flagged; the same logo inside a provider button is not', async ({ page, context }) => {
+    const logo = '<svg xmlns="http://www.w3.org/2000/svg" width="108" height="24"><rect width="11" height="11" fill="#F25022"/><rect x="12" width="11" height="11" fill="#7FBA00"/><rect y="12" width="11" height="11" fill="#00A4EF"/><rect x="12" y="12" width="11" height="11" fill="#FFB900"/></svg>';
+    const form = '<form action="x.php" method="post"><input type="email" name="email"><input type="password" name="password"><button type="submit">Next</button></form>';
+    const serve = (host: string, body: string) =>
+      context.route(`https://${host}/**`, (r) =>
+        r.request().url().endsWith('/assets/1.svg')
+          ? r.fulfill({ status: 200, contentType: 'image/svg+xml', body: logo })
+          : r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Account</title></head><body>${body}</body></html>` }),
+      );
+    await serve('logo-only.sbg-test.com', `<img src="/assets/1.svg" alt="">${form}`);
+    await serve('logo-button.sbg-test.com', `<button type="button"><img src="/assets/1.svg" alt=""> Continue</button>${form}`);
+    await page.goto('https://logo-only.sbg-test.com/');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.goto('https://logo-button.sbg-test.com/');
     await page.waitForTimeout(3000);
     expect(await cardShown(page)).toBe(0);
   });
@@ -446,6 +484,26 @@ test.describe('Password reuse', () => {
     const inFrame = page.frameLocator('#fr').locator('#p');
     await inFrame.pressSequentially(pw);
     await expect(inFrame).toHaveValue('', { timeout: 10_000 });
+  });
+
+  test('a password field inside a closed shadow root is protected too', async ({ page, context }) => {
+    const pw = 'Kurumsal-Sifre-2026!';
+    await page.goto('https://login.microsoftonline.com/');
+    await page.fill('#i0116', 'user@example.com');
+    await page.fill('#i0118', pw);
+    await page.click('#idSIButton9');
+    await page.waitForTimeout(2000);
+
+    const body =
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Portal</title></head><body><div id="host"></div>' +
+      '<script>const r = document.getElementById("host").attachShadow({ mode: "closed" }); const i = document.createElement("input"); i.type = "password"; r.append(i); window.field = i;</script></body></html>';
+    await context.route('https://closed.sbg-test.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }));
+    await page.goto('https://closed.sbg-test.com/');
+    const value = () => page.evaluate(() => (window as unknown as { field: HTMLInputElement }).field.value);
+    await page.evaluate(() => (window as unknown as { field: HTMLInputElement }).field.focus());
+    await page.keyboard.type(pw);
+    await expect.poll(() => cardShown(page), { timeout: 10_000 }).toBe(1); // the reuse card: the field was seen
+    expect(await value()).toBe('');
   });
 
   test('Enter pressed before the check is ready still submits a clean password', async ({ page, context }) => {

@@ -17,7 +17,7 @@ export function pageVerdict(doc: Document, host: string, policy: Policy): PageVe
   // ADR-0020: the genuine page on this host is an AiTM proxy; checked before look-alikes.
   const proxied = detectProxiedLogin(collectBootScripts(doc), collectLoginFields(doc));
   if (proxied) return { kind: 'aitm', brand: proxied };
-  if (scoreLookalike(collectSignals(doc)) >= PHISHING_THRESHOLD) return { kind: 'lookalike' };
+  if (scoreLookalike(collectSignals(doc, host)) >= PHISHING_THRESHOLD) return { kind: 'lookalike' };
   const tr = collectTrSignals(doc, host); // ADR-0010: Turkish brands
   const match = tr ? matchTrBrand(tr) : undefined;
   return match ? { kind: 'tr', match } : undefined;

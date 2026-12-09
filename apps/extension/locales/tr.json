@@ -88,6 +88,10 @@
     "message": "Gönderenin alan adı ($DOMAIN$), daha önce yazıştığınız bir alan adına benziyor ama aynı değil. Bu e-postadaki IBAN'a ödeme yapmadan önce karşı tarafı bildiğiniz bir telefon numarasından arayıp teyit edin.",
     "placeholders": { "domain": { "content": "$1" } }
   },
+  "bec_body_sibling": {
+    "message": "Gönderenin alan adı ($DOMAIN$), daha önce yazıştığınız bir alan adıyla aynı adı taşıyor ama uzantısı farklı ve bu adresten ilk kez IBAN geliyor. Aynı şirketin başka bir adresi olabilir; dolandırıcılar da böyle adresler alır. Ödeme yapmadan önce karşı tarafı bildiğiniz bir telefon numarasından arayıp teyit edin.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
   "bec_body_generic": { "message": "Bu e-posta, tanımadığınız bir göndericiden IBAN içeriyor ve acele ettiriyor. Ödeme yapmadan önce karşı tarafı bildiğiniz bir telefon numarasından arayıp teyit edin." },
   "bec_copy_title": { "message": "Bu IBAN'ı teyit edin" },
   "bec_copy_body": { "message": "Kopyaladığınız IBAN şüpheli bir e-postadan geliyor. Ödeme yapmadan önce karşı tarafı bildiğiniz bir telefon numarasından arayıp teyit edin." },

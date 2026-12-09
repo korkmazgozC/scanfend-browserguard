@@ -18,8 +18,12 @@ const RE_URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/
 // What documentation prints in place of a secret: the provider's sample access key, and a
 // connection string whose password is a placeholder ("password", "<password>", "${DB_PASS}").
 const RE_DOC_SAMPLE_KEY = /^A[KS]IA[A-Z0-9]{9}EXAMPLE$/;
-const RE_PLACEHOLDER_PASSWORD =
-  /^[^:]{1,22}:\/\/[^:]{1,64}:(?:<[^>@]{1,40}>|\$\{[^}@]{1,40}\}|\{\{?[^}@]{1,40}\}?\}|\[[^\]@]{1,40}\]|%[A-Za-z_]{1,40}%|(?:your[_-]?)?(?:password|passwd|pass|pwd|secret|parola|sifre|şifre)|x{3,}|\*{3,}|changeme|example)@/i;
+// A marker in place of the password is a placeholder wherever it points.
+const RE_PLACEHOLDER_PASSWORD = /^[^:]{1,22}:\/\/[^:]{1,64}:(?:<[^>@]{1,40}>|\$\{[^}@]{1,40}\}|\{\{?[^}@]{1,40}\}?\}|\[[^\]@]{1,40}\]|%[A-Za-z_]{1,40}%|x{3,}|\*{3,})@/i;
+// The word "password" is one only next to a host no real server has: a bare service name, the
+// local machine, a documentation domain or a placeholder. On a real host it is a (weak) password.
+const RE_PLACEHOLDER_WORD =
+  /^[^:]{1,22}:\/\/[^:]{1,64}:(?:(?:your[_-]?)?(?:password|passwd|pass|pwd|secret|parola|sifre|şifre)|changeme|example)@(?:[^./:\s]{1,64}(?:[:/]|$)|127\.0\.0\.1(?:[:/]|$)|(?:[^/:\s]{1,200}\.)?(?:example\.(?:com|net|org)|example|test|local|localhost|invalid|internal)(?:[:/]|$)|[^/\s]{0,200}(?:[<{$]|your|host|server))/i;
 
 export interface Span {
   start: number;
@@ -53,7 +57,7 @@ export function findSecrets(text: string): Span[] {
     if (!RE_DOC_SAMPLE_KEY.test(m[0])) spans.push({ start: m.index, end: m.index + m[0].length });
   }
   for (const m of text.matchAll(RE_URL_CREDENTIALS)) {
-    if (!RE_PLACEHOLDER_PASSWORD.test(m[0])) spans.push({ start: m.index, end: m.index + m[0].length });
+    if (!RE_PLACEHOLDER_PASSWORD.test(m[0]) && !RE_PLACEHOLDER_WORD.test(m[0])) spans.push({ start: m.index, end: m.index + m[0].length });
   }
 
   // A token inside a key block (or a JWT inside a URL) is the same secret: keep the outer span.

@@ -19,10 +19,11 @@ describe('sender memory', () => {
     expect(await checkSenderDomain('tedarikcl.com.tr')).toEqual({ known: false, lookalike: true });
   });
 
-  it('the same name under another suffix is new, not a look-alike, and is learned', async () => {
+  it('the same name under another suffix is new, not a look-alike, marked as a sibling, and is learned', async () => {
     await learnSenderDomains(['firma.com.tr']);
-    expect(await checkSenderDomain('firma.com')).toEqual({ known: false, lookalike: false });
-    expect(await checkSenderDomain('firma.de')).toEqual({ known: false, lookalike: false });
+    expect(await checkSenderDomain('firma.com')).toEqual({ known: false, lookalike: false, sibling: true });
+    expect(await checkSenderDomain('firma.de')).toEqual({ known: false, lookalike: false, sibling: true });
+    expect(await checkSenderDomain('baskafirma.com')).toEqual({ known: false, lookalike: false });
     await learnSenderDomains(['firma.com']);
     expect(await checkSenderDomain('firma.com')).toEqual({ known: true, lookalike: false });
   });

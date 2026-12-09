@@ -72,6 +72,8 @@ function schedulePhishingCheck(host: string, policyReady: Promise<void>): void {
     void policyReady.then(() => {
       run();
       setTimeout(run, 2500); // SPA login pages render late
+      // Logos are judged by their pixels, which exist only once the images have loaded.
+      if (document.readyState !== 'complete') window.addEventListener('load', run, { once: true });
       guard('phishing_watch', watch);
     });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });

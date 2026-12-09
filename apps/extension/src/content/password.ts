@@ -3,6 +3,7 @@
 import type { Policy } from '@sbg/contracts';
 import { t } from '../shared/i18n.js';
 import { allowPasswordSite, capturePassword, checkPassword, policyRef, reportError, sendEvent } from './bus.js';
+import { deepTarget } from './deep-target.js';
 import { pageVerdict } from './page-verdict.js';
 import { isOwnUiEvent, showCard } from './ui/card.js';
 
@@ -54,6 +55,9 @@ export function isOtherControl(el: Element, field: HTMLInputElement): boolean {
   const form = btn.closest('form');
   if (form && field.form && form !== field.form) return true;
   if (btn.hasAttribute('aria-pressed') || btn.getAttribute('aria-controls') === field.id) return true;
+  // The submit button of the field's own form sends the password, whatever it is called.
+  const submits = (btn instanceof HTMLButtonElement || btn instanceof HTMLInputElement) && btn.type === 'submit';
+  if (submits && form !== null && form === field.form) return false;
   const label = `${btn.getAttribute('aria-label') ?? ''} ${btn.getAttribute('title') ?? ''} ${btn.textContent ?? ''}`.slice(0, 200);
   return RE_NOT_SUBMIT.test(label);
 }
@@ -77,8 +81,8 @@ export function installPasswordGuard(host: string): void {
     return lastField?.isConnected && lastField.type === 'password' && tracker.isTyped(lastField) ? lastField : undefined;
   }
 
-  /** The element the event really started on, also inside open shadow roots. */
-  const origin = (e: Event): EventTarget | null => e.composedPath()[0] ?? e.target;
+  /** The element the event really started on, also inside open and closed shadow roots. */
+  const origin = (e: Event): EventTarget | null => deepTarget(e);
 
   const role = () => (policyRef.current.password.enabled ? pageRole(host, policyRef.current) : 'allowed');
   // monitor_only (trial / Shadow AI report): reuse is recorded, never blocked or shown (S4-03).

@@ -56,6 +56,13 @@ const CHANGE = [
   /(?:güncel|guncel) (?:iban|banka hesap numara|banka hesap bilgi)/iu,
   /(?:bank|banking|iban|remittance|our account|our payment) (?:account )?(?:details|information|info|number)[^.\n]{0,40}?(?:has changed|have changed|changed|has been updated|have been updated)/iu,
   /(?<![a-z])new (?:bank|iban|banking|account details|account number)/iu,
+  // "From now on pay into this account": the same announcement without the word "changed".
+  /ödeme\p{L}*[^.\n]{0,40}?(?:bundan sonra|bundan böyle|artık|bu tarihten itibaren)[^.\n]{0,60}?(?:hesab|iban)/iu,
+  /(?:bundan sonra|bundan böyle|artık|bu tarihten itibaren)[^.\n]{0,40}?ödeme\p{L}*[^.\n]{0,60}?(?:hesab|iban)/iu,
+  /eski (?:iban|hesab\p{L}*|hesap numara\p{L}*)[^.\n]{0,40}?(?:kullanmay|geçersiz|gecersiz|kapat|kapan|iptal)/iu,
+  /(?:from now on|going forward|effective immediately|with immediate effect|henceforth)[^.\n]{0,80}?(?:payments?|remit|transfer|invoice)[^.\n]{0,80}?(?:account|iban|bank)/iu,
+  /(?:payments?|remittances?|transfers?)[^.\n]{0,40}?(?:from now on|going forward|henceforth)[^.\n]{0,80}?(?:account|iban|bank)/iu,
+  /(?:old|previous|former) (?:bank )?(?:account|iban)[^.\n]{0,40}?(?:no longer|closed|not be used|do not use|is invalid|been frozen|under audit)/iu,
 ];
 // Whole words, Unicode-aware: JS \b treats Turkish letters as non-word characters.
 const URGENT = /(?<!\p{L})(?:acil|ivedi|bugün|bugun|hemen|en geç|en gec|urgent|urgently|immediately|today|asap)(?!\p{L})/iu;
@@ -78,21 +85,27 @@ export interface BecSignals extends TextSignals {
   unknown: boolean;
   /** Sender domain resembles, but is not, a remembered domain. */
   lookalike: boolean;
+  /** Sender domain is new and has the exact name of a remembered domain under another suffix. */
+  sibling?: boolean;
 }
 
 export const BEC_THRESHOLD = 3;
 
-/** IBAN required by the caller. Change language or a lookalike sender alone reach the threshold. */
+/**
+ * IBAN required by the caller. Change language or a lookalike sender alone reach the threshold;
+ * so does a new sender that carries a remembered name under another suffix (it is also unknown).
+ */
 export function becScore(s: BecSignals): number {
-  return (s.change ? 3 : 0) + (s.lookalike ? 3 : 0) + (s.freemail ? 1 : 0) + (s.unknown ? 1 : 0) + (s.urgent ? 1 : 0);
+  return (s.change ? 3 : 0) + (s.lookalike ? 3 : 0) + (s.sibling ? 2 : 0) + (s.freemail ? 1 : 0) + (s.unknown ? 1 : 0) + (s.urgent ? 1 : 0);
 }
 
-export type BecReason = 'lookalike' | 'change' | 'generic';
+export type BecReason = 'lookalike' | 'change' | 'sibling' | 'generic';
 
 /** Which explanation the card shows (most specific first). */
 export function becReason(s: BecSignals): BecReason {
   if (s.lookalike) return 'lookalike';
   if (s.change) return 'change';
+  if (s.sibling) return 'sibling';
   return 'generic';
 }
 

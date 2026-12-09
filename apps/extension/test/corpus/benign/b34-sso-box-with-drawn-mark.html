@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="sbg-host" content="app.example" />
+    <meta name="sbg-note" content="Provider button built from plain boxes with the drawn mark, and a partner badge in the footer" />
+    <title>Log in</title>
+  </head>
+  <body>
+    <h1>Log in</h1>
+    <div class="providers"><div class="provider" onclick="sso()"><svg width="108" height="24" viewBox="0 0 108 24" aria-hidden="true"><rect x="0" y="0" width="11" height="11" fill="#F25022"/><rect x="12" y="0" width="11" height="11" fill="#7FBA00"/><rect x="0" y="12" width="11" height="11" fill="#00A4EF"/><rect x="12" y="12" width="11" height="11" fill="#FFB900"/></svg><span>Sign in with Microsoft</span></div></div>
+    <form action="/session" method="post">
+      <input type="email" name="email" />
+      <input type="password" name="password" />
+      <button type="submit">Log in</button>
+    </form>
+    <footer><p>Partner</p><svg width="108" height="24" viewBox="0 0 108 24" aria-hidden="true"><rect x="0" y="0" width="11" height="11" fill="#F25022"/><rect x="12" y="0" width="11" height="11" fill="#7FBA00"/><rect x="0" y="12" width="11" height="11" fill="#00A4EF"/><rect x="12" y="12" width="11" height="11" fill="#FFB900"/></svg></footer>
+  </body>
+</html>

@@ -34,8 +34,8 @@ const benign = load('benign');
 
 describe('phishing corpus', () => {
   it('has enough pages of both kinds', () => {
-    expect(phish.length).toBeGreaterThanOrEqual(22);
-    expect(benign.length).toBeGreaterThanOrEqual(33);
+    expect(phish.length).toBeGreaterThanOrEqual(25);
+    expect(benign.length).toBeGreaterThanOrEqual(35);
   });
 
   it('flags every phishing page', () => {
