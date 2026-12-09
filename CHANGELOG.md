@@ -8,10 +8,15 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Added
 
+- Server: optional national malicious-domain list (ADR-0029). With `SBG_INTEL_TR_NATIONAL=true` in `infra/.env` the new `intel` service fetches the domain list of T.C. Siber Güvenlik Başkanlığı (formerly USOM) once a day over HTTPS, and devices receive the newest entries (default: the last 180 days, at most 45,000) through the existing blocklist endpoint. Off by default; the extension is unchanged and never contacts the source; only a date filter leaves the server. A tenant's own entries are always kept; `gov.tr` names, common sign-in providers, the server's own host, each tenant's identity-provider hosts, bare registry suffixes and bare hosting platforms are never blocked by this list. An operator that serves the list to other organisations should read the source's terms first (see the ADR). Migration 0016.
 - Extension, Turkish brands: logos are recognised by their shape. Pictures above the sensitive field are reduced on the device to a 16×16 brightness grid and compared with the grids of official logos (e-Devlet, İş Bankası, Garanti BBVA, Akbank, Yapı Kredi, VakıfBank, PTT, Yurtiçi Kargo, Aras Kargo, Hepsiburada); only the grids ship, nothing is fetched. A bank or public service logo above the field, with the wording of these scams, warns even when the brand is in neither the title nor the host; cargo and marketplace logos only support a name; two brands' logos (a checkout that lists banks) count for nobody.
 - Releases: every release file carries signed build provenance (SLSA, GitHub artifact attestations). `gh attestation verify <file> --repo korkmazgozC/scanfend-browserguard` shows that a download was built by the CI workflow from this repository at that tag.
 - Extension (managed): the settings page shows what this browser sent to the organisation's server: the latest 200 events exactly as sent, and those still waiting (ADR-0028). The list is kept on the device, is readable only by the extension's own pages and cannot be switched off by the organisation. No new permission, network call or event field.
 - Server: installation with the organisation's own TLS certificate, for servers the internet cannot reach (ADR-0027). `infra/setup.sh --tls-cert <chain.pem> --tls-key <key.pem>` checks the files (the key belongs to the certificate, the name matches, not expired), installs them readable by root only and verifies that the server presents them. The same command renews. Let's Encrypt stays the default. The server still needs outbound access to download images during installation and to reach Google or Microsoft for console sign-in.
+
+### Changed
+
+- API: the policy carries the real blocklist version, so extensions download the blocklist only when it changes instead of on every policy poll. After the upgrade every device fetches its policy once more.
 
 ## [0.8.5] - 2026-12-10
 

@@ -48,6 +48,7 @@ describe('migrations', () => {
       'device_auth_lookup',
       'enroll_lookup',
       'events_assign_ingest_seq',
+      'intel_replace_tr_national',
       'siem_due_tenants',
       'tenant_erase',
     ]);

@@ -429,6 +429,23 @@ veya yönetici, iki adımlı doğrulamayla). Sunucuda operatörün yapacakları:
 | `http_redirect` | Webhook adresi yönlendiriyor (ör. http→https, sonda `/`) | Son adresi doğrudan girin; yönlendirmeler izlenmez |
 | `http_client_error` | 401/403/404: imza veya yol hatalı | Anahtarı SIEM'e yeniden girin, adresi kontrol edin |
 
+## 10a. Ulusal zararlı bağlantı listesi (sunucu tarafı, isteğe bağlı)
+
+Sunucu, T.C. Siber Güvenlik Başkanlığı'nın zararlı alan adı listesini günde bir kez çekip
+cihazlara giden engel listesine ekleyebilir (ADR-0029). Varsayılan kapalıdır; eklentide veya
+yönetilen yapılandırmada değişiklik gerekmez.
+
+| Değişken (`infra/.env`) | Varsayılan | Anlamı |
+| --- | --- | --- |
+| `SBG_INTEL_TR_NATIONAL` | `false` | `true`: `intel` servisi listeyi çeker |
+| `SBG_INTEL_TR_WINDOW_DAYS` | `180` | En yeni kaç günün kayıtları (1–365); en fazla 45.000 alan adı |
+
+Güvenlik duvarı: sunucudan `siberguvenlik.gov.tr` adresine 443/tcp çıkışı. Açma, kapatma, log
+satırları ve hata kodları: `infra/README.md` "Ulusal zararlı bağlantı listesi". Sınırlar:
+listenin tamamı (yaklaşık 485.000 kayıt) cihaza sığmaz, yalnızca en yeniler gider; liste hatalı
+kayıt içerebilir ve kurum bazında istisna yoktur; kişisel kullanım modu bu listeyi almaz;
+listeyi başka kurumlara sunacak işletmeciler için kullanım koşulları notu ADR-0029 §1'dedir.
+
 ## 11. Bir kurumu (kiracıyı) silme
 
 KVKK silme talebi veya sözleşmenin sona ermesi durumunda bir kurumun **tüm** verisi sunucudan

@@ -16,6 +16,7 @@ async function main(): Promise<void> {
     store: new PgStore(pool),
     secretKey: config.secretKey,
     trustProxyHops: config.trustProxyHops,
+    ownHosts: config.ownHosts,
     ...(config.console !== null
       ? {
           console: {

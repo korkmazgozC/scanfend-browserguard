@@ -16,6 +16,7 @@ import { SESSION_COOKIE, STATE_COOKIE, hashSessionToken, newSessionToken, readCo
 import { OpenIdService } from '../../src/auth/oidc.js';
 import { CliError, parseCommand, runCommand, type Command } from '../../src/cli/admin.js';
 import { PgConsoleStore } from '../../src/db/console-store.js';
+import { PgIntelStore } from '../../src/db/intel-store.js';
 import { PgManageStore } from '../../src/db/manage-store.js';
 import { PgSiemStore } from '../../src/db/siem-store.js';
 import { createPool } from '../../src/db/pool.js';
@@ -24,6 +25,7 @@ import { createWithTenant, type WithTenant } from '../../src/db/with-tenant.js';
 import { sealSecret } from '../../src/lib/secret-box.js';
 import { hashEnrollmentToken } from '../../src/routes/enroll.js';
 import { buildServer } from '../../src/server.js';
+import { refreshNationalList } from '../../src/intel/worker.js';
 import { deriveSiemKey, openWebhookSecret } from '../../src/siem/secret.js';
 import type { DeliveryResult, Transports } from '../../src/siem/transport.js';
 import { deliverTenant } from '../../src/siem/worker.js';
@@ -2111,6 +2113,128 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       const admins = listed.json<{ admins: { email: string; provider: string; self: boolean }[] }>().admins;
       expect(admins.map((a) => a.email).sort()).toEqual(['admin@mgmt-api-a.example', 'invitee@mgmt.example']);
       expect(admins.find((a) => a.self)?.provider).toBe('other');
+    });
+  });
+
+  describe('national blocklist against PostgreSQL (ADR-0029)', () => {
+    let store: PgIntelStore;
+    let pg_: PgStore;
+    let T: Tenant;
+    const day = (n: number): string => new Date(Date.UTC(2026, 10, n, 12)).toISOString();
+    const feed = (names: string[]): { domain: string; listedAt: string }[] => names.map((domain, i) => ({ domain, listedAt: day(28 - i) }));
+    const national = async (): Promise<string[]> =>
+      (await owner.query<{ domain: string }>("SELECT domain FROM global_blocklist_domains WHERE source = 'tr-national' ORDER BY listed_at DESC, domain")).rows.map((r) => r.domain);
+    const blocklist = async (t: Tenant): Promise<{ status: number; etag: string; domains: string[] }> => {
+      const res = await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', deviceId: t.deviceId, secret: t.deviceSecret });
+      return { status: res.statusCode, etag: String(res.headers.etag), domains: res.json<{ domains: string[] }>().domains };
+    };
+
+    beforeAll(async () => {
+      store = new PgIntelStore(appPool);
+      pg_ = new PgStore(appPool);
+      T = await seedTenant('intel');
+    });
+
+    afterAll(async () => {
+      // Leave the global list as the other suites expect it.
+      await owner.query("DELETE FROM global_blocklist_domains WHERE source IS NOT NULL OR domain <> 'global.example'");
+    });
+
+    it('sbg_app cannot write the global table directly, only through the replace function', async () => {
+      await expect(appPool.query("INSERT INTO global_blocklist_domains (domain) VALUES ('direct.example')")).rejects.toThrow(/permission denied/);
+      await expect(appPool.query("INSERT INTO global_blocklist_domains (domain, source) VALUES ('direct.example', 'tr-national')")).rejects.toThrow(/permission denied/);
+      await expect(appPool.query("UPDATE global_blocklist_domains SET domain = 'x.example'")).rejects.toThrow(/permission denied/);
+      await expect(appPool.query('DELETE FROM global_blocklist_domains')).rejects.toThrow(/permission denied/);
+      await expect(appPool.query('TRUNCATE global_blocklist_domains')).rejects.toThrow(/permission denied/);
+      const grants = await owner.query<{ privilege_type: string }>(
+        "SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee = 'sbg_app' AND table_name = 'global_blocklist_domains'",
+      );
+      expect(grants.rows.map((r) => r.privilege_type)).toEqual(['SELECT']);
+      const fn = await owner.query<{ prosecdef: boolean; public_exec: boolean }>(
+        "SELECT prosecdef, has_function_privilege('public', oid, 'EXECUTE') AS public_exec FROM pg_proc WHERE proname = 'intel_replace_tr_national'",
+      );
+      expect(fn.rows).toEqual([{ prosecdef: true, public_exec: false }]);
+    });
+
+    it('replaces only the national rows; hand-made rows stay and win on a duplicate', async () => {
+      expect(await store.replaceTrNational(feed(['n1.example', 'n2.example', 'global.example', 'n2.example']))).toBe(2);
+      expect(await national()).toEqual(['n1.example', 'n2.example']);
+      expect(await store.replaceTrNational(feed(['n3.example', 'n2.example']))).toBe(2);
+      expect(await national()).toEqual(['n3.example', 'n2.example']);
+      const hand = await owner.query<{ domain: string; source: string | null }>('SELECT domain, source FROM global_blocklist_domains WHERE source IS NULL');
+      expect(hand.rows).toEqual([{ domain: 'global.example', source: null }]);
+      expect(await store.status()).toMatchObject({ domains: 2, refreshedAt: expect.any(String) });
+    });
+
+    it('a rejected replace leaves the previous list untouched (one transaction)', async () => {
+      const before = await national();
+      // The table CHECK refuses the second entry after the old rows were already deleted in the same call.
+      await expect(store.replaceTrNational([{ domain: 'fine.example', listedAt: day(1) }, { domain: 'Not A Host', listedAt: day(1) }])).rejects.toThrow();
+      await expect(store.replaceTrNational([{ domain: 'nodot', listedAt: day(1) }])).rejects.toThrow();
+      await expect(appPool.query("SELECT intel_replace_tr_national(ARRAY['a.example','b.example'], ARRAY[now()])")).rejects.toThrow();
+      await expect(
+        appPool.query("SELECT intel_replace_tr_national(array_agg('d' || g || '.example'), array_agg(now())) FROM generate_series(1, 50001) g"),
+      ).rejects.toThrow();
+      expect(await national()).toEqual(before);
+      // NULL input does nothing at all (STRICT).
+      await appPool.query('SELECT intel_replace_tr_national(NULL, NULL)');
+      expect(await national()).toEqual(before);
+    });
+
+    it('a refresh with a failing feed keeps the stored list; a good one replaces it', async () => {
+      const before = await national();
+      const deps = { store, windowDays: 180, protectedHosts: ['guard.example.test'], now: () => Date.UTC(2026, 11, 10), pause: async () => undefined, log: () => undefined };
+      const failed = await refreshNationalList({ ...deps, fetchPage: async () => ({ ok: false, code: 'timeout' }) });
+      expect(failed).toEqual({ ok: false, code: 'timeout' });
+      expect(await national()).toEqual(before);
+      const body = JSON.stringify({
+        page: 0,
+        pageCount: 1,
+        models: [
+          { url: 'fresh.example', type: 'domain', date: '2026-12-09 10:00:00' },
+          { url: 'guard.example.test', type: 'domain', date: '2026-12-09 10:00:00' },
+          { url: 'https://x.example/a', type: 'domain', date: '2026-12-09 10:00:00' },
+        ],
+      });
+      expect(await refreshNationalList({ ...deps, fetchPage: async () => ({ ok: true, body }) })).toEqual({ ok: true, domains: 1, pages: 1 });
+      expect(await national()).toEqual(['fresh.example']);
+    });
+
+    it('tenant entries come first and survive when the global list is larger than the limit', async () => {
+      await owner.query("INSERT INTO blocklist_domains (tenant_id, domain) VALUES ($1, 'zz-own.example'), ($1, 'n5.example')", [T.id]);
+      await store.replaceTrNational(feed(['n1.example', 'n2.example', 'n3.example', 'n4.example', 'n5.example', 'n6.example']));
+      // Own: intel-only, n5, zz-own (3). Room for 2: the hand-made row first, then the newest national one.
+      expect(await pg_.getBlocklist(T.id, 5)).toEqual({ tenant: ['intel-only.example', 'n5.example', 'zz-own.example'], global: ['global.example', 'n1.example'] });
+      expect(await pg_.getBlocklist(T.id, 3)).toEqual({ tenant: ['intel-only.example', 'n5.example', 'zz-own.example'], global: [] });
+      expect(await pg_.getBlocklist(T.id, 2)).toEqual({ tenant: ['intel-only.example', 'n5.example'], global: [] });
+      const all = await pg_.getBlocklist(T.id, 50_000);
+      expect(all.global).toEqual(['global.example', 'n1.example', 'n2.example', 'n3.example', 'n4.example', 'n6.example']);
+      // Another tenant gets the same global rows and none of T's own.
+      expect((await blocklist(B)).domains).toEqual(['beta-only.example', 'global.example', 'n1.example', 'n2.example', 'n3.example', 'n4.example', 'n5.example', 'n6.example']);
+    });
+
+    it('the version is stable across identical refreshes and changes with the content', async () => {
+      const list = feed(['n1.example', 'n2.example', 'n3.example']);
+      await store.replaceTrNational(list);
+      const first = await blocklist(T);
+      expect(first.domains).toEqual(['global.example', 'intel-only.example', 'n1.example', 'n2.example', 'n3.example', 'n5.example', 'zz-own.example']);
+      await store.replaceTrNational([...list].reverse());
+      const second = await blocklist(T);
+      expect(second.etag).toBe(first.etag);
+      const cached = await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', deviceId: T.deviceId, secret: T.deviceSecret, headers: { 'if-none-match': first.etag } });
+      expect(cached.statusCode).toBe(304);
+      const policy = await signedInject(app, { method: 'GET', url: '/api/v1/policy', deviceId: T.deviceId, secret: T.deviceSecret });
+      expect(`"${policy.json().policy.phishing.blocklistVersion}"`).toBe(first.etag);
+      await store.replaceTrNational(feed(['n1.example', 'n2.example']));
+      expect((await blocklist(T)).etag).not.toBe(first.etag);
+    });
+
+    it('a stored entry for a protected host is not handed out', async () => {
+      await owner.query("INSERT INTO global_blocklist_domains (domain, source, listed_at) VALUES ('accounts.google.com', 'tr-national', now()), ('nvi.gov.tr', 'tr-national', now())");
+      const got = await blocklist(T);
+      expect(got.domains).not.toContain('accounts.google.com');
+      expect(got.domains).not.toContain('nvi.gov.tr');
+      expect(got.domains).toContain('n1.example');
     });
   });
 });

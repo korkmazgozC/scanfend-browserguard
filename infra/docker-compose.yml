@@ -113,6 +113,31 @@ services:
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
 
+  # National malicious-address list (ADR-0029), OFF unless SBG_INTEL_TR_NATIONAL=true in infra/.env.
+  # When on: once a day one outbound request series, HTTPS GET to siberguvenlik.gov.tr only (the
+  # address is fixed in the code), and the result replaces the national rows of the global
+  # blocklist. When off the process idles: no database connection, no network call.
+  # Connects as sbg_app (SELECT on the table + one narrow replace function); holds no key at all.
+  intel:
+    image: sbg-api:local
+    command: ['node', 'dist/intel.js']
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    environment:
+      SBG_INTEL_TR_NATIONAL: ${SBG_INTEL_TR_NATIONAL:-false}
+      SBG_INTEL_TR_WINDOW_DAYS: ${SBG_INTEL_TR_WINDOW_DAYS:-}
+      DATABASE_URL: postgres://sbg_app:${SBG_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-sbg}
+      # This server's own name is never taken from the list.
+      SBG_PUBLIC_URL: https://${SBG_DOMAIN}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal, egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
   api:
     build:
       context: ..

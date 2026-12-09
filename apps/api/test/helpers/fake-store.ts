@@ -2,7 +2,7 @@
 // "tenant only from the device row" rule: every method is keyed by the tenant id it is given.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Event } from '@sbg/contracts';
-import type { DeviceAuthRecord, EnrollOutcome, EnrollmentMatch, NewDevice, Store } from '../../src/db/store.js';
+import type { BlocklistParts, DeviceAuthRecord, EnrollOutcome, EnrollmentMatch, NewDevice, Store } from '../../src/db/store.js';
 import { sealSecret } from '../../src/lib/secret-box.js';
 
 export class FakeStore implements Store {
@@ -12,6 +12,7 @@ export class FakeStore implements Store {
   readonly events = new Map<string, { tenantId: string; event: Event }>();
   readonly blocklists = new Map<string, string[]>();
   globalBlocklist: string[] = [];
+  blocklistReads = 0;
   /** ADR-0014: tenants whose plan refuses new devices (the real check is in PgStore). */
   readonly refuseEnroll = new Map<string, 'seat_limit_reached' | 'plan_expired'>();
 
@@ -78,8 +79,11 @@ export class FakeStore implements Store {
     return n;
   }
 
-  async getBlocklist(tenantId: string, limit: number): Promise<string[]> {
-    const all = new Set([...(this.blocklists.get(tenantId) ?? []), ...this.globalBlocklist]);
-    return [...all].sort().slice(0, limit);
+  async getBlocklist(tenantId: string, limit: number): Promise<BlocklistParts> {
+    this.blocklistReads += 1;
+    const tenant = [...new Set(this.blocklists.get(tenantId) ?? [])].sort().slice(0, limit);
+    // globalBlocklist is kept in the order the real store returns it (newest first).
+    const global = [...new Set(this.globalBlocklist)].filter((d) => !tenant.includes(d)).slice(0, Math.max(limit - tenant.length, 0));
+    return { tenant, global };
   }
 }

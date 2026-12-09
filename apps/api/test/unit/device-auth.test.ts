@@ -29,7 +29,7 @@ describe('device HMAC authentication', () => {
   it('accepts a correctly signed GET', async () => {
     const res = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ policy: DEFAULT_POLICY });
+    expect(res.json()).toMatchObject({ policy: { ...DEFAULT_POLICY, phishing: { enabled: true, blocklistVersion: expect.any(String) } } });
   });
 
   it('accepts a correctly signed POST and ignores the query string in the canonical path', async () => {

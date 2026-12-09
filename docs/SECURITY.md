@@ -53,6 +53,8 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 | DoS | Dev metin ile dedektörü kilitlemek / dolgu ile DLP'yi atlatmak | DLP metnin tamamını 5 MB'a kadar tarar (~35 ms); üstünde politika `dlp.oversize` karar verir (varsayılan `block`, `mask` hiçbir zaman); regex'ler doğrusal (ReDoS testi) |
 | Info disclosure / EoP | Yöneticinin SIEM hedefini iç ağa veya meta veri adresine (SSRF) yönlendirmesi | Ad bir kez çözülür, her adres denetlenir, bağlantı adrese sabitlenir; özel aralıklar yalnızca operatör ayarıyla; meta veri her zaman reddedilir; yalnızca hata kodu döner (ADR-0021) |
 | Info disclosure | SIEM'e gönderilen veri | Yalnızca `SiemEvent` şeması (olay özeti, cihaz kimliği, kullanıcı e-postası); tatbikat olayları gönderilmez; açma/değiştirme/anahtar yenileme denetim kaydında |
+| Tampering / DoS | Üçüncü taraf engel listesindeki hatalı veya kötü niyetli bir kaydın kurumu kimlik sağlayıcısından veya sunucudan koparması (ADR-0029) | Yalnızca düz alan adı kabul edilir; `gov.tr`, sabit kimlik sağlayıcı listesi, sunucunun kendi adı, kurumun `idpDomains` adları ve bunları kapsayan üst adlar genel listeden hiçbir zaman engellenmez (yazarken ve cihaza verirken iki kez süzülür); kurumun kendi kayıtları kesilmez; liste varsayılan kapalı |
+| Info disclosure | Ulusal liste çekilirken sunucudan veri sızması (ADR-0029) | İstek yalnızca sabit parametreler, sayfa numarası ve tarih taşır; kiracı, cihaz, kullanıcı verisi yok; adres kodda sabit, yönlendirme izlenmez; yanıt gövdesi loglanmaz |
 | DoS | Olay yağmuru | Cihaz 60 istek/dk, toplu 200 olay, gövde 256 KB |
 | EoP | `viewer` rolünün politika değiştirmesi | Her konsol ucunda RBAC; rol başına yetki testi |
 | Info disclosure | MSSP üyelik sorgusuyla başka kimliklerin veya kiracıların listelenmesi | `console_memberships` yalnızca canlı oturum özeti alır, kimliği oturumdan türetir; serbest kimlik/kiracı parametresi yok; MSSP uçları kiracı kimliği döndürmez (ADR-0023). Yalnızca Dağıtım sayfası oturumun **kendi** kiracı kimliğini owner/admin'e gösterir (yönetilen politikada zaten dağıtılan, gizli olmayan değer; ADR-0024) |
@@ -77,14 +79,27 @@ ve zararlı sürüm tüm kullanıcılarına otomatik dağıldı. Kontroller:
 - Konsoldan üretilen kayıt jetonu (ADR-0024) yalnızca oluşturma yanıtında döner; istek logu yöntem,
   sorgusuz yol ve korelasyon kimliğinden ibarettir, yanıt gövdesi loglanmaz. Denetim kaydında
   yalnızca jeton kimliği, yönetici işlemlerinde yalnızca yönetici kimliği ve rol (e-posta değil).
-- **Sunucudan dışarı bağlantılar** yalnızca şunlardır: OIDC sağlayıcıları (API) ve SIEM aktarımı
-  (ADR-0021; `siem` servisi ve konsoldaki test düğmesi için API). SIEM hedefi bir kez çözülür,
+- **Sunucudan dışarı bağlantılar** yalnızca şunlardır: OIDC sağlayıcıları (API), SIEM aktarımı
+  (ADR-0021; `siem` servisi ve konsoldaki test düğmesi için API) ve, işletmeci açarsa, ulusal
+  zararlı bağlantı listesi (ADR-0029; `intel` servisi, aşağıda). SIEM hedefi bir kez çözülür,
   dönen her adres genel tekil yayın adresi olmalıdır (geri döngü, RFC 1918, bağlantı yerel, CGNAT,
   ULA, çok noktaya yayın, belirtilmemiş ve meta veri adresleri reddedilir; özel aralıklar yalnızca
   `SIEM_ALLOW_PRIVATE_NETWORKS=true` ile), bağlantı çözülen adrese sabitlenir (DNS rebinding yok),
   yalnızca TLS 1.2+ ve sertifika doğrulaması açık, yönlendirme izlenmez, 10 sn zaman aşımı.
   Hata metni saklanmaz ve loglanmaz, yalnızca sabit kod. `siem` servisi sahip (BYPASSRLS) değil
   `sbg_app` kimliğiyle çalışır. Webhook HMAC anahtarı AES-256-GCM mühürlü saklanır, bir kez gösterilir.
+- **Ulusal zararlı bağlantı listesi (ADR-0029), varsayılan kapalı.** `SBG_INTEL_TR_NATIONAL=true`
+  ile `intel` servisi günde bir kez T.C. Siber Güvenlik Başkanlığı'nın listesini çeker:
+  `GET https://siberguvenlik.gov.tr/api/address/index` (yalnızca `type=domain`, sayfa ve tarih
+  süzgeci). Giden istekte kiracı, cihaz veya kullanıcı verisi yoktur; `User-Agent` yalnızca ürün
+  adıdır. Adres yapılandırılamaz. Yalnızca HTTPS, TLS 1.2+, sertifika doğrulaması açık; ad bir
+  kez çözülür, özel/ayrılmış adres reddedilir, bağlantı çözülen adrese sabitlenir; yönlendirme
+  izlenmez; 30 sn zaman aşımı, sayfa başına 8 MiB, en fazla 12 sayfa ve 45.000 kayıt. Yanıt Zod
+  ile ayrıştırılır, düz alan adı olmayan her kayıt atılır, gövde ve kayıtlar loglanmaz. Liste tek
+  işlemde değiştirilir; hata halinde önceki liste kalır. Servis `sbg_app` ile bağlanır (tabloda
+  yalnızca SELECT + tek dar işlev), `SBG_SECRET_KEY` taşımaz. Eklenti değişmez: cihazlar listeyi
+  kendi sunucularından alır. Sınırlar: liste üçüncü taraf verisidir ve hata içerebilir; yalnızca
+  en yeni kayıtlar (varsayılan 180 gün) sığar; kişisel kullanım modu bu listeyi almaz.
 
 ## 5. KVKK
 

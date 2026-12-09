@@ -289,7 +289,8 @@ describe('API routes (in-memory store)', () => {
     it('returns the default policy and honours If-None-Match with 304', async () => {
       const first = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
       const body = first.json<{ etag: string; policy: unknown }>();
-      expect(body.policy).toEqual(DEFAULT_POLICY);
+      // phishing.blocklistVersion is filled in by the server (ADR-0029): the version of the (empty) list.
+      expect(body.policy).toEqual({ ...DEFAULT_POLICY, phishing: { ...DEFAULT_POLICY.phishing, blocklistVersion: expect.stringMatching(/^[0-9a-f]{32}$/) } });
       expect(first.headers.etag).toBe(`"${body.etag}"`);
       const quoted = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, headers: { 'if-none-match': `"${body.etag}"` } });
       expect(quoted.statusCode).toBe(304);
@@ -327,6 +328,44 @@ describe('API routes (in-memory store)', () => {
       expect(body.version).toMatch(/^[0-9a-f]{32}$/);
       const again = await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', ...device, headers: { 'if-none-match': `"${body.version}"` } });
       expect(again.statusCode).toBe(304);
+    });
+  });
+
+  describe('blocklist version in the policy (ADR-0029)', () => {
+    it('the policy carries the version of the list the device would receive, so an unchanged list is not fetched again', async () => {
+      store.blocklists.set(TENANT, ['evil.example']);
+      store.globalBlocklist = ['national.example'];
+      store.policies.set(TENANT, { ...DEFAULT_POLICY, version: 4, phishing: { enabled: true, blocklistVersion: 'stored-value' } });
+      const list = (await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', ...device })).json<{ version: string; domains: string[] }>();
+      expect(list.domains).toEqual(['evil.example', 'national.example']);
+      const policy = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
+      expect(policy.json().policy.phishing.blocklistVersion).toBe(list.version);
+      const again = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, headers: { 'if-none-match': String(policy.headers.etag) } });
+      expect(again.statusCode).toBe(304);
+    });
+
+    it('a changed list changes the policy etag once the device has fetched it', async () => {
+      const before = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device });
+      store.globalBlocklist = ['national.example'];
+      const list = (await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', ...device })).json<{ version: string }>();
+      const after = await signedInject(app, { method: 'GET', url: '/api/v1/policy', ...device, headers: { 'if-none-match': String(before.headers.etag) } });
+      expect(after.statusCode).toBe(200);
+      expect(after.json().policy.phishing.blocklistVersion).toBe(list.version);
+    });
+
+    it("global entries never block a protected host; another tenant's entries and policy do not leak in", async () => {
+      const other = randomUUID();
+      store.blocklists.set(other, ['other-tenant.example']);
+      store.policies.set(other, { ...DEFAULT_POLICY, password: { ...DEFAULT_POLICY.password, idpDomains: ['evil.example'] } });
+      store.policies.set(TENANT, { ...DEFAULT_POLICY, password: { ...DEFAULT_POLICY.password, idpDomains: ['sso.corp.example'] } });
+      store.globalBlocklist = ['evil.example', 'login.microsoftonline.com', 'sso.corp.example', 'corp.example', 'nvi.gov.tr'];
+      const res = await signedInject(app, { method: 'GET', url: '/api/v1/intel/blocklist', ...device });
+      expect(res.json().domains).toEqual(['evil.example']);
+    });
+
+    it('requires device authentication', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/intel/blocklist' });
+      expect(res.statusCode).toBe(401);
     });
   });
 

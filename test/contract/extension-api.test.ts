@@ -39,7 +39,8 @@ describe('extension transport ↔ API', () => {
     const creds = { ...res, apiBaseUrl: base, tenantId: TENANT };
 
     const p1 = await fetchPolicy(creds);
-    expect(p1).toMatchObject({ status: 'ok', policy: DEFAULT_POLICY });
+    // phishing.blocklistVersion is filled in by the server (ADR-0029).
+    expect(p1).toMatchObject({ status: 'ok', policy: { ...DEFAULT_POLICY, phishing: { enabled: true, blocklistVersion: expect.any(String) } } });
     if (p1.status !== 'ok') throw new Error('unreachable');
     expect(await fetchPolicy(creds, p1.etag)).toEqual({ status: 'not_modified' });
 
@@ -51,7 +52,10 @@ describe('extension transport ↔ API', () => {
     });
     expect([...store.events.values()].filter((e) => e.tenantId === TENANT)).toHaveLength(2);
 
-    expect((await fetchBlocklist(creds)).domains).toContain('phish.example.org');
+    const list = await fetchBlocklist(creds);
+    expect(list.domains).toContain('phish.example.org');
+    // The extension fetches the list again only when this differs from its stored copy.
+    expect(p1.policy.phishing.blocklistVersion).toBe(list.version);
   });
 
   it('rejects a wrong device secret', async () => {

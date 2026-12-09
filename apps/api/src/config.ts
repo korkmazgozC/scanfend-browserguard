@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { OidcProviderConfig } from './auth/oidc.js';
+import { hostOfUrl } from './intel/hostname.js';
 
 const Env = z.object({
   DATABASE_URL: z.string().min(1),
@@ -34,6 +35,8 @@ export interface Config {
   logLevel: string;
   /** ADR-0021: SIEM targets may be private addresses (SIEM_ALLOW_PRIVATE_NETWORKS=true). */
   siemAllowPrivateNetworks: boolean;
+  /** Host of SBG_PUBLIC_URL; never blocked through the global blocklist (ADR-0029). */
+  ownHosts: string[];
   /** null when the console is disabled (no public URL or no OIDC provider configured). */
   console: { publicOrigin: string; providers: OidcProviderConfig[] } | null;
 }
@@ -72,6 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxyHops: e.TRUST_PROXY_HOPS,
     logLevel: e.LOG_LEVEL,
     siemAllowPrivateNetworks: e.SIEM_ALLOW_PRIVATE_NETWORKS === 'true',
+    ownHosts: [hostOfUrl(e.SBG_PUBLIC_URL)].filter((h): h is string => h !== null),
     console: consoleConfig(e),
   };
 }

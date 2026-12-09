@@ -271,5 +271,12 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     e2e testi; sayfa setinde yanlış alarm 0. Sürüm dosyaları `actions/attest-build-provenance` ile
     imzalı kaynak kanıtı taşır.
   - Açık: kaynak kanıtı ilk kez bir sonraki sürüm etiketiyle üretilecek ve o zaman doğrulanacak.
+- [x] **F2-25 Ulusal zararlı bağlantı listesi** (ADR-0029; kullanıcı onayı 2026-12-10)
+  - Kabul: varsayılan kapalı; açıldığında `intel` servisi listeyi günde bir kez sabit adresten
+    çeker, yalnızca düz alan adlarını alır, "asla engellenmez" kuralını yazarken ve cihaza verirken
+    uygular; kurumun kendi kayıtları her zaman kalır; hata olursa eski liste kalır; politika gerçek
+    liste sürümünü taşır. Birim ve PostgreSQL entegrasyon testleri. Göç 0016.
+  - Açık: compose servisinin canlı sunucuda denenmesi; gerçek tarayıcıda on binlerce kayıtla ölçüm;
+    konsolda liste durumu.
 
 Diğer: bağımsız pentest.

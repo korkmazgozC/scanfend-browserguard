@@ -34,9 +34,10 @@ apps/
   api/
     src/routes/       enroll.ts policy.ts events.ts intel.ts console/*.ts
     src/auth/         device.ts oidc.ts rbac.ts
-    src/db/           pool.ts with-tenant.ts siem-store.ts
+    src/db/           pool.ts with-tenant.ts siem-store.ts intel-store.ts
     src/siem/         format.ts (CEF, RFC 5424/5425, imza) address.ts (SSRF) transport.ts worker.ts (ADR-0021)
-    src/cli/          admin.ts maintenance.ts siem.ts (dist/siem.js, `siem` servisi)
+    src/intel/        hostname.ts (alan adı denetimi, asla engellenmez) feed.ts (ulusal liste istemcisi) worker.ts blocklist.ts (cihaza giden liste) (ADR-0029)
+    src/cli/          admin.ts maintenance.ts siem.ts (dist/siem.js, `siem` servisi) intel.ts (dist/intel.js, `intel` servisi)
   console/            React + Vite
 packages/
   detectors-tr/       tckn.ts vkn.ts iban.ts card.ts bulk.ts scan.ts index.ts
@@ -140,9 +141,9 @@ sayfa başlığı, DOM parçası.
 | Uç | Kimlik | Açıklama |
 | --- | --- | --- |
 | `POST /api/v1/enroll` | enrollmentToken | `{tenantId, enrollmentToken, deviceInfo}` → `{deviceId, deviceSecret}`; plan reddederse 403 `seat_limit_reached` / `plan_expired` (ADR-0014) |
-| `GET /api/v1/policy` | cihaz | Güncel politika + `etag`; `If-None-Match` destekler |
+| `GET /api/v1/policy` | cihaz | Güncel politika + `etag`; `If-None-Match` destekler. `phishing.blocklistVersion` sunucuda doldurulur: cihazın o an alacağı engel listesinin sürümü (ADR-0029); eklenti listeyi yalnızca bu değer değişince indirir |
 | `POST /api/v1/events` | cihaz | `EventBatch`; 200 olaya kadar; cihaz başı 60 istek/dk. Zarf katıdır (400); olaylar tek tek doğrulanır, geçersiz olan kaydedilmeden atlanır, `counts` içindeki bilinmeyen veri türü anahtarları düşürülür (yeni eklenti, eski sunucu). Yanıt: `{ accepted, stored, rejected }` |
-| `GET /api/v1/intel/blocklist` | cihaz | Kiracıya özel + genel engel listesi, sürümlü |
+| `GET /api/v1/intel/blocklist` | cihaz | Engel listesi, en fazla 50.000 alan adı: önce kurumun kendi kayıtlarının tamamı, kalan yere genel liste (elle eklenenler, sonra ulusal liste en yeniden eskiye; ADR-0029). Alfabetik sıralı; sürüm = içerik özeti |
 | `/api/v1/console/*` | OIDC oturumu + RBAC | Konsol uçları |
 | `GET /api/v1/console/devices?health=&limit=&afterRevoked=&afterTs=&afterId=` | `devices:read` | Cihaz listesi + sağlık (`active` < 15 dk, `quiet` < 72 sa, `stale`, `revoked`), kiracı geneli özet. Sayfalı (keyset): sıra iptal edilmemişler önce, en uzun süredir görülmeyen önce, sonra kimlik; `limit` varsayılan 100, en fazla 500; yanıttaki `next` bir sonraki sayfanın imlecidir, son sayfada `null` |
 | `GET /api/v1/console/reports/kvkk.pdf?from=&to=&lang=` | `compliance:read` (owner, admin) | KVKK uyum kanıt paketi (ADR-0012): teknik tedbirler, dönemdeki politika değişiklikleri ve değiştiren yönetici e-postası, `audit_log_verify()` sonucu, olay sayıları, cihaz kapsaması; varsayılan 30 gün, en fazla 90; `report.download` denetim kaydı |
@@ -217,6 +218,11 @@ siem_settings(tenant_id, webhook_enabled, webhook_url, webhook_secret_enc, syslo
 --   üyelikleri (admin_id, tenant_id, tenant_name, role); kimlik oturumdan türetilir, serbest parametre yok
 -- admin_login_lookup (0010): bekleyen tüm davetleri bağlar, en son kullanılan üyeliği döndürür
 -- events_tenant_ingest_idx (tenant_id, ingest_seq): SIEM teslim sırası
+blocklist_domains(tenant_id, domain, added_at)   -- kurumun kendi engel kayıtları (RLS)
+global_blocklist_domains(domain, added_at, source, listed_at)   -- tenant_id ve RLS yok; sbg_app yalnızca SELECT
+  -- ADR-0029 (0016): source NULL = elle eklenmiş, 'tr-national' = ulusal zararlı bağlantı listesi; listed_at = beslemedeki tarih
+-- intel_replace_tr_national(alan adları, tarihler): SECURITY DEFINER, EXECUTE sbg_app; yalnızca 'tr-national'
+--   satırlarını tek işlemde değiştirir (en fazla 50.000), diğer satırlara dokunmaz
 ```
 
 ### SIEM teslim çalışanı (ADR-0021, ADR-0026)
@@ -232,6 +238,24 @@ ilerletir. Bekleme süresi yoktur: `ingest_seq` kiracı başına işlem kilidi a
 geç tamamlanan bir kayıt işlemi imlecin gerisinde kalamaz (0015). Hata (teslim veya olay okuması):
 imleç kalır, kod saklanır, 30 sn → 15 dk üstel bekleme. Hedef adresler çözülür,
 iç/ayrılmış adresler reddedilir, bağlantı çözülen adrese sabitlenir (`SIEM_ALLOW_PRIVATE_NETWORKS`).
+
+### Ulusal zararlı bağlantı listesi çalışanı (ADR-0029)
+
+`intel` compose servisi (`node dist/intel.js`, `internal` + `egress`, salt okunur, `cap_drop: ALL`)
+varsayılan olarak kapalıdır ve boşta bekler (veritabanı bağlantısı ve ağ çağrısı yok).
+`SBG_INTEL_TR_NATIONAL=true` ile açılınca başlangıçta ve sonra 24 saatte bir
+`https://siberguvenlik.gov.tr/api/address/index` adresinden (adres kodda sabit) son
+`SBG_INTEL_TR_WINDOW_DAYS` günün (varsayılan 180) `domain` kayıtlarını sayfa sayfa okur: en fazla
+12 sayfa, 45.000 alan adı. Her yanıt Zod ile ayrıştırılır; düz alan adı olmayan kayıtlar ve
+"asla engellenmez" kurallarıyla çakışanlar (`gov.tr`, kimlik sağlayıcılar, sunucunun kendi adı)
+atılır. Sonuç `intel_replace_tr_national()` ile tek işlemde yazılır. Herhangi bir sayfa başarısız
+olursa hiçbir şey yazılmaz, önceki liste kalır, 15 dk → 6 sa üstel bekleme uygulanır. Servis
+`sbg_app` ile bağlanır; sahip kimliği ve `SBG_SECRET_KEY` taşımaz. Giden istekte kiracı veya cihaz
+verisi yoktur. Kişisel kullanım modu (sunucusuz) bu listeyi almaz.
+
+Cihaza giden liste `intel/blocklist.ts` içinde kurulur: kurumun kendi kayıtları hiçbir zaman
+kesilmez; genel kayıtlara "asla engellenmez" süzgeci (ek olarak kurumun `password.idpDomains`
+adları) burada bir kez daha uygulanır.
 
 Uygulama kullanıcısı tablo sahibi değildir (RLS atlanamaz). `with-tenant.ts` her istekte
 `SET LOCAL app.tenant_id` yapan bir işlem sarmalayıcısıdır; başka yoldan sorgu yasak.

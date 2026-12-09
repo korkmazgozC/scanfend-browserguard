@@ -11,6 +11,7 @@ ADR-0002 gereği tüm sistem tek bir sanal sunucuda Docker Compose ile çalış�
 | `maintenance` | Günlük bakım (bölümler, 90 gün saklama), sahip rolüyle | Hayır |
 | `siem-key` | Her açılışta bir kez: SIEM çalışanının anahtarını `SBG_SECRET_KEY`'den türetip `siem_key` birimine yazar, sonra çıkar; ağı yok (ADR-0026) | Hayır |
 | `siem` | SIEM teslim çalışanı, `sbg_app` rolüyle; `SBG_SECRET_KEY` taşımaz | Hayır (yalnızca dışarı çıkış) |
+| `intel` | Ulusal zararlı bağlantı listesi (ADR-0029), **varsayılan kapalı**: kapalıyken boşta bekler, ağa çıkmaz. `sbg_app` rolüyle; `SBG_SECRET_KEY` taşımaz | Hayır (açıkken yalnızca `siberguvenlik.gov.tr:443` çıkışı) |
 
 ## Gereksinimler
 
@@ -180,6 +181,45 @@ docker compose -f infra/docker-compose.yml logs --tail 5 maintenance
 
 ```bash
 docker compose -f infra/docker-compose.yml exec -T postgres psql -U sbg_owner -d sbg -c "SELECT events_maintenance();"
+```
+
+## Ulusal zararlı bağlantı listesi (isteğe bağlı)
+
+T.C. Siber Güvenlik Başkanlığı'nın (eski adıyla USOM) yayımladığı zararlı alan adları, cihazlara
+giden engel listesine eklenebilir. Varsayılan olarak **kapalıdır**. Karar, gönderilen veri ve
+sınırlar: `docs/adr/0029-ulusal-zararli-baglanti-listesi.md`.
+
+Açmak için `infra/.env` dosyasına ekleyin ve servisi yeniden oluşturun:
+
+```bash
+SBG_INTEL_TR_NATIONAL=true
+# SBG_INTEL_TR_WINDOW_DAYS=180   # 1-365; en yeni N gün, en fazla 45.000 alan adı
+docker compose -f infra/docker-compose.yml --env-file infra/.env up -d intel
+docker compose -f infra/docker-compose.yml logs --tail 5 intel
+# 2026-12-10T09:00:07.000Z intel tr-national ok domains=30412 pages=7
+```
+
+- Servis başlarken ve sonra 24 saatte bir `https://siberguvenlik.gov.tr` adresine HTTPS GET
+  yapar; istekte yalnızca tarih süzgeci vardır. Güvenlik duvarında bu adrese 443 çıkışı gerekir.
+- `intel tr-national failed code=…` satırı: çekim başarısız, **önceki liste yerinde kalır**,
+  servis 15 dakikadan başlayıp 6 saate kadar artan aralıklarla yeniden dener. Kodlar:
+  `dns_failed`, `address_blocked`, `connect_failed`, `tls_failed`, `timeout`, `http_redirect`,
+  `http_status`, `too_large`, `invalid_response` (biçim değişmiş), `empty_feed`, `db_failed`.
+- Cihazlar listeyi bir sonraki politika yoklamasında (5 dk) alır; yaklaşık 1 MB, yalnızca liste
+  değiştiğinde yeniden indirilir.
+- `gov.tr` adları, yaygın kimlik sağlayıcılar, bu sunucunun adı ve kurumların politikadaki kimlik
+  sağlayıcı adları bu listeden hiçbir zaman engellenmez. Kurumun kendi kayıtları her zaman önceliklidir.
+- Liste üçüncü taraf verisidir ve hatalı kayıt içerebilir; kurum bazında istisna yoktur.
+- Kullanım koşulları (`https://siberguvenlik.gov.tr/yasal-uyarilar`) içeriğin yazılı izin olmadan
+  yeniden dağıtılmasını kısıtlar. Kendi kurumunuzun cihazları için kullanmak API'nin belgelenen
+  amacıdır; listeyi başka kurumlara sunacaksanız önce Başkanlıktan yazılı izin alın.
+
+Kapatmak: değeri `false` yapıp `up -d intel` çalıştırın. Bu yeni çekimi durdurur, saklı listeyi
+silmez. Listeyi cihazlardan da kaldırmak için:
+
+```bash
+docker compose -f infra/docker-compose.yml exec -T postgres psql -U sbg_owner -d sbg \
+  -c "DELETE FROM global_blocklist_domains WHERE source = 'tr-national';"
 ```
 
 ## Yedekleme

@@ -20,6 +20,7 @@ import { registerConsoleSiem } from './routes/console-siem.js';
 import { reportFontPaths } from './report/fonts.js';
 import { registerEnroll } from './routes/enroll.js';
 import { registerEvents } from './routes/events.js';
+import { BlocklistService } from './intel/blocklist.js';
 import { registerIntel } from './routes/intel.js';
 import { registerPolicy } from './routes/policy.js';
 
@@ -37,6 +38,8 @@ export interface ServerDeps {
   limits?: { eventsPerMinute?: number; enrollPerMinute?: number; enrollTotalPerMinute?: number; consoleLoginPerMinute?: number; reportsPerMinute?: number; mfaAttemptsPer5Min?: number; siemTestsPerMinute?: number; sessionSwitchPerMinute?: number; msspOverviewPerMinute?: number; manageWritesPerMinute?: number };
   /** Admin console API; omitted when no OIDC provider is configured. */
   console?: ConsoleServerDeps;
+  /** Host names of this server; never blocked through the global blocklist (ADR-0029). */
+  ownHosts?: readonly string[];
 }
 
 export interface ConsoleServerDeps {
@@ -127,9 +130,10 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   app.get('/healthz', async () => ({ ok: true }));
   registerEnroll(app, { store: deps.store, secretKey: deps.secretKey, ipLimiter, ipTotalLimiter });
-  registerPolicy(app, { store: deps.store, deviceAuth });
+  const blocklist = new BlocklistService({ store: deps.store, now, ...(deps.ownHosts !== undefined ? { ownHosts: deps.ownHosts } : {}) });
+  registerPolicy(app, { store: deps.store, blocklist, deviceAuth });
   registerEvents(app, { store: deps.store, deviceAuth, deviceLimiter, now });
-  registerIntel(app, { store: deps.store, deviceAuth });
+  registerIntel(app, { store: deps.store, blocklist, deviceAuth });
 
   if (deps.console !== undefined) {
     const c = deps.console;

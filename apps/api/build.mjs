@@ -1,4 +1,4 @@
-// Bundles the API, the migration runner, the operator CLI, the maintenance runner and the SIEM worker into self-contained ESM files for the Docker image
+// Bundles the API, the migration runner, the operator CLI, the maintenance runner, the SIEM worker and the national-list worker into self-contained ESM files for the Docker image
 // (no node_modules needed at runtime). Type checking is done separately by `tsc -b`.
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { inlineUnicodeTrie } from './esbuild-plugins.mjs';
 
 await build({
-  entryPoints: { index: 'src/index.ts', migrate: '../../packages/db/src/migrate.ts', admin: 'src/cli/admin.ts', maintenance: 'src/cli/maintenance.ts', siem: 'src/cli/siem.ts' },
+  entryPoints: { index: 'src/index.ts', migrate: '../../packages/db/src/migrate.ts', admin: 'src/cli/admin.ts', maintenance: 'src/cli/maintenance.ts', siem: 'src/cli/siem.ts', intel: 'src/cli/intel.ts' },
   outdir: 'dist/bundle',
   bundle: true,
   platform: 'node',

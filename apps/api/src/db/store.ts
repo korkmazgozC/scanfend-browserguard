@@ -43,8 +43,16 @@ export interface Store {
   getPolicy(tenantId: string): Promise<unknown>;
   /** Idempotent insert; returns the number of newly stored events. */
   ingestEvents(device: DeviceAuthRecord, events: readonly Event[]): Promise<number>;
-  /** Tenant-specific + global domains, sorted, de-duplicated. */
-  getBlocklist(tenantId: string, limit: number): Promise<string[]>;
+  /**
+   * The tenant's own domains (all of them, up to `limit`) and, for the room that is left, global
+   * domains the tenant does not list itself: hand-curated rows first, then newest first.
+   */
+  getBlocklist(tenantId: string, limit: number): Promise<BlocklistParts>;
+}
+
+export interface BlocklistParts {
+  tenant: string[];
+  global: string[];
 }
 
 /** ai_usage_daily.day is the Europe/Istanbul calendar day of the event ts (Turkey-first product). */
@@ -199,17 +207,25 @@ export class PgStore implements Store {
     });
   }
 
-  async getBlocklist(tenantId: string, limit: number): Promise<string[]> {
+  async getBlocklist(tenantId: string, limit: number): Promise<BlocklistParts> {
     return this.withTenant(tenantId, async (c) => {
-      const res = await c.query<{ domain: string }>(
-        `SELECT domain FROM blocklist_domains WHERE tenant_id = $1
-         UNION
-         SELECT domain FROM global_blocklist_domains
-         ORDER BY 1
-         LIMIT $2`,
+      // One statement, one snapshot: a refresh of the global list is seen entirely or not at all.
+      const res = await c.query<{ domain: string; own: boolean }>(
+        `WITH own AS (
+           SELECT domain FROM blocklist_domains WHERE tenant_id = $1 ORDER BY domain LIMIT $2
+         )
+         SELECT domain, true AS own FROM own
+         UNION ALL
+         (SELECT g.domain, false AS own
+          FROM global_blocklist_domains g
+          WHERE NOT EXISTS (SELECT 1 FROM own o WHERE o.domain = g.domain)
+          ORDER BY (g.source IS NULL) DESC, coalesce(g.listed_at, g.added_at) DESC, g.domain
+          LIMIT greatest($2 - (SELECT count(*) FROM own), 0))`,
         [tenantId, limit],
       );
-      return res.rows.map((r) => r.domain);
+      const parts: BlocklistParts = { tenant: [], global: [] };
+      for (const r of res.rows) (r.own ? parts.tenant : parts.global).push(r.domain);
+      return parts;
     });
   }
 }
