@@ -6,6 +6,8 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-10
+
 ### Fixed
 
 - Extension, ClickFix: a download-and-run command counts as shown on the page only when a person can read it in the window. Text that is off screen, far below, transparent, tiny, in the background colour, clipped or under another element no longer counts, and neither does a command printed next to a "verify you are human" check.
