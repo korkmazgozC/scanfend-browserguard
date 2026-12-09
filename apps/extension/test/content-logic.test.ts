@@ -312,6 +312,8 @@ describe('phishing heuristics', () => {
     );
   });
   it('treats official hosts as official', () => {
+    for (const h of ['login.microsoftonline.us', 'login.partner.microsoftonline.cn', 'contoso.ciamlogin.com']) expect(isOfficialHost(h, [])).toBe(true);
+    expect(isOfficialHost('microsoftonline.us.evil.example', [])).toBe(false);
     expect(isOfficialHost('login.microsoftonline.com', [])).toBe(true);
     expect(isOfficialHost('microsoftonline.com.giris-tr.com', [])).toBe(false);
   });

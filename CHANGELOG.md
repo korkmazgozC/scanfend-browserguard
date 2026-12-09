@@ -8,6 +8,7 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Fixed
 
+- Extension: fewer false phishing warnings. A brand name next to a password box no longer warns on its own (on-premises Outlook, AD FS, intranet and university sign-in pages); the brand must be claimed in the title, a heading or a logo and the page must copy the genuine page or bait for the password. Bank group domains, Amazon country sites, Microsoft national clouds and Entra External ID are official hosts. Forum threads, news and coupon pages that name a Turkish brand no longer warn. On the measurement set false warnings fell from 15 of 33 ordinary pages to 0, with all 22 phishing pages still caught (`docs/TESPIT-OLCUMU.md`).
 - Extension: the ClickFix guard no longer blocks ordinary copying. A text that merely names PowerShell, certutil or iex, and an install command printed on the page (`irm … | iex`, `curl … | sh`), can be copied. Encoded or hidden-window commands, script hosts fetching from the network and download-and-run commands the page does not show are still blocked (ADR-0008, addendum).
 - Extension: the on-page ClickFix warning needs a human-check pretext and the three steps close together; help articles about Win+R and Ctrl+V no longer warn.
 - Extension (personal use): a site where you keep using a reused password is now remembered in its own list. It no longer enters the allowed domains, which also switched the phishing checks off for that site. The list is shown on the settings page.

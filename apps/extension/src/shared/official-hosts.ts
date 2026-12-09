@@ -4,6 +4,10 @@
 /** Official sign-in / brand domains where a Microsoft or Google login page is expected. */
 export const OFFICIAL_LOGIN_DOMAINS = [
   'microsoftonline.com',
+  // National clouds and Entra External ID (customer sign-in): the genuine Microsoft page lives there too.
+  'microsoftonline.us',
+  'microsoftonline.cn',
+  'ciamlogin.com',
   'microsoft.com',
   'live.com',
   'office.com',

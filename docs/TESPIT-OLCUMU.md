@@ -13,10 +13,10 @@ kaldığını doğrular; oranları `[corpus]` satırlarında yazar. CI'da her de
 
 ## Set
 
-- `phish/` (19): Microsoft 365 ve Google klonları (TR/EN), resmî logoyu dışarıdan çeken klon,
+- `phish/` (22): Microsoft 365 ve Google klonları (TR/EN), resmî logoyu dışarıdan çeken klon,
   OneDrive ve Adobe PDF paylaşım tuzakları, Outlook Web App, sesli mesaj tuzağı, AiTM vekil
   sayfaları, e-Devlet, banka internet şube, SMS kodu, PTT gümrük, HGS, kargo adresi, çekiliş.
-- `benign/` (18): sahte sayfalara en çok benzeyen normal sayfalar: kendi giriş formunun yanında
+- `benign/` (33): sahte sayfalara en çok benzeyen normal sayfalar: kendi giriş formunun yanında
   "Google ile giriş" düğmeleri, reCAPTCHA notu, mağaza rozetleri, alt bilgide iş ortağı yazısı,
   "Sign in with Google" anlatan belge, banka taksit listesi olan ödeme sayfası, haberler.
 
@@ -36,6 +36,34 @@ ifadeleri ("view the document") ek sinyal oldu.
 
 Henüz yakalanmayan örnekler açık depoda tutulmaz; düzeltilene kadar bakımcı tarafından özel
 olarak izlenir ve düzeltildikten sonra bu sete eklenir.
+
+## Sonuç (09.12.2026): kod incelemesinden çıkan yanlış alarmlar
+
+Sete 15 normal sayfa ve 3 sahte sayfa eklendi (toplam 22 sahte, 33 normal). Yeni normal sayfalar:
+şirket içi Outlook (OWA), alt bilgisi `div` olan AD FS, "Google Chrome ile görüntülenir" yazan
+kurum girişi, doğrulama uygulaması anlatan giriş, Teams/Outlook'tan söz eden intranet, parola alanı
+`passwd` adlı giriş, "Log in to continue to …", bir bankanın grup alan adı, Amazon ülke sitesi,
+banka hakkında forum konusu ve haber, kupon sayfası, adında marka harfleri geçen iki site, Amazon
+Cognito üzerinde barınan giriş.
+
+| | Yakalama | Yanlış alarm |
+| --- | --- | --- |
+| Düzeltmeden önce | 22/22 | 15/33 |
+| Düzeltmeden sonra | 22/22 | 0/33 |
+
+Düzeltme:
+
+- Marka adı yalnızca başlıkta, başlık etiketlerinde ve logo alt metninde güçlü kanıttır; akan
+  metinde zayıftır. Tarayıcı, doğrulama uygulaması ve telif satırı marka iddiası sayılmaz.
+- Marka adı + parola kutusu tek başına yetmez: sayfa ayrıca gerçek giriş sayfasının ifadesini ya
+  da işaretlemesini taşımalı, belge tuzağı kurmalı veya metinde Microsoft/Google hesabıyla oturum
+  açmayı istemelidir. `passwd`, "enter password", "to continue to" gibi genel işaretler çıkarıldı.
+- Şirket içi Outlook: formu `/owa/auth.owa` adresine gönderen sayfa gerçek sayılır; başka yere
+  gönderen kopya yakalanır.
+- Türk markaları: bankaların grup alan adları ve Amazon ülke siteleri resmî listeye eklendi. Ana
+  makinede marka harflerinin geçmesi tek başına yetmez. Başlığı markanın kendi sayfası gibi
+  okunmayan (forum, haber, şikâyet) ve yalnızca parola soran sayfada tüm işaretler aranır.
+- Microsoft ulusal bulut ve Entra External ID alan adları resmî giriş listesine eklendi.
 
 ## Sınırlar
 
