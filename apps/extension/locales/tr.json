@@ -48,7 +48,7 @@
 
   "pw_reuse_personal_title": { "message": "Bu şifreyi başka bir hesapta da kullanıyorsunuz" },
   "pw_reuse_personal_body": {
-    "message": "$DOMAIN$ sitesine, Google veya Microsoft girişinizde kullandığınız şifreyi yazdınız. Sahte bir sayfa bu şifreyle o hesabınıza da girebilir. Bu siteye güveniyorsanız devam edebilirsiniz; site izinli listenize eklenir ve bir daha sorulmaz. Listeyi eklenti ayarlarından değiştirebilirsiniz.",
+    "message": "$DOMAIN$ sitesine, Google veya Microsoft girişinizde kullandığınız şifreyi yazdınız. Sahte bir sayfa bu şifreyle o hesabınıza da girebilir. Bu siteye güveniyorsanız devam edebilirsiniz; site hatırlanır ve bu şifre için bir daha sorulmaz. Listeyi eklenti ayarlarından değiştirebilirsiniz.",
     "placeholders": { "domain": { "content": "$1" } }
   },
   "btn_pw_allow_site": { "message": "Bu sitede kullanmaya devam et" },
@@ -170,6 +170,7 @@
   "opt_pw_title": {"message": "Şifre koruması"},
   "opt_pw_enabled": {"message": "Giriş sayfasındaki şifrem başka bir sitede yazılırsa engelle"},
   "opt_pw_idp": {"message": "Şifresi korunan giriş sayfaları (her satıra bir alan adı)"},
+  "opt_pw_kept": {"message": "Aynı şifreyi kullanmaya devam ettiğiniz siteler (uyarı kartından eklenir; her satıra bir site)"},
   "opt_pw_allow": {"message": "Bu şifrenin yazılabileceği diğer siteler (her satıra bir alan adı)"},
   "opt_other_title": {"message": "Diğer korumalar"},
   "opt_phishing": {"message": "Sahte giriş, e-Devlet, banka ve kargo sayfalarında uyar"},

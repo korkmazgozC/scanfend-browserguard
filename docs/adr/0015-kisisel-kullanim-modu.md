@@ -54,11 +54,12 @@ bir siteye (ör. bir akademik hesap) giremiyordu: kart yalnızca engelliyordu ve
 dolduracak bir yönetici yoktu.
 
 - Kişisel modda kartta ikinci bir düğme vardır: "Bu sitede kullanmaya devam et". Seçilirse sitenin
-  alan adı `localPolicy.password.allowDomains` listesine eklenir ve giriş gönderilir. Varsayılan
+  adı ayrı bir listeye (`pwKeptSites`) eklenir ve giriş gönderilir. Bu liste yalnızca şifre kartını
+  susturur; politikanın izinli alan adları gibi siteyi kimlik avı denetiminden muaf tutmaz ve
+  yalnızca tam ana makine adıyla eşleşir. Ayarlar sayfasında görünür ve düzenlenir. Varsayılan
   düğme şifreyi siler.
 - Yeni mesaj `pwAllowSite` yük taşımaz; alan adı `sender.url` içinden alınır. Yalnızca bir
-  sekmenin üst çerçevesinden kabul edilir, yönetilen tarayıcıda reddedilir, sonuç `PersonalPolicy`
-  ile doğrulanır. `pwCheck` yanıtı bu seçeneğin sunulabileceğini `canAllow` ile bildirir.
+  sekmenin üst çerçevesinden kabul edilir, yönetilen tarayıcıda reddedilir. `pwCheck` yanıtı bu seçeneğin sunulabileceğini `canAllow` ile bildirir.
 - Sayfa sahte giriş sayfası gibi görünüyorsa (`pageVerdict`) seçenek sunulmaz; eski engel kartı
   gösterilir. Düğme yalnızca gerçek (`isTrusted`) tıklamayı kabul eder.
 - Yönetilen tarayıcıda davranış değişmedi. Yeni izin, ağ çağrısı veya olay alanı yok.

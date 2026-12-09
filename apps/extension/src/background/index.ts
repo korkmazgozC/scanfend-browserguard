@@ -38,6 +38,7 @@ const BOOT_DEDUPE_MS = 10_000;
 const INVENTORY_DEDUPE_MS = 60_000;
 
 let stampLock: Promise<unknown> = Promise.resolve();
+let keptLock: Promise<unknown> = Promise.resolve();
 /** True (and records now) unless `key` was stamped within `windowMs`; serialized within one worker. */
 function firstWithin(key: 'lastBootAt' | 'lastInventoryAt', windowMs: number): Promise<boolean> {
   const run = async () => {
@@ -218,18 +219,22 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
     }
     // ADR-0015: the options page. An organisation's policy can never be changed from here.
     case 'getSettings':
-      return isOwnPage(sender) ? { managed: await isManaged(), policy } : undefined;
+      if (!isOwnPage(sender)) return undefined;
+      if (await isManaged()) return { managed: true, policy };
+      return { managed: false, policy, keptSites: (await getItem('pwKeptSites')) ?? [] };
     case 'saveSettings': {
       if (!isOwnPage(sender)) return undefined;
       const parsed = PersonalPolicy.safeParse(msg.policy);
       if (!parsed.success || (await refreshManagedMode())) return { ok: false };
       await setItem('localPolicy', parsed.data);
+      if (msg.keptSites !== undefined) await setItem('pwKeptSites', msg.keptSites);
       return { ok: true };
     }
     case 'resetSettings':
       if (!isOwnPage(sender)) return undefined;
       if (await refreshManagedMode()) return { ok: false };
       await removeItem('localPolicy');
+      await removeItem('pwKeptSites');
       return { ok: true };
     case 'event':
       if (msg.event.type === 'ai_usage' && !(await aiVisitAllowed(sender.url))) return undefined;
@@ -242,21 +247,28 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       const allowed = hostInList(host, policy.password.idpDomains) || hostInList(host, policy.password.allowDomains);
       const tabId = sender.tab?.id;
       if (!policy.password.enabled || allowed || tabId === undefined) return { reuse: false };
+      const personal = !(await isManaged());
+      if (personal && host !== undefined && ((await getItem('pwKeptSites')) ?? []).includes(host)) return { reuse: false };
       const budget = pwBudget(tabId);
       if (budget !== 'ok') {
         if (budget === 'first_denial') await recordError('pw_rate_limited');
         return { reuse: false };
       }
       const reuse = await isReusedPassword(msg.password);
-      return reuse && sender.frameId === 0 && !(await isManaged()) ? { reuse, canAllow: true } : { reuse };
+      return reuse && personal && sender.frameId === 0 ? { reuse, canAllow: true } : { reuse };
     }
-    // The user's own choice on the reuse card. An organisation's allow list is never changed here.
+    // The user's own choice on the reuse card. Kept apart from the policy's allow list on purpose:
+    // that list also marks a host as official for the phishing checks, this one only stops the
+    // password card. Exact host, top frame of a tab, never in a managed browser.
     case 'pwAllowSite': {
       if (sender.frameId !== 0 || sender.tab === undefined || !host || (await refreshManagedMode())) return { ok: false };
-      const allowDomains = [...new Set([...policy.password.allowDomains, host])];
-      const parsed = PersonalPolicy.safeParse({ ...policy, version: 0, password: { ...policy.password, allowDomains } });
-      if (!parsed.success) return { ok: false };
-      await setItem('localPolicy', parsed.data);
+      const run = async () => {
+        const kept = (await getItem('pwKeptSites')) ?? [];
+        if (!kept.includes(host)) await setItem('pwKeptSites', [...kept, host].slice(-500));
+      };
+      const next = keptLock.then(run, run);
+      keptLock = next.catch(() => undefined);
+      await next;
       return { ok: true };
     }
     // Only web mail pages may query or grow the sender memory (ADR-0009).

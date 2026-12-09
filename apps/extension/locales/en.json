@@ -48,7 +48,7 @@
 
   "pw_reuse_personal_title": { "message": "You use this password for another account too" },
   "pw_reuse_personal_body": {
-    "message": "You typed the password of your Google or Microsoft sign-in on $DOMAIN$. A fake page could use it to get into that account as well. If you trust this site you can continue; it is added to your allowed list and you are not asked again. You can change the list in the extension settings.",
+    "message": "You typed the password of your Google or Microsoft sign-in on $DOMAIN$. A fake page could use it to get into that account as well. If you trust this site you can continue; the site is remembered and you are not asked about this password there again. You can change the list in the extension settings.",
     "placeholders": { "domain": { "content": "$1" } }
   },
   "btn_pw_allow_site": { "message": "Keep using it on this site" },
@@ -170,6 +170,7 @@
   "opt_pw_title": {"message": "Password protection"},
   "opt_pw_enabled": {"message": "Block when my sign-in password is typed on another site"},
   "opt_pw_idp": {"message": "Sign-in pages whose password is protected (one domain per line)"},
+  "opt_pw_kept": {"message": "Sites where you keep using the same password (added from the warning card; one site per line)"},
   "opt_pw_allow": {"message": "Other sites where this password may be typed (one domain per line)"},
   "opt_other_title": {"message": "Other protection"},
   "opt_phishing": {"message": "Warn on fake sign-in, e-Devlet, bank and delivery pages"},

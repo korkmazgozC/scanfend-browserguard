@@ -6,6 +6,11 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Extension (personal use): a site where you keep using a reused password is now remembered in its own list. It no longer enters the allowed domains, which also switched the phishing checks off for that site. The list is shown on the settings page.
+- Extension: typing a blocked password again shows the card again instead of leaving a form that does not submit.
+
 ## [0.8.3] - 2026-12-09
 
 ### Fixed

@@ -35,6 +35,9 @@ export const OffscreenRequest = z.object({ target: z.literal('offscreen'), kind:
 export type OffscreenRequest = z.infer<typeof OffscreenRequest>;
 const SenderDomain = z.string().min(3).max(253);
 
+/** Hosts where a personal user keeps a reused password (edited on the options page). */
+export const KeptSites = z.array(z.string().min(1).max(253)).max(500);
+
 export const ContentMessage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('event'), event: EventDraft }).strict(),
   z.object({ kind: z.literal('getPolicy') }).strict(),
@@ -54,7 +57,7 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('drillOutcome'), outcome: z.enum(['failed', 'closed']) }).strict(),
   // ADR-0015: options page only (checked against sender.url); saving is refused while managed.
   z.object({ kind: z.literal('getSettings') }).strict(),
-  z.object({ kind: z.literal('saveSettings'), policy: Policy }).strict(),
+  z.object({ kind: z.literal('saveSettings'), policy: Policy, keptSites: KeptSites.optional() }).strict(),
   z.object({ kind: z.literal('resetSettings') }).strict(),
   // ADR-0019: an image the user is uploading or pasting into an AI tool, read on the device by the
   // offscreen OCR document. The image and the recognised text are never stored, queued or logged.
@@ -76,7 +79,7 @@ export const DrillClaimReply = z.object({ scenario: DrillScenario.nullable() }).
 export type DrillClaimReply = z.infer<typeof DrillClaimReply>;
 export const WelcomeInfoReply = z.object({ privacyNoticeUrl: z.string().url().optional(), managed: z.boolean().optional() }).strict();
 export type WelcomeInfoReply = z.infer<typeof WelcomeInfoReply>;
-export const SettingsReply = z.object({ managed: z.boolean(), policy: Policy }).strict();
+export const SettingsReply = z.object({ managed: z.boolean(), policy: Policy, keptSites: KeptSites.optional() }).strict();
 export type SettingsReply = z.infer<typeof SettingsReply>;
 export const SaveReply = z.object({ ok: z.boolean() }).strict();
 export type SaveReply = z.infer<typeof SaveReply>;

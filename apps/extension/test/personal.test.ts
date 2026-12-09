@@ -27,12 +27,13 @@ beforeAll(async () => {
 afterEach(() => {
   fake.managed = {};
   delete fake.store.localPolicy;
+  delete fake.store.pwKeptSites;
 });
 
 describe('personal mode (no managed configuration)', () => {
   it('protects with the built-in policy and reports itself as not managed', async () => {
     expect(await send({ kind: 'getPolicy' }, AI)).toEqual({ policy: DEFAULT_POLICY });
-    expect(await send({ kind: 'getSettings' })).toEqual({ managed: false, policy: DEFAULT_POLICY });
+    expect(await send({ kind: 'getSettings' })).toEqual({ managed: false, policy: DEFAULT_POLICY, keptSites: [] });
     expect(await send({ kind: 'getWelcomeInfo' })).toEqual({ managed: false });
   });
 
@@ -85,10 +86,27 @@ describe('personal mode (no managed configuration)', () => {
     expect(fake.store.localPolicy).toBeUndefined();
     expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: true, canAllow: true });
     expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: true });
-    expect((fake.store.localPolicy as Policy).password.allowDomains).toEqual(['orcid.example.org']);
     expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: true });
-    expect((fake.store.localPolicy as Policy).password.allowDomains).toEqual(['orcid.example.org']);
+    expect(fake.store.pwKeptSites).toEqual(['orcid.example.org']);
     expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: false });
+    // Only the password check is relaxed: the policy, and so the phishing checks, are untouched.
+    expect(fake.store.localPolicy).toBeUndefined();
+    expect(await send({ kind: 'getPolicy' }, SITE)).toEqual({ policy: DEFAULT_POLICY });
+    // Exact host only, and a name the policy schema would refuse (an intranet host) also works.
+    expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, { ...SITE, url: 'https://evil.orcid.example.org/' })).toEqual({ reuse: true, canAllow: true });
+    expect(await send({ kind: 'pwAllowSite' }, { ...SITE, url: 'http://intranet/login' })).toEqual({ ok: true });
+    expect(fake.store.pwKeptSites).toEqual(['orcid.example.org', 'intranet']);
+  });
+
+  it('the settings page shows, edits and resets the kept sites', async () => {
+    fake.store.pwKeptSites = ['orcid.example.org'];
+    expect(await send({ kind: 'getSettings' })).toEqual({ managed: false, policy: DEFAULT_POLICY, keptSites: ['orcid.example.org'] });
+    expect(await send({ kind: 'saveSettings', policy: mine, keptSites: ['a.example.com'] })).toEqual({ ok: true });
+    expect(fake.store.pwKeptSites).toEqual(['a.example.com']);
+    expect(await send({ kind: 'saveSettings', policy: mine })).toEqual({ ok: true });
+    expect(fake.store.pwKeptSites).toEqual(['a.example.com']);
+    expect(await send({ kind: 'resetSettings' })).toEqual({ ok: true });
+    expect(fake.store.pwKeptSites).toBeUndefined();
   });
 
   it('a managed browser never offers or accepts it', async () => {
@@ -96,6 +114,7 @@ describe('personal mode (no managed configuration)', () => {
     fake.managed = MANAGED;
     fake.store.managedMode = true;
     expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: false });
+    fake.store.pwKeptSites = ['orcid.example.org']; // left over from personal use: ignored
     expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: true });
     expect(fake.store.localPolicy).toBeUndefined();
     fake.managed = {};

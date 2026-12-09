@@ -50,6 +50,8 @@ const SCHEMAS = {
   becKnown: z.array(z.object({ e: z.string().max(24), n: z.array(z.string().max(24)).max(200) }).strict()).max(1000),
   /** Personal mode (ADR-0015): policy chosen on the options page; ignored while managed. */
   localPolicy: Policy,
+  /** Personal mode: hosts where the user chose to keep using a reused password. Ignored while managed. */
+  pwKeptSites: z.array(z.string().min(1).max(253)).max(500),
   /** Whether managed configuration was present at the last check (storage.managed is slow when cold). */
   managedMode: z.boolean(),
   /** Dev builds only: stands in for storage.managed (ROADMAP S1-06). */

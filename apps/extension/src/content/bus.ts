@@ -38,9 +38,7 @@ export async function checkPassword(password: string): Promise<PwCheckReply | un
 /** Personal mode: remember that the user keeps using this password on this site. */
 export async function allowPasswordSite(): Promise<boolean> {
   const reply = SaveReply.safeParse(await send({ kind: 'pwAllowSite' }));
-  if (!reply.success || !reply.data.ok) return false;
-  await loadPolicy();
-  return true;
+  return reply.success && reply.data.ok;
 }
 
 export function capturePassword(password: string): void {

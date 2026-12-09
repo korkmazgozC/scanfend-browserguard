@@ -12,6 +12,17 @@ const say = (text: string) => {
 
 let base: Policy = DEFAULT_POLICY;
 
+const keptField = () => document.getElementById('pw-kept') as HTMLTextAreaElement | null;
+/** Personal mode only: the sites where the user chose to keep using a reused password. */
+function showKept(sites: string[] | undefined): void {
+  const row = document.getElementById('pw-kept-row');
+  const field = keptField();
+  if (!row || !field) return;
+  row.hidden = sites === undefined;
+  field.value = (sites ?? []).join('\n');
+}
+const readKept = (): string[] => [...new Set((keptField()?.value ?? '').split(/[\s,;]+/).map((d) => d.trim().toLowerCase()).filter((d) => d.length > 0 && d.length <= 253))].slice(0, 500);
+
 async function load(): Promise<void> {
   const reply = SettingsReply.safeParse(await chrome.runtime.sendMessage({ kind: 'getSettings' }).catch(() => undefined));
   if (!reply.success) {
@@ -21,6 +32,7 @@ async function load(): Promise<void> {
   base = reply.data.policy;
   document.getElementById(reply.data.managed ? 'mode-managed' : 'mode-personal')?.removeAttribute('hidden');
   fillForm(document, base, reply.data.managed);
+  showKept(reply.data.managed ? undefined : (reply.data.keptSites ?? []));
   document.getElementById('settings')?.removeAttribute('hidden');
 }
 
@@ -30,7 +42,7 @@ async function save(): Promise<void> {
     say(t('opt_bad_domains', [form.invalidDomains.slice(0, 5).join(', ')]));
     return;
   }
-  const reply = SaveReply.safeParse(await chrome.runtime.sendMessage({ kind: 'saveSettings', policy: form.policy }).catch(() => undefined));
+  const reply = SaveReply.safeParse(await chrome.runtime.sendMessage({ kind: 'saveSettings', policy: form.policy, keptSites: readKept() }).catch(() => undefined));
   if (reply.success && reply.data.ok) {
     base = form.policy;
     say(t('opt_saved'));
@@ -44,6 +56,7 @@ async function reset(): Promise<void> {
   if (reply.success && reply.data.ok) {
     base = DEFAULT_POLICY;
     fillForm(document, base, false);
+    showKept([]);
     say(t('opt_saved'));
   } else {
     say(t('opt_error'));

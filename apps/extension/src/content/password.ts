@@ -95,6 +95,7 @@ export function installPasswordGuard(host: string): void {
       });
       if (choice.proceed && (await allowPasswordSite())) {
         blockedValue = undefined;
+        last = { value, reuse: false }; // the worker now answers the same for this host
         return true;
       }
       clearField(field);
@@ -121,6 +122,9 @@ export function installPasswordGuard(host: string): void {
     if (!(e.target instanceof HTMLInputElement) || e.target.type !== 'password') return;
     const field = e.target;
     tracker.note(field, e.isTrusted);
+    // The user typed again: a password blocked before is judged afresh (card and all), instead
+    // of leaving a form that silently refuses to submit.
+    if (e.isTrusted) blockedValue = undefined;
     // A value set by a script (also our own clearField) is never checked.
     if (!e.isTrusted || role() !== 'other') return;
     if (timer) clearTimeout(timer);

@@ -66,7 +66,7 @@ test.describe('a reused password on an ordinary site (personal mode)', () => {
     '<script>window.submitted = 0; document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); window.submitted++; });</script></body></html>';
   const submitted = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { submitted: number }).submitted);
   const allowList = (sw: Worker) =>
-    sw.evaluate(async () => ((await chrome.storage.local.get('localPolicy')).localPolicy as { password: { allowDomains: string[] } } | undefined)?.password.allowDomains);
+    sw.evaluate(async () => (await chrome.storage.local.get('pwKeptSites')).pwKeptSites as string[] | undefined);
 
   test.beforeEach(async ({ page, context, sw }) => {
     await context.route('https://dergi.sbg-test.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: SITE }));
@@ -108,6 +108,10 @@ test.describe('a reused password on an ordinary site (personal mode)', () => {
     await expect(page.locator('#p')).toHaveValue('');
     expect(await submitted(page)).toBe(0);
     expect(await allowList(sw)).toBeUndefined();
+    // Typing it again asks again, instead of leaving a form that does nothing.
+    await expect.poll(() => cardShown(page)).toBe(0);
+    await page.locator('#p').pressSequentially(pw);
+    await expect.poll(() => cardShown(page), { timeout: 10_000 }).toBe(1);
   });
 
   test('a page that looks like a fake sign-in page gets no such offer', async ({ page, sw }) => {
