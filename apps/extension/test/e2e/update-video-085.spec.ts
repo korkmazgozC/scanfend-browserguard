@@ -94,15 +94,19 @@ const doc = (title: string, body: string) =>
 const LOGO =
   '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 23 23"><rect width="11" height="11" fill="#F25022"/><rect x="12" width="11" height="11" fill="#7FBA00"/>' +
   '<rect y="12" width="11" height="11" fill="#00A4EF"/><rect x="12" y="12" width="11" height="11" fill="#FFB900"/></svg>';
-const copyScript = `<script>document.getElementById('copy').addEventListener('click',()=>navigator.clipboard.writeText(${JSON.stringify(CHAIN)}).then(()=>{document.getElementById('ok').textContent=${JSON.stringify(T.copied)}}).catch(()=>{}));</script>`;
+// Texts reach the page as data attributes; the scripts below are constant.
+const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const copyButton = (label: string) => `<button id="copy" data-cmd="${attr(CHAIN)}" data-ok="${attr(T.copied)}">${label}</button><span id="ok"></span>`;
+const copyScript =
+  "<script>const b=document.getElementById('copy');b.addEventListener('click',()=>navigator.clipboard.writeText(b.dataset.cmd).then(()=>{document.getElementById('ok').textContent=b.dataset.ok}).catch(()=>{}));</script>";
 
 const mailPage = () =>
   doc(
     'Web mail',
-    `<div style="max-width:820px;margin:70px auto;background:#fff;border:1px solid #e3e6eb;border-radius:12px;padding:28px"><div role="main" id="main"></div></div>
+    `<div style="max-width:820px;margin:70px auto;background:#fff;border:1px solid #e3e6eb;border-radius:12px;padding:28px"><div role="main" id="main" data-iban="${attr(IBAN)}" data-v="${attr(T.vendor)}" data-s="${attr(T.subject)}" data-b="${attr(T.body)}" data-i="${attr(T.inbox)}"></div></div>
 <script>
-  const IBAN=${JSON.stringify(IBAN)}, V=${JSON.stringify(T.vendor)}, S=${JSON.stringify(T.subject)}, B=${JSON.stringify(T.body)}, I=${JSON.stringify(T.inbox)};
   const main=document.getElementById('main');
+  const IBAN=main.dataset.iban, V=main.dataset.v, S=main.dataset.s, B=main.dataset.b, I=main.dataset.i;
   const el=(tag,text,attrs={})=>{const e=document.createElement(tag);if(text)e.textContent=text;for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e;};
   const render=()=>{main.replaceChildren();
     if((location.hash.slice(1)||'inbox')==='inbox'){main.append(el('h2',I));const grid=el('table','',{role:'grid',style:'width:100%;line-height:2.4'});main.append(grid);
@@ -131,11 +135,11 @@ test('update demo 0.8.5', async ({ page, context, sw }) => {
   );
   await serve(
     'docs.sbg-test.com',
-    doc('Docs', `<div class="box" style="width:620px"><h1>${T.install}</h1><p>${T.installP}</p><pre>${CHAIN}</pre><button id="copy">${T.copy}</button><span id="ok"></span></div>${copyScript}`),
+    doc('Docs', `<div class="box" style="width:620px"><h1>${T.install}</h1><p>${T.installP}</p><pre>${CHAIN}</pre>${copyButton(T.copy)}</div>${copyScript}`),
   );
   await serve(
     'kontrol.sbg-test.com',
-    doc('Check', `<div class="box"><h1>${T.check}</h1><p>${T.checkP}</p><button id="copy">${T.cont}</button><span id="ok"></span><pre style="opacity:0.01;height:1px;padding:0;margin:0">${CHAIN}</pre></div>${copyScript}`),
+    doc('Check', `<div class="box"><h1>${T.check}</h1><p>${T.checkP}</p>${copyButton(T.cont)}<pre style="opacity:0.01;height:1px;padding:0;margin:0">${CHAIN}</pre></div>${copyScript}`),
   );
   await serve('mail.google.com', mailPage());
 
