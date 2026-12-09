@@ -807,10 +807,10 @@ test.describe('What was sent to the organisation (ADR-0028)', () => {
     const rows = page.locator('#activity-rows tr');
     await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(2);
     const text = await page.locator('#activity').innerText();
-    expect(text).toMatch(/chatgpt\.com/);
+    expect(text).toContain('chatgpt.com');
     expect(text).toMatch(/gönderilmeyi bekliyor|waiting to be sent/);
     expect(text).toMatch(/kart numarası \(1\)|card number \(1\)/i);
-    expect(text).toMatch(/sbg-test\.com/);
+    expect(text).toContain('sbg-test.com');
     expect(text).not.toMatch(/4969|8710/);
     await expect(rows.last()).toContainText('ClickFix');
   });
