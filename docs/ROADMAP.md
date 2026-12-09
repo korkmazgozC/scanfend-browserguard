@@ -261,5 +261,9 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     bağlanır ve yanlış ad / yanlış anahtarı reddeder.
   - Açık: gerçek bir AD CS sertifikasıyla ve etki alanındaki bir cihazla elle deneme; kurum içi
     kimlik sağlayıcı ve tamamen kapalı ağ (hazır imaj paketi) kapsam dışı.
+- [x] **F2-23 Gönderilenler günlüğü** (ADR-0028)
+  - Kabul: yönetilen kipte ayarlar sayfası son 200 gönderilen olayı ve bekleyenleri gösterir;
+    yalnızca sunucunun aldığı paketler yazılır; yalnızca eklentinin kendi sayfası okur; kişisel
+    kipte boş; birim ve e2e testi (içerik görünmez).
 
 Diğer: bağımsız pentest.

@@ -55,6 +55,15 @@
         <p id="status" class="muted" role="status" aria-live="polite"></p>
       </form>
       <p class="muted" data-i18n="opt_privacy"></p>
+      <section id="activity" hidden>
+        <h2 data-i18n="act_title"></h2>
+        <p class="muted" data-i18n="act_intro"></p>
+        <p id="activity-none" class="muted" data-i18n="act_none" hidden></p>
+        <div class="scroll"><table id="activity-table" hidden>
+          <thead><tr><th data-i18n="act_col_time"></th><th data-i18n="act_col_type"></th><th data-i18n="act_col_where"></th><th data-i18n="act_col_action"></th><th data-i18n="act_col_detail"></th></tr></thead>
+          <tbody id="activity-rows"></tbody>
+        </table></div>
+      </section>
     </main>
     <script src="options.js"></script>
   </body>

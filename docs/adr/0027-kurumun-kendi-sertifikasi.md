@@ -8,8 +8,7 @@
 
 Sunucu sertifikasını Caddy, Let's Encrypt'ten kendisi alıyordu. Bunun için sunucunun 80/443
 portlarına internetten erişilebilmesi gerekir. Kamu kurumlarında ve birçok şirkette yönetim
-sunucuları yalnızca iç ağdan erişilebilir; bu ağlarda kurulum çalışmıyordu (pilot geri bildirimi
-beklenen ilk engel, `PILOT-HIZLI-BASLANGIC.md`). Eklenti yalnızca `https://` adrese bağlanır ve
+sunucuları yalnızca iç ağdan erişilebilir; bu ağlarda kurulum çalışmıyordu. Eklenti yalnızca `https://` adrese bağlanır ve
 bu değişmeyecek; dolayısıyla çözüm sertifikanın kaynağını seçilebilir yapmaktır.
 
 ## Karar

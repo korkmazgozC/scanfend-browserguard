@@ -794,3 +794,24 @@ test.describe('Phishing / ClickFix drill (ADR-0013)', () => {
     expect(await drills(sw)).toEqual([]);
   });
 });
+
+test.describe('What was sent to the organisation (ADR-0028)', () => {
+  test('the options page lists the events of this browser, waiting and sent, and nothing of the content', async ({ page, sw }) => {
+    await page.goto('https://chatgpt.com/');
+    await pasteText(page, '#prompt-textarea', 'kart 4969 6532 8710 1221');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await sw.evaluate(async () => {
+      await chrome.storage.local.set({ sentLog: [{ type: 'clickfix', ts: '2026-12-01T08:00:00.000Z', domain: 'sbg-test.com', action: 'block', channel: 'clipboard_write' }] });
+    });
+    await page.goto(`chrome-extension://${new URL(sw.url()).host}/pages/options.html`);
+    const rows = page.locator('#activity-rows tr');
+    await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(2);
+    const text = await page.locator('#activity').innerText();
+    expect(text).toMatch(/chatgpt\.com/);
+    expect(text).toMatch(/gönderilmeyi bekliyor|waiting to be sent/);
+    expect(text).toMatch(/kart numarası \(1\)|card number \(1\)/i);
+    expect(text).toMatch(/sbg-test\.com/);
+    expect(text).not.toMatch(/4969|8710/);
+    await expect(rows.last()).toContainText('ClickFix');
+  });
+});

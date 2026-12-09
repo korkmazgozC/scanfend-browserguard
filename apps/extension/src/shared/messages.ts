@@ -1,6 +1,6 @@
 // Runtime message contracts between content scripts / pages and the service worker.
 // Every message is parsed with Zod on receipt (CLAUDE.md rules 5 and 8).
-import { DataType, DrillScenario, EventAction, EventChannel, Policy } from '@sbg/contracts';
+import { DataType, DrillScenario, Event, EventAction, EventChannel, Policy } from '@sbg/contracts';
 import { z } from 'zod';
 
 const Counts = z.partialRecord(DataType, z.number().int().min(0).max(10000));
@@ -59,6 +59,8 @@ export const ContentMessage = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('getSettings') }).strict(),
   z.object({ kind: z.literal('saveSettings'), policy: Policy, keptSites: KeptSites.optional() }).strict(),
   z.object({ kind: z.literal('resetSettings') }).strict(),
+  // ADR-0028: the options page shows what this browser sent to the organisation's server.
+  z.object({ kind: z.literal('getActivity') }).strict(),
   // ADR-0019: an image the user is uploading or pasting into an AI tool, read on the device by the
   // offscreen OCR document. The image and the recognised text are never stored, queued or logged.
   z.object({ kind: z.literal('ocr'), image: OcrImage }).strict(),
@@ -81,6 +83,15 @@ export const WelcomeInfoReply = z.object({ privacyNoticeUrl: z.string().url().op
 export type WelcomeInfoReply = z.infer<typeof WelcomeInfoReply>;
 export const SettingsReply = z.object({ managed: z.boolean(), policy: Policy, keptSites: KeptSites.optional() }).strict();
 export type SettingsReply = z.infer<typeof SettingsReply>;
+/**
+ * ADR-0028: one event as it was sent, kept on the device for the user to read. The extension
+ * inventory is kept as a count (the list is up to 500 entries per event).
+ */
+export const SentItem = Event.omit({ id: true, extensions: true }).extend({ extensionCount: z.number().int().min(0).max(500).optional() }).strict();
+export type SentItem = z.infer<typeof SentItem>;
+export const SENT_LOG_MAX = 200;
+export const ActivityReply = z.object({ managed: z.boolean(), queued: z.array(SentItem).max(SENT_LOG_MAX), sent: z.array(SentItem).max(SENT_LOG_MAX) }).strict();
+export type ActivityReply = z.infer<typeof ActivityReply>;
 export const SaveReply = z.object({ ok: z.boolean() }).strict();
 export type SaveReply = z.infer<typeof SaveReply>;
 export const OcrReply = z.object({ text: z.string().max(2_000_000) }).strict();

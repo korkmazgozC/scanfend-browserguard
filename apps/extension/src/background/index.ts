@@ -11,6 +11,8 @@ import {
   type PwCheckReply,
   type SaveReply,
   type SettingsReply,
+  type ActivityReply,
+  SENT_LOG_MAX,
   type WelcomeInfoReply,
 } from '../shared/messages.js';
 import { isOfficialHost } from '../shared/official-hosts.js';
@@ -27,7 +29,7 @@ import { collectInventory } from './inventory.js';
 import { OCR_IDLE_ALARM, closeOffscreen, recogniseImage } from './ocr.js';
 import { PW_CHECKS_PER_MINUTE, capturePassword, createCheckBudget, isReusedPassword } from './password.js';
 import { currentPolicy, refreshPolicy } from './policy.js';
-import { FLUSH_THRESHOLD, enqueue, flush } from './queue.js';
+import { FLUSH_THRESHOLD, enqueue, flush, toSentItem } from './queue.js';
 
 const ALARMS: Record<string, number> = { flush: 0.5, heartbeat: 1, policy: 5, inventory: 24 * 60 };
 const AI_VISIT_WINDOW_MS = 30 * 60_000;
@@ -212,7 +214,7 @@ async function aiVisitCheck(senderUrl: string | undefined): Promise<boolean> {
   return true;
 }
 
-type Reply = PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | WelcomeInfoReply | SettingsReply | SaveReply | OcrReply | undefined;
+type Reply = ActivityReply | PolicyReply | PwCheckReply | BecCheckReply | DrillClaimReply | WelcomeInfoReply | SettingsReply | SaveReply | OcrReply | undefined;
 
 async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const policy = await currentPolicy();
@@ -232,6 +234,11 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       if (!isOwnPage(sender)) return undefined;
       if (await isManaged()) return { managed: true, policy };
       return { managed: false, policy, keptSites: (await getItem('pwKeptSites')) ?? [] };
+    // ADR-0028: what this browser sent, and what waits to be sent, for the user to read.
+    case 'getActivity':
+      if (!isOwnPage(sender)) return undefined;
+      if (!(await isManaged())) return { managed: false, queued: [], sent: [] };
+      return { managed: true, queued: ((await getItem('queue')) ?? []).slice(-SENT_LOG_MAX).map(toSentItem), sent: (await getItem('sentLog')) ?? [] };
     case 'saveSettings': {
       if (!isOwnPage(sender)) return undefined;
       const parsed = PersonalPolicy.safeParse(msg.policy);

@@ -55,7 +55,8 @@ kullanıcının isteğe bağlı yazdığı gerekçe (kişisel veriler cihazda ve
 dosya uzantısı ve boyutu, eklenti envanteri ve tatbikat sonuçları.
 
 Olaylar 90 gün sonra silinir. KVKK ve GDPR kapsamında veri sorumlusu kurumdur; kendi sunucunuzda
-çalıştırdığınızda hiçbir üçüncü taraf veri almaz. Gizlilik politikası: [`PRIVACY.md`](PRIVACY.md).
+çalıştırdığınızda hiçbir üçüncü taraf veri almaz. Çalışan, kurumuna gönderilen kayıtları eklentinin
+ayarlar sayfasında gönderildiği haliyle görebilir. Gizlilik politikası: [`PRIVACY.md`](PRIVACY.md).
 
 ## Nasıl çalışır
 

@@ -140,6 +140,9 @@ uyarı çıkar. Bütün roller görebilir.
 
 - **İlk kurulumda** bir karşılama sayfası açılır: eklenti ne yapar, ne toplar, ne toplamaz.
   Kurumunuz bağlantı verdiyse aydınlatma metni de buradadır.
+- **Gönderilenler:** eklentinin ayarlar sayfasında (araç çubuğundaki simge) çalışan, bu tarayıcının
+  kurum sunucusuna gönderdiği son 200 kaydı gönderildiği haliyle görür (ADR-0028). Bu tablo
+  konsoldan kapatılamaz.
 - **Engelle:** "Hassas veri engellendi" kartı. İçerik yapıştırılmaz veya gönderilmez.
 - **Uyar:** Kart gerekçe ister. Gerekçe yazılıp "Devam" denirse içerik gider ve işlem kaydedilir.
 - **Maskele:** Kişisel veriler `*` ile değiştirilerek yapıştırılır.

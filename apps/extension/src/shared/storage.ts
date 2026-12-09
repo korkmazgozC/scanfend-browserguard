@@ -2,6 +2,7 @@
 // treated as absent (CLAUDE.md rule 8). Only the service worker writes these keys.
 import { Blocklist, DrillScenario, Event, Policy } from '@sbg/contracts';
 import { z } from 'zod';
+import { SENT_LOG_MAX, SentItem } from './messages.js';
 
 export const DeviceCreds = z
   .object({
@@ -36,6 +37,8 @@ const SCHEMAS = {
   policy: StoredPolicy,
   queue: z.array(Event).max(10_000),
   flushState: FlushState,
+  /** ADR-0028: the last events that were sent, for the options page. Never sent anywhere. */
+  sentLog: z.array(SentItem).max(SENT_LOG_MAX),
   /** Failed enrollments so far and when the next attempt is allowed. */
   enrollState: FlushState,
   blocklist: Blocklist,

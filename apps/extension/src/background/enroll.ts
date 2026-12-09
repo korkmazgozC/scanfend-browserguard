@@ -60,7 +60,7 @@ async function enrollOnce(now: () => number): Promise<DeviceCreds | undefined> {
   if (existing && existing.tenantId === cfg.tenantId && existing.apiBaseUrl === cfg.apiBaseUrl) return existing;
   if (existing) {
     // Another organisation or server: what was collected and fetched for the old one stays behind.
-    for (const key of ['device', 'queue', 'flushState', 'policy', 'enrollState'] as const) await removeItem(key);
+    for (const key of ['device', 'queue', 'sentLog', 'flushState', 'policy', 'enrollState'] as const) await removeItem(key);
   }
   const state = (await getItem('enrollState')) ?? { failures: 0, backoffUntil: 0 };
   if (state.backoffUntil > now()) return undefined;

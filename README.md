@@ -54,7 +54,8 @@ optional user-typed reason with personal data masked on the device and again on 
 extension and size, the extension inventory and drill outcomes.
 
 Events are deleted after 90 days. The organisation is the data controller under KVKK and GDPR;
-when self-hosted, no third party receives any data. Privacy policy: [`PRIVACY.md`](PRIVACY.md).
+when self-hosted, no third party receives any data. Employees can read the records sent to their
+organisation, exactly as sent, on the extension's settings page. Privacy policy: [`PRIVACY.md`](PRIVACY.md).
 
 ## How it works
 

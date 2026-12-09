@@ -1,6 +1,7 @@
 // Persistent event queue in storage.local (ARCHITECTURE "Kuyruk"): max 5,000 events, batch send
 // every 30 s or at 50 events, exponential backoff, drop heartbeats, then ai_usage, first when full.
 import { MAX_BATCH, type Event } from '@sbg/contracts';
+import { SENT_LOG_MAX, type SentItem } from '../shared/messages.js';
 import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
 import { TransportError, postEvents } from './transport.js';
 
@@ -26,6 +27,19 @@ export function trimQueue(queue: Event[], max = MAX_QUEUE): Event[] {
     q = idx >= 0 ? [...q.slice(0, idx), ...q.slice(idx + 1)] : q.slice(1);
   }
   return q;
+}
+
+/** ADR-0028: what the options page shows for one event (no id; the inventory as a count). */
+export function toSentItem(event: Event): SentItem {
+  const item: SentItem & { id?: string; extensions?: unknown } = { ...event };
+  delete item.id;
+  delete item.extensions;
+  return event.extensions === undefined ? item : { ...item, extensionCount: event.extensions.length };
+}
+
+/** The log keeps the newest SENT_LOG_MAX events. */
+export function rememberSent(log: SentItem[], batch: Event[]): SentItem[] {
+  return [...log, ...batch.map(toSentItem)].slice(-SENT_LOG_MAX);
 }
 
 /** Adds an event; returns the new queue length. */
@@ -54,6 +68,7 @@ export function flush(getCreds: () => Promise<DeviceCreds | undefined>, now: () 
       if (batch.length === 0) break;
       try {
         await postEvents(creds, { events: batch });
+        await setItem('sentLog', rememberSent((await getItem('sentLog')) ?? [], batch));
       } catch (err) {
         // A 400 can never succeed on retry (poison batch): drop it instead of blocking the queue.
         if (!(err instanceof TransportError && err.status === 400)) {

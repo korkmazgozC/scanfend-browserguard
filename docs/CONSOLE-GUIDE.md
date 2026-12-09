@@ -141,6 +141,9 @@ database) a red alert is shown. All roles can view it.
 
 - **On first install** a welcome page explains what the extension does, what it collects and what
   it does not. If your organisation provided a link, the privacy notice is there too.
+- **What was sent:** on the extension's settings page (the toolbar icon) the employee sees the
+  latest 200 records this browser sent to the organisation's server, exactly as sent (ADR-0028).
+  This table cannot be switched off from the console.
 - **Block:** a "Sensitive data blocked" card. The content is not pasted or sent.
 - **Warn:** the card asks for a reason. If the user enters one and clicks "Continue", the content
   goes through and the action is recorded.

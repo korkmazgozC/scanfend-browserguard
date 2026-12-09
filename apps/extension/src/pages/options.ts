@@ -1,6 +1,7 @@
 // Options page (ADR-0015). Personal mode: edit the policy kept on this device. Managed: read-only.
 import { DEFAULT_POLICY, type Policy } from '@sbg/contracts';
-import { SaveReply, SettingsReply } from '../shared/messages.js';
+import { ActivityReply, SaveReply, SettingsReply } from '../shared/messages.js';
+import { activityRows } from './activity-view.js';
 import { t } from '../shared/i18n.js';
 import { applyI18n } from './common.js';
 import { buildActionRows, fillForm, readForm } from './settings-form.js';
@@ -34,6 +35,29 @@ async function load(): Promise<void> {
   fillForm(document, base, reply.data.managed);
   showKept(reply.data.managed ? undefined : (reply.data.keptSites ?? []));
   document.getElementById('settings')?.removeAttribute('hidden');
+  if (reply.data.managed) await showActivity();
+}
+
+/** ADR-0028 (managed only): the events this browser sent to the organisation, newest first. */
+async function showActivity(): Promise<void> {
+  const reply = ActivityReply.safeParse(await chrome.runtime.sendMessage({ kind: 'getActivity' }).catch(() => undefined));
+  const body = document.getElementById('activity-rows');
+  if (!reply.success || !reply.data.managed || !body) return;
+  const rows = activityRows(reply.data, (k, subs) => t(k, subs), (ts) => new Date(ts).toLocaleString());
+  body.replaceChildren(
+    ...rows.map((r) => {
+      const tr = document.createElement('tr');
+      if (r.pending) tr.className = 'pending';
+      for (const text of [r.time, r.type, r.where, r.action, r.detail]) {
+        const td = document.createElement('td');
+        td.textContent = text;
+        tr.append(td);
+      }
+      return tr;
+    }),
+  );
+  document.getElementById(rows.length > 0 ? 'activity-table' : 'activity-none')?.removeAttribute('hidden');
+  document.getElementById('activity')?.removeAttribute('hidden');
 }
 
 async function save(): Promise<void> {

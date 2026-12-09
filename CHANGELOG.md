@@ -8,6 +8,7 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Added
 
+- Extension (managed): the settings page shows what this browser sent to the organisation's server: the latest 200 events exactly as sent, and those still waiting (ADR-0028). The list is kept on the device, is readable only by the extension's own pages and cannot be switched off by the organisation. No new permission, network call or event field.
 - Server: installation with the organisation's own TLS certificate, for servers the internet cannot reach (ADR-0027). `infra/setup.sh --tls-cert <chain.pem> --tls-key <key.pem>` checks the files (the key belongs to the certificate, the name matches, not expired), installs them readable by root only and verifies that the server presents them. The same command renews. Let's Encrypt stays the default. The server still needs outbound access to download images during installation and to reach Google or Microsoft for console sign-in.
 
 ## [0.8.5] - 2026-12-10

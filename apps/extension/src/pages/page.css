@@ -53,3 +53,9 @@ textarea { font-family: ui-monospace, Consolas, monospace; font-size: 14px; resi
 select:disabled, textarea:disabled, input:disabled, button:disabled { opacity: .6; cursor: not-allowed; }
 .notice { border-left: 4px solid var(--muted); padding: 8px 12px; background: var(--bg); }
 .buttons { margin-top: 6px; }
+#activity h2 { font-size: 18px; margin: 28px 0 6px; }
+.scroll { max-height: 420px; overflow: auto; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 10px; }
+#activity table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#activity th, #activity td { text-align: left; padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, var(--muted) 20%, transparent); vertical-align: top; }
+#activity th { position: sticky; top: 0; background: var(--bg); font-weight: 600; }
+#activity tr.pending td { color: var(--muted); }
