@@ -1,7 +1,7 @@
 import { DEFAULT_POLICY, type Policy } from '@sbg/contracts';
 import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
 import { isManaged } from './config.js';
-import { applyBlocklist } from './dnr.js';
+import { applyBlocklist, hasBlockRules } from './dnr.js';
 import { fetchBlocklist, fetchPolicy } from './transport.js';
 
 /**
@@ -28,5 +28,8 @@ export async function refreshPolicy(creds: DeviceCreds): Promise<void> {
     await applyBlocklist(fresh.domains);
   } else if (!policy.phishing.enabled && blocklist) {
     await applyBlocklist([]);
+  } else if (policy.phishing.enabled && blocklist && blocklist.domains.length > 0 && !(await hasBlockRules())) {
+    // Switched off and on again with the same list version: the rules were removed, put them back.
+    await applyBlocklist(blocklist.domains);
   }
 }

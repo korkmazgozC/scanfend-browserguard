@@ -105,7 +105,16 @@ async function inventory(): Promise<void> {
   await record(systemEvent('extension_inventory', { extensions: await collectInventory() }));
 }
 
+/**
+ * Device secret, password digests and the queue are for the worker and the extension's own pages.
+ * Content scripts run inside web pages and never read storage, so they lose access to it.
+ */
+async function lockStorage(): Promise<void> {
+  await chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' as chrome.storage.AccessLevel });
+}
+
 async function boot(): Promise<void> {
+  await guarded('storage', lockStorage);
   await guarded('managed', async () => void (await refreshManagedMode()));
   await guarded('alarms', ensureAlarms);
   await guarded('policy', syncPolicy);

@@ -38,6 +38,10 @@ export async function applyBlocklist(domains: readonly string[]): Promise<void> 
   });
 }
 
+export async function hasBlockRules(): Promise<boolean> {
+  return (await chrome.declarativeNetRequest.getDynamicRules()).length > 0;
+}
+
 /** Returns the blocklisted domain matching `host` (exact or parent), if any. */
 export function matchBlocked(host: string, blocked: ReadonlySet<string>): string | undefined {
   const labels = host.toLowerCase().replace(/\.$/, '').split('.');
