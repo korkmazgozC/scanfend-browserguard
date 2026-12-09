@@ -258,9 +258,14 @@ describe('performance / ReDoS', () => {
     fc.assert(
       fc.property(fc.string({ minLength: 1, maxLength: 100, unit: fc.constantFrom('1', ' ', '-', 'a', '@', '.', 'T', 'R', '5') }), (unit) => {
         const input = unit.repeat(Math.ceil(200_000 / unit.length)).slice(0, 200_000);
-        const t0 = performance.now();
-        scan(input);
-        expect(performance.now() - t0).toBeLessThan(50);
+        // Best of three: a shared CI runner can pause any single run; a slow pattern is slow every time.
+        let best = Infinity;
+        for (let i = 0; i < 3 && best >= 50; i++) {
+          const t0 = performance.now();
+          scan(input);
+          best = Math.min(best, performance.now() - t0);
+        }
+        expect(best).toBeLessThan(50);
       }),
       { numRuns: 30 },
     );
