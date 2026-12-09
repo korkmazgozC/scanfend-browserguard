@@ -30,8 +30,31 @@ export async function loadPolicy(): Promise<void> {
   if (reply.success) policyRef.current = reply.data.policy;
 }
 
-export async function checkPassword(password: string): Promise<PwCheckReply | undefined> {
-  const reply = PwCheckReply.safeParse(await send({ kind: 'pwCheck', password }));
+export const POLICY_REFRESH_MS = 60_000;
+
+/**
+ * A tab can stay open for days; ask for the policy again when the user comes back to it (at most
+ * once a minute), so a changed policy does not wait for a reload.
+ */
+export function keepPolicyFresh(doc: Document = document, now: () => number = Date.now): void {
+  let last = now();
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.visibilityState !== 'visible' || now() - last < POLICY_REFRESH_MS) return;
+    last = now();
+    void loadPolicy();
+  });
+}
+
+export const PW_CHECK_TIMEOUT_MS = 5000;
+
+/** Undefined when the worker does not answer in time: a held sign-in must not wait for ever. */
+export async function checkPassword(password: string, timeoutMs = PW_CHECK_TIMEOUT_MS): Promise<PwCheckReply | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeoutMs);
+  });
+  const reply = PwCheckReply.safeParse(await Promise.race([send({ kind: 'pwCheck', password }), late]));
+  clearTimeout(timer);
   return reply.success ? reply.data : undefined;
 }
 

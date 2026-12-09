@@ -423,6 +423,18 @@ test.describe('Password reuse', () => {
     expect(await cardShown(page)).toBe(before);
     await expect(page.locator('#i0118')).toHaveValue(pw);
   });
+
+  test('Enter pressed before the check is ready still submits a clean password', async ({ page, context }) => {
+    const body =
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shop</title></head><body><form id="f"><input id="u" name="u" /><input id="p" type="password" name="p" /></form>' +
+      '<script>window.sent = 0; document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); window.sent += 1; });</script></body></html>';
+    await context.route('https://shop.sbg-test.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }));
+    await page.goto('https://shop.sbg-test.com/');
+    await page.locator('#p').pressSequentially('Baska-Bir-Sifre-77');
+    await page.keyboard.press('Enter'); // inside the debounce: no verdict yet
+    await expect.poll(() => page.evaluate(() => (window as unknown as { sent: number }).sent), { timeout: 10_000 }).toBe(1);
+    await expect(page.locator('#p')).toHaveValue('Baska-Bir-Sifre-77');
+  });
 });
 
 test.describe('ClickFix warn action (ADR-0008)', () => {

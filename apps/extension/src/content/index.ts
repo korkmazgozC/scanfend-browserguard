@@ -3,7 +3,7 @@
 import { findAiTool, findMessagingApp } from '@sbg/ai-catalog';
 import { t } from '../shared/i18n.js';
 import { aitmAction } from './aitm.js';
-import { loadPolicy, policyRef, reportError, sendEvent, sendRaw } from './bus.js';
+import { keepPolicyFresh, loadPolicy, policyRef, reportError, sendEvent, sendRaw } from './bus.js';
 import { isWebmailHost } from '../shared/bec.js';
 import { installBecGuard } from './bec.js';
 import { installClickfixBridge } from './clickfix-bridge.js';
@@ -63,6 +63,7 @@ function main(): void {
   if (!host) return; // about:blank, data:, file: etc.
   const isTop = window === window.top;
   const policyReady = loadPolicy();
+  keepPolicyFresh();
 
   guard('card_shield_init', installCardShield); // first: must precede page listeners
 

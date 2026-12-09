@@ -8,6 +8,7 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Fixed
 
+- Extension: pressing Enter in a sign-in form before the password check had answered swallowed the key press; the form is now submitted once the password is known to be clean. A held sign-in is released after 5 seconds if the check never answers. An open tab asks for the policy again when the user returns to it.
 - Extension (managed): a browser enrolls once even when several parts ask at the same moment (each request used to register another device), and a failed enrollment waits longer after each attempt instead of retrying on every alarm. Moving to another organisation or server drops the old queue and policy. When the queue is full, heartbeats are dropped before real events.
 - Detectors: the digit groups inside a spaced IBAN are no longer also reported as a card (about 5% of IBANs, which turned a warning into a block). Image file names such as `logo@2x.png` are not e-mail addresses. Connection strings with a placeholder password and the documentation sample access key are not secrets.
 - Extension (web mail): the invoice-fraud warning no longer fires on everyday accounting mail ("güncel hesap ekstreniz", "account information was updated", a negated "değişmemiştir"). A sender with the same name under another suffix (firma.com / firma.com.tr) is new, not a look-alike, and is remembered; free mail providers are not look-alikes of each other.

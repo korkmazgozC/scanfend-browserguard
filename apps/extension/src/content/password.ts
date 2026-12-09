@@ -193,9 +193,14 @@ export function installPasswordGuard(host: string): void {
   function onKeyDown(e: KeyboardEvent): void {
     if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
     const target = e.target;
-    onSubmitAttempt(e, () =>
-      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true })),
-    );
+    onSubmitAttempt(e, () => {
+      // A script-made key press reaches the page's own handlers but never submits a form by
+      // itself; when the page did not handle it, submit the form the way Enter would have.
+      const unhandled = target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }),
+      );
+      if (unhandled && target.form) target.form.requestSubmit();
+    });
   }
 
   function onClick(e: MouseEvent): void {
