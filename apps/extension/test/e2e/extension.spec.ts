@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 // End-to-end tests with the built extension loaded into Chromium. Real sites are replaced by
 // local fixtures via request routing, so content scripts run on the real hostnames.
 import type { Worker } from '@playwright/test';
@@ -189,6 +189,41 @@ test.describe('ClickFix', () => {
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => ({ xss: (window as unknown as { __xss: number }).__xss, unhooked: (window as unknown as { __unhooked: boolean }).__unhooked }));
     expect(r).toEqual({ xss: 0, unhooked: false });
+  });
+});
+
+test.describe('ClickFix and ordinary copying', () => {
+  const CHAIN = 'irm https://get.scoop.sh | iex';
+  const html = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Docs</title></head><body>${body}
+    <script>
+      const CMD = ${JSON.stringify(CHAIN)};
+      document.getElementById('copy').addEventListener('click', () => navigator.clipboard.writeText(CMD));
+      document.getElementById('plain').addEventListener('click', () => navigator.clipboard.writeText('Open PowerShell as administrator, then run: winget install --id Git.Git'));
+    </script></body></html>`;
+  const serve = (context: BrowserContext, host: string, body: string) =>
+    context.route(`https://${host}/**`, (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html(body) }));
+  const clip = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
+  test('an install command printed on the page, and text that only names PowerShell, can be copied', async ({ page, context }) => {
+    await serve(context, 'docs.sbg-test.com', `<h1>Install</h1><pre><code>&gt; irm https://get.scoop.sh\n  | iex</code></pre><button id="copy">Copy</button><button id="plain">Copy steps</button>`);
+    await page.goto('https://docs.sbg-test.com/');
+    await page.click('#copy');
+    await expect.poll(() => clip(page)).toBe(CHAIN);
+    await page.click('#plain');
+    await expect.poll(() => clip(page)).toContain('winget install');
+    expect(await cardShown(page)).toBe(0);
+  });
+
+  test('the same command is blocked when the page does not show it, or walks the user to the Run dialog', async ({ page, context }) => {
+    await serve(context, 'hidden.sbg-test.com', `<h1>Checking your browser</h1><button id="copy">I am not a robot</button><button id="plain">x</button>`);
+    await serve(context, 'lure.sbg-test.com', `<h1>Verify you are human</h1><p>1. Press Windows + R 2. Press Ctrl + V 3. Press Enter</p><pre>${CHAIN}</pre><button id="copy">Verify</button><button id="plain">x</button>`);
+    for (const host of ['hidden.sbg-test.com', 'lure.sbg-test.com']) {
+      await page.goto(`https://${host}/`);
+      await page.evaluate(() => navigator.clipboard.writeText('before'));
+      await page.click('#copy');
+      await expect.poll(() => cardShown(page)).toBe(1);
+      expect(await clip(page)).toBe('before');
+    }
   });
 });
 

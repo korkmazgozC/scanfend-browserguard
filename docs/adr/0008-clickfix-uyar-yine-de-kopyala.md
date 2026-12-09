@@ -34,3 +34,22 @@ olarak bulunabilir.
   kopyalama yine kullanıcının bilinçli onayını ve gerekçesini gerektirir.
 - (−) `warn` modunda kullanıcı, uyarıya rağmen zararlı komutu kopyalayabilir. Bu yüzden önerilen
   ve varsayılan değer `block`'tur.
+
+## Ek (2026-12-09): hangi komut engellenir
+
+İlk kural, içinde `powershell`, `certutil`, `iex` gibi tek bir kelime geçen her panoya yazmayı
+engelliyordu. Bu, kurulum komutlarını ve "Copy code" düğmelerini de durduruyordu.
+
+- **Her zaman engellenir (saldırı işaretleri):** kodlanmış ya da gizli pencereli PowerShell,
+  ağdan çalıştıran `mshta` / `certutil -urlcache` / `bitsadmin /transfer` / `regsvr32` /
+  `rundll32`, `conhost --headless`, `start /min`, indirici başlatan `cmd /c`, ve sonuna
+  "robot değilim / doğrulama kodu" yorumu eklenmiş kabuk komutu.
+- **İndir ve çalıştır zinciri** (`irm … | iex`, `curl … | sh`, `iex (…DownloadString…)`): gerçek
+  kurulum komutları da böyledir. Yalnızca komut sayfada kullanıcıya gösterilmiyorsa ya da sayfa
+  kullanıcıyı Çalıştır penceresine yapıştırmaya yönlendiriyorsa engellenir.
+- **Diğer her şey** (yalnızca bir araç adı geçen metin, `winget install`, `cmd /c dir`) serbesttir.
+- Sayfa metni uyarısı (ikinci katman) artık bir insan doğrulaması bahanesi ister ve üç ifadenin
+  birbirine yakın olmasını arar; "Win+R … regedit … Ctrl+V" anlatan yardım yazıları uyarı vermez.
+
+Sayfa metni, sayfa kodu çalışmadan önce yakalanan `innerText` erişimcisiyle okunur. Yeni izin, ağ
+çağrısı veya olay alanı yok.

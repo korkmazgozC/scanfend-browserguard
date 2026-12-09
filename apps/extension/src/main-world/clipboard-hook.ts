@@ -2,7 +2,7 @@
 // Every primitive used after startup is captured now, so page code that later patches
 // Reflect, RegExp, Blob, Selection, etc. cannot blind or bypass the checks. Wrappers are
 // installed non-writable and non-configurable. No chrome.* APIs exist here.
-import { MAX_HOOK_TEXT, isSuspiciousCommand, type RegexTest } from '../shared/clickfix-patterns.js';
+import { MAX_HOOK_TEXT, commandVerdict, looksLikeClickfixInstructions, shownOnPage, type RegexTest } from '../shared/clickfix-patterns.js';
 
 /**
  * Where block notifications go. A frame without a URL of its own (about:blank, about:srcdoc,
@@ -58,7 +58,32 @@ function notifyTarget(): Document {
       }
     };
     const toStr = (v: unknown): string => `${v as string}`; // coerce ONCE; reuse the primitive
-    const bad = (s: string): boolean => isSuspiciousCommand(s, test);
+    // What this frame shows the user right now, read through getters captured before page code ran.
+    const ownDoc = document;
+    const bodyGet = getDesc(Document.prototype, 'body')?.get;
+    const innerTextGet = getDesc(HTMLElement.prototype, 'innerText')?.get;
+    const strIndexOf = String.prototype.indexOf;
+    const find = (haystack: string, needle: string): boolean => (apply(strIndexOf, haystack, [needle]) as number) >= 0;
+    const pageText = (): string => {
+      try {
+        const body = bodyGet ? (apply(bodyGet, ownDoc, []) as HTMLElement | null) : null;
+        return body && innerTextGet ? (apply(innerTextGet, body, []) as string) : '';
+      } catch {
+        return '';
+      }
+    };
+    /**
+     * Attack hallmarks are always stopped. A download-and-run command is what real installers
+     * look like, so it is stopped only when the page does not show it to the user, or when the
+     * page walks the user through pasting it into the Run dialog.
+     */
+    const bad = (s: string): boolean => {
+      const verdict = commandVerdict(s, test);
+      if (verdict === 'none') return false;
+      if (verdict === 'strong') return true;
+      const shown = pageText();
+      return !shownOnPage(s, shown, find) || looksLikeClickfixInstructions(shown, test);
+    };
     const lock = (target: object, name: string, value: unknown): void => {
       const d = getDesc(target, name);
       defineProperty(target, name, { value, writable: false, configurable: false, enumerable: d?.enumerable ?? false });

@@ -8,6 +8,8 @@ Release notes with download instructions: `docs/releases/`.
 
 ### Fixed
 
+- Extension: the ClickFix guard no longer blocks ordinary copying. A text that merely names PowerShell, certutil or iex, and an install command printed on the page (`irm … | iex`, `curl … | sh`), can be copied. Encoded or hidden-window commands, script hosts fetching from the network and download-and-run commands the page does not show are still blocked (ADR-0008, addendum).
+- Extension: the on-page ClickFix warning needs a human-check pretext and the three steps close together; help articles about Win+R and Ctrl+V no longer warn.
 - Extension (personal use): a site where you keep using a reused password is now remembered in its own list. It no longer enters the allowed domains, which also switched the phishing checks off for that site. The list is shown on the settings page.
 - Extension: typing a blocked password again shows the card again instead of leaving a form that does not submit.
 
