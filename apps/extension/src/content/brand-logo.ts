@@ -56,7 +56,7 @@ const MAX_SIZE = 1200;
 const NOT_A_LOGO = 'footer, #footer, .footer, [role="contentinfo"], nav, a, button, label, select, [role="button"]';
 const RE_SSO = /(?:sign|log) ?in with|continue with|ile (?:giriş|oturum|devam)|hesab[ıi]yla/i;
 
-function isPlainLogo(el: Element): boolean {
+export function isPlainLogo(el: Element): boolean {
   if (typeof el.closest !== 'function' || el.closest(NOT_A_LOGO) !== null) return false;
   // A provider button built from plain boxes: the mark sits right next to "Sign in with …".
   for (let up = el.parentElement, i = 0; up !== null && i < 2; up = up.parentElement, i++) {
@@ -66,7 +66,7 @@ function isPlainLogo(el: Element): boolean {
   return true;
 }
 
-function imagePixels(doc: Document, img: HTMLImageElement): ArrayLike<number> | undefined {
+export function imagePixels(doc: Document, img: HTMLImageElement): ArrayLike<number> | undefined {
   if (!img.complete || img.naturalWidth < MIN_SIZE || img.naturalHeight < MIN_SIZE || img.naturalWidth > MAX_SIZE || img.naturalHeight > MAX_SIZE) return undefined;
   try {
     const canvas = doc.createElement('canvas');

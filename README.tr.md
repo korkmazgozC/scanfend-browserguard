@@ -33,7 +33,7 @@ politikayı dağıtır ve olay sayılarını toplar; içerik hiçbir zaman sunuc
 | --- | --- |
 | **Yapay zekada veri sızıntısı önleme (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer yapay zeka araçlarına yapıştırılan, sürüklenen, yazılan veya yüklenen metni, dosyaları (Word, Excel, PowerPoint, OpenDocument, PDF) ve görselleri (cihazda OCR) tarar. Veri türü başına: izle, gerekçe isteyerek uyar, maskele veya engelle. |
 | **Mesajlaşmada DLP** | Aynı kurallar WhatsApp Web ve Telegram Web mesaj kutusunda. |
-| **Kimlik avı koruması** | Microsoft ve Google giriş sayfası taklitleri (markayı yalnızca logo olarak gösterenler dahil; logo cihazda renklerinden tanınır), Türk marka taklitleri, araya giren (Evilginx türü) vekil giriş sayfaları ve kurumun engel listesi. |
+| **Kimlik avı koruması** | Microsoft ve Google giriş sayfası taklitleri (markayı yalnızca logo olarak gösterenler dahil; logo cihazda renklerinden tanınır), Türk marka taklitleri (e-Devlet ve banka logoları cihazda biçimlerinden tanınır), araya giren (Evilginx türü) vekil giriş sayfaları ve kurumun engel listesi. |
 | **Şifre tekrar kullanımı** | Kurumsal şifrenin dış sitelerde gönderilmesini durdurur; şifre bellekte tek yönlü özetle karşılaştırılır, saklanmaz ve gönderilmez. |
 | **ClickFix** | Panoya komut yazıp kullanıcıdan çalıştırmasını isteyen sayfaları engeller. Sayfanın okunur biçimde gösterdiği kurulum komutları kopyalanabilir; gizlenmiş komutlar kopyalanamaz. |
 | **IBAN değişikliği dolandırıcılığı** | Gmail ve web Outlook'ta yeni banka hesabı bildiren e-postalarda, benzer görünen gönderen alan adları dahil, uyarı verir. |
@@ -113,6 +113,10 @@ Firefox 140 ve üstü (yayımlandığında imzalı `.xpi`).
   üretimi ve manifest izin kapısından; ayrıca birim, PostgreSQL entegrasyon ve eklenti yüklü
   Playwright testlerinden geçer. Sürümlerde OWASP ZAP ve tekrarlanabilir derleme kontrolü de
   çalışır.
+- Sürüm dosyaları imzalı kaynak kanıtı (SLSA build provenance) taşır: indirdiğiniz dosyanın bu
+  depodan, bu etiketten, CI'da derlendiğini kendiniz doğrulayabilirsiniz:
+  `gh attestation verify scanfend-browser-guard-<sürüm>.zip --repo korkmazgozC/scanfend-browserguard`
+  (0.8.5 sonrası sürümler).
 - Eklenti, mimari karar kaydı (ADR) olmadan yeni izin istemez; içerik betikleri sayfaya HTML
   yazmaz ve sayfadan komut almaz.
 - Tehdit modeli ve kontroller: [`docs/SECURITY.md`](docs/SECURITY.md). Güvenlik incelemesi

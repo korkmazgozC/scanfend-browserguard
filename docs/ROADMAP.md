@@ -265,5 +265,11 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
   - Kabul: yönetilen kipte ayarlar sayfası son 200 gönderilen olayı ve bekleyenleri gösterir;
     yalnızca sunucunun aldığı paketler yazılır; yalnızca eklentinin kendi sayfası okur; kişisel
     kipte boş; birim ve e2e testi (içerik görünmez).
+- [x] **F2-24 Türk marka logoları ve sürüm kaynak kanıtı**
+  - Kabul: resmî logoların parlaklık ızgaraları eklentide; kamu/banka logosu + kalıp söz marka
+    iddiası sayılır, kargo/e-ticaret logosu yalnızca destekler, iki marka logosu sayılmaz; birim ve
+    e2e testi; sayfa setinde yanlış alarm 0. Sürüm dosyaları `actions/attest-build-provenance` ile
+    imzalı kaynak kanıtı taşır.
+  - Açık: kaynak kanıtı ilk kez bir sonraki sürüm etiketiyle üretilecek ve o zaman doğrulanacak.
 
 Diğer: bağımsız pentest.

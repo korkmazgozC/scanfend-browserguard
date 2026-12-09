@@ -76,6 +76,22 @@ yanlış alarm 0/35.
   boya öznitelikleri ve sayfanın kendi yüklediği resimlerin pikselleri cihazda okunur, ağ çağrısı
   yapılmaz. İşaret parola kutusunun üstünde olmalıdır; bağlantı, düğme, gezinme ve alt bilgideki
   işaretler ile "… ile giriş" kutuları marka iddiası sayılmaz.
+- **Türk markalarının logosu.** e-Devlet, bankalar (İş Bankası, Garanti BBVA, Akbank, Yapı Kredi,
+  VakıfBank), PTT, Yurtiçi Kargo, Aras Kargo ve Hepsiburada logoları biçimlerinden tanınır
+  (`apps/extension/src/content/tr-logo.ts`). Hassas alanın üstündeki her resim cihazda 16×16'lık
+  bir parlaklık ızgarasına indirgenir ve resmî logoların ızgaralarıyla, en-boy oranıyla birlikte
+  karşılaştırılır. Eklentide logoların kendisi değil yalnızca bu ızgaralar bulunur
+  (`tr-logo-data.ts`; `tools/logo-signature.mjs` ile üretilir, marka logosunu değiştirince
+  yeniden çalıştırılır). Kurallar:
+  - Kamu ve banka logosu, başlıkta ve alan adında marka geçmese bile, sayfa bu dolandırıcılıkların
+    kalıp sözlerini de kullanıyorsa ("müşteri numarası", "SMS şifresi", "ceza ödeme") marka
+    iddiası sayılır.
+  - Kargo ve e-ticaret logosu tek başına iddia sayılmaz (mağazalar ödeme formunun yanında kargo
+    firmasının logosunu gösterir); başlıkta ya da alan adında geçen markayı destekler.
+  - Üstte iki ayrı markanın logosu varsa (taksit seçeneklerini gösteren ödeme sayfası) hiçbiri
+    sayılmaz. Bağlantı, düğme, gezinme ve alt bilgideki logolar yine sayılmaz.
+  - Ölçüm: birim testleri (ızgara, oran, seyrek logo, iki marka) ve eklenti yüklü tarayıcı testi.
+    Sayfa seti happy-dom'da çalıştığı için piksel yolu orada değil tarayıcı testinde ölçülür.
 - **Şirket içi Outlook.** Form yalnızca `/owa/auth.owa` yoluna gönderdiği için değil, aynı ana
   makineye gönderdiği **ve** dönüş adresi (`destination`) de aynı ana makine olduğu için gerçek
   sayılır. Başka sunucuya gönderen ya da kopyalandığı sunucunun dönüş adresini taşıyan kopya

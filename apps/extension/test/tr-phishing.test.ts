@@ -162,3 +162,34 @@ describe('sensitive input classification', () => {
     expect(classifyInputs(['text e-Devlet Şifresi'])).toBe('password');
   });
 });
+
+describe('Turkish brands: the logo as the only claim', () => {
+  const bare = { host: 'musteri-islem.online', title: 'Giriş', logos: 'img/l.png' };
+
+  it('a bank or public service logo with the wording of these scams warns', () => {
+    expect(brandOf(page({ ...bare, text: 'Müşteri numarası Parola Giriş', sensitive: 'password', logoBrand: 'garanti' }))).toBe('garanti');
+    expect(brandOf(page({ ...bare, text: 'SMS şifrenizi girin', sensitive: 'otp', logoBrand: 'akbank' }))).toBe('akbank');
+    expect(brandOf(page({ ...bare, text: 'Trafik cezası ödeme', sensitive: 'card', logoBrand: 'edevlet' }))).toBe('edevlet');
+  });
+
+  it('the logo without that wording does not warn', () => {
+    expect(brandOf(page({ ...bare, text: 'Kullanıcı adı Parola', sensitive: 'password', logoBrand: 'garanti' }))).toBeUndefined();
+    expect(brandOf(page({ ...bare, title: 'Ödeme', text: 'Garanti BBVA kartınıza 6 taksit', sensitive: 'card', logoBrand: 'garanti' }))).toBeUndefined();
+  });
+
+  it('a shop that shows its cargo firm or marketplace logo next to the card form does not warn', () => {
+    expect(brandOf(page({ ...bare, title: 'Ödeme', text: 'Kargonuz Yurtiçi Kargo ile gönderilir', sensitive: 'card', logoBrand: 'yurtici' }))).toBeUndefined();
+    expect(brandOf(page({ ...bare, title: 'Ödeme', text: 'İade talebi için Hepsiburada', sensitive: 'card', logoBrand: 'hepsiburada' }))).toBeUndefined();
+  });
+
+  it('the logo supports a brand named in the title or host', () => {
+    const named = page({ host: 'kargo-takip.online', title: 'Yurtiçi Kargo', text: 'Takip', sensitive: 'card' });
+    expect(brandOf(named)).toBeUndefined();
+    expect(brandOf({ ...named, logoBrand: 'yurtici' })).toBe('yurtici');
+  });
+
+  it('nothing changes on an official host or for an unknown id', () => {
+    expect(brandOf(page({ ...bare, host: 'sube.garantibbva.com.tr', text: 'Müşteri numarası', sensitive: 'password', logoBrand: 'garanti' }))).toBeUndefined();
+    expect(brandOf(page({ ...bare, text: 'Müşteri numarası', sensitive: 'password', logoBrand: 'nobody' }))).toBeUndefined();
+  });
+});

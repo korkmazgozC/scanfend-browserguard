@@ -192,11 +192,19 @@ export interface TrPageSignals {
   logos: string;
   /** The most sensitive input on the page. */
   sensitive: SensitiveField;
+  /** Id of the one brand whose logo is pictured above that input (content/tr-logo.ts). */
+  logoBrand?: string;
 }
 
 export const TR_PHISHING_THRESHOLD = 6;
 /** Brand in the title only (not in the host) and nothing but a password asked for. */
 export const TR_TITLE_ONLY_THRESHOLD = 8;
+/**
+ * Brands whose logo alone (no name in the title or host) says whose page this claims to be, when
+ * the page also uses the wording of these scams. Shops show the logo of their cargo firm or
+ * marketplace next to a card form, so for those a logo only supports a name.
+ */
+const LOGO_CLAIMS: ReadonlySet<TrBrandCategory> = new Set(['gov', 'bank']);
 
 // Words a brand's own page title is made of, next to the brand name (folded).
 const TITLE_WORDS = new Set(
@@ -222,7 +230,7 @@ export interface TrBrandMatch {
 
 /**
  * The impersonated brand when the page asks for sensitive data, names the brand in its title or
- * host, and is not on an official domain. Mentions in body text alone never count (news, shops).
+ * host or shows its logo, and is not on an official domain. Mentions in body text alone never count (news, shops).
  */
 export function matchTrBrand(s: TrPageSignals): TrBrandMatch | undefined {
   if (s.sensitive === 'none' || isTrustedHost(s.host)) return undefined;
@@ -235,15 +243,18 @@ export function matchTrBrand(s: TrPageSignals): TrBrandMatch | undefined {
   for (const brand of TR_BRANDS) {
     const host = brand === inHost;
     const titled = brand.pattern.test(title);
-    if (!host && !titled) continue;
-    const inText = brand.pattern.test(text);
-    const logo = brand.pattern.test(logos) || brand.hostTokens.some((tk) => logos.includes(tk));
+    const pictured = brand.id === s.logoBrand;
     const lure = LURES[brand.category].test(`${title} ${text}`);
+    const logoOnly = !host && !titled && pictured && lure && LOGO_CLAIMS.has(brand.category);
+    if (!host && !titled && !logoOnly) continue;
+    const inText = brand.pattern.test(text);
+    const logo = pictured || brand.pattern.test(logos) || brand.hostTokens.some((tk) => logos.includes(tk));
     // A brand's letters inside a host say little on their own ("uzatilmisgaranti", a warranty
     // shop): the page must name the brand as well, or use the wording of these scams. A host
     // that spells out a brand name as its own word needs no second sign.
     if (host && !titled && !inText && !logo && !lure && !hostIsBrandWord(s.host, brand)) continue;
-    const score = fieldScore + (host ? 3 : 0) + (titled ? 2 : 0) + (inText ? 1 : 0) + (logo ? 1 : 0) + (lure ? 2 : 0);
+    // There the logo counts as a host does.
+    const score = fieldScore + (host ? 3 : 0) + (titled ? 2 : 0) + (inText ? 1 : 0) + (logoOnly ? 3 : logo ? 1 : 0) + (lure ? 2 : 0);
     // A title that names the brand next to an ordinary log-in box is also what a forum thread, a
     // news story or a complaints page about the brand looks like. Unless the title reads like the
     // brand's own page ("X İnternet Şubesi"), every other sign is needed there.

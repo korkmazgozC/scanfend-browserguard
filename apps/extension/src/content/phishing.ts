@@ -1,6 +1,7 @@
 // Look-alike sign-in page heuristics (PRD F5, second bullet). Pure scoring is separated from the
 // DOM so it can be unit-tested against test/malicious-pages/fake-login.html.
 import { type TrPageSignals, classifyInputs } from '../shared/tr-brands.js';
+import { shownTrLogo } from './tr-logo.js';
 import { showsBrandLogo } from './brand-logo.js';
 
 export { OFFICIAL_LOGIN_DOMAINS, isOfficialHost } from '../shared/official-hosts.js';
@@ -208,9 +209,11 @@ const SKIP_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'checkbox', 'rad
 /** Signals for the Turkish brand check (ADR-0010); null when no sensitive input exists. */
 export function collectTrSignals(doc: Document, host: string): TrPageSignals | null {
   const descriptors: string[] = [];
+  let first: Element | undefined;
   for (const el of Array.from(doc.querySelectorAll('input')).slice(0, 200)) {
     const type = (el.getAttribute('type') ?? 'text').toLowerCase();
     if (SKIP_INPUT_TYPES.has(type)) continue;
+    first ??= el;
     const label = el.id ? (doc.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent ?? '') : '';
     descriptors.push(
       [type, el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('autocomplete'), el.getAttribute('aria-label'), label.slice(0, 100)].join(' '),
@@ -222,11 +225,13 @@ export function collectTrSignals(doc: Document, host: string): TrPageSignals | n
   for (const el of Array.from(doc.querySelectorAll('img, link[rel~="icon"]')).slice(0, 200)) {
     logos.push(el.getAttribute('src') ?? '', el.getAttribute('alt') ?? '', el.getAttribute('href') ?? '');
   }
+  const logoBrand = first && shownTrLogo(doc, first);
   return {
     host,
     title: doc.title.slice(0, 300),
     text: pageText(doc, 20_000),
     logos: logos.join(' ').slice(0, 20_000),
     sensitive,
+    ...(logoBrand === undefined ? {} : { logoBrand }),
   };
 }

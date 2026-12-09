@@ -5,6 +5,7 @@ import type { Worker } from '@playwright/test';
 import { doc } from '../helpers/cfb.js';
 import { onePage, pdf } from '../helpers/pdf.js';
 import { zip } from '../helpers/zip.js';
+import { TR_LOGOS } from '../../src/content/tr-logo-data.js';
 import { cardShown, expect, pasteText, test, DEFAULT_TEST_POLICY } from './harness.js';
 
 test.describe('GenAI DLP', () => {
@@ -368,6 +369,33 @@ test.describe('Phishing', () => {
     await page.goto('https://logo-only.sbg-test.com/');
     await expect.poll(() => cardShown(page)).toBe(1);
     await page.goto('https://logo-button.sbg-test.com/');
+    await page.waitForTimeout(3000);
+    expect(await cardShown(page)).toBe(0);
+  });
+
+  test('Turkish brand shown only as its logo: a bank logo with scam wording warns, a checkout that lists banks does not', async ({ page, context }) => {
+    // A grey mosaic of the shipped brightness grid stands in for the logo (no brand artwork in the repo).
+    const mosaic = (brand: string) => {
+      const logo = TR_LOGOS.find((l) => l.brand === brand);
+      if (!logo) throw new Error(`no logo grid for ${brand}`);
+      const cells = Array.from(logo.signature, (c, i) => {
+        const v = parseInt(c, 16) * 17;
+        return `<rect x="${i % 16}" y="${Math.floor(i / 16)}" width="1" height="1" fill="rgb(${v},${v},${v})"/>`;
+      }).join('');
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(64 * logo.ratio)}" height="64" viewBox="0 0 16 16" preserveAspectRatio="none" shape-rendering="crispEdges">${cells}</svg>`;
+    };
+    const serve = (host: string, body: string) =>
+      context.route(`https://${host}/**`, (r) => {
+        const asset = /\/assets\/([a-z]+)\.svg$/.exec(r.request().url());
+        return asset
+          ? r.fulfill({ status: 200, contentType: 'image/svg+xml', body: mosaic(asset[1] ?? '') })
+          : r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Giriş</title></head><body>${body}</body></html>` });
+      });
+    await serve('musteri-islem.sbg-test.com', '<img src="/assets/garanti.svg" alt=""><form action="x.php" method="post"><p>Müşteri numarası</p><input name="no"><input type="password" name="p"><button type="submit">Giriş</button></form>');
+    await serve('magaza-odeme.sbg-test.com', '<p>Taksit seçenekleri. SMS onay kodu bankanızdan gelir.</p><img src="/assets/garanti.svg" alt=""><img src="/assets/akbank.svg" alt=""><form action="x.php" method="post"><input name="cardnumber" autocomplete="cc-number"><button type="submit">Öde</button></form>');
+    await page.goto('https://musteri-islem.sbg-test.com/');
+    await expect.poll(() => cardShown(page)).toBe(1);
+    await page.goto('https://magaza-odeme.sbg-test.com/');
     await page.waitForTimeout(3000);
     expect(await cardShown(page)).toBe(0);
   });

@@ -33,7 +33,7 @@ event counts; it never receives content.
 | --- | --- |
 | **AI data loss prevention** | Scans text, files (Word, Excel, PowerPoint, OpenDocument, PDF) and images (on-device OCR) pasted, dropped, typed or uploaded into ChatGPT, Gemini, Copilot, Claude and the other catalogued AI tools. Per data type: monitor, warn with a reason, mask or block. |
 | **Messaging DLP** | The same rules in the WhatsApp Web and Telegram Web message box. |
-| **Phishing protection** | Microsoft and Google sign-in look-alikes (including copies that show the brand only as a logo, recognised on the device by its colours), Turkish brand impersonation, adversary-in-the-middle (Evilginx-style) sign-in proxies and an organisation blocklist. |
+| **Phishing protection** | Microsoft and Google sign-in look-alikes (including copies that show the brand only as a logo, recognised on the device by its colours), Turkish brand impersonation (e-Devlet and bank logos are recognised on the device by their shape), adversary-in-the-middle (Evilginx-style) sign-in proxies and an organisation blocklist. |
 | **Password reuse** | Stops the corporate password being submitted on outside sites; compared in memory as a one-way hash, never stored or sent. |
 | **ClickFix** | Blocks pages that write a command to the clipboard and tell the user to run it. Install commands a page prints readably can be copied; hidden ones cannot. |
 | **IBAN-change fraud** | Warns in Gmail and Outlook on the web when an email announces a new bank account, including from look-alike sender domains. |
@@ -111,6 +111,10 @@ Firefox 140 or later (signed `.xpi` when published).
 - Every change passes gitleaks, ESLint security rules, Semgrep, CodeQL, OSV-Scanner, Trivy, an
   SBOM build and a manifest permission gate, plus unit, PostgreSQL integration and Playwright tests
   with the extension loaded. Releases add OWASP ZAP and a reproducible build check.
+- Release files carry signed build provenance (SLSA): you can check yourself that a download was
+  built in CI from this repository at that tag:
+  `gh attestation verify scanfend-browser-guard-<version>.zip --repo korkmazgozC/scanfend-browserguard`
+  (releases after 0.8.5).
 - The extension requests no new permission without an architecture decision record; content
   scripts never write HTML into pages and accept no commands from them.
 - Threat model and controls: [`docs/SECURITY.md`](docs/SECURITY.md). Security review history:
