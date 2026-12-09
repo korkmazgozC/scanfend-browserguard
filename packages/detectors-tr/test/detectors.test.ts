@@ -273,3 +273,15 @@ describe('performance / ReDoS', () => {
     expect(performance.now() - t0).toBeLessThan(5);
   });
 });
+
+describe('code review 09.12.2026: values that are not what they look like', () => {
+  it('digit groups inside a spaced IBAN are not also a card', () => {
+    // DETECTORS.md: this IBAN's middle groups pass the card prefix and Luhn checks.
+    expect(scan('IBAN: TR67 0007 6084 2684 6563 2122 33').counts).toEqual({ iban: 1 });
+    expect(scan('TR67 0007 6084 2684 6563 2122 33 ve kart 4969653287101221').counts).toEqual({ iban: 1, card: 1 });
+  });
+  it('image file names with a scale suffix are not e-mail addresses', () => {
+    expect(scan('bg@2x.png logo@2x.png icon@2x.png hero@3x.png tile@2x.jpg banner@site.svg').counts.email_bulk).toBeUndefined();
+    expect(scan('a@x.com b@x.com c@x.com d@x.com e@x.com logo@2x.png').counts.email_bulk).toBe(1);
+  });
+});

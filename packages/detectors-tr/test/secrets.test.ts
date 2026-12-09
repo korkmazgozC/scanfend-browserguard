@@ -105,6 +105,28 @@ describe('secret: tokens and API keys', () => {
   });
 });
 
+describe('secret: what documentation prints instead of a secret', () => {
+  it.each([
+    join('postgresql', '://user:', 'password', '@localhost:5432/mydb'),
+    join('mongodb+srv', '://<username>:', '<password>', '@cluster0.example.net/app'),
+    join('mysql', '://root:', '${DB_PASS}', '@db/app'),
+    join('redis', '://default:', '{{password}}', '@cache:6379'),
+    join('amqp', '://guest:', '[PASSWORD]', '@mq/'),
+    join('https', '://deploy:', '%TOKEN%', '@git.example.com/x.git'),
+    join('postgres', '://app:', 'CHANGEME', '@db/app'),
+    join('postgres', '://app:', 'xxxxx', '@db/app'),
+    join('postgres', '://app:', '****', '@db/app'),
+    join('postgres', '://app:', 'şifre', '@db/app'),
+    join('AKIA', 'IOSFODNN7', 'EXAMPLE'),
+  ])('is not a secret: %s', (text) => {
+    expect(scan(`config: ${text} end`).counts.secret).toBeUndefined();
+  });
+  it('a real-looking password or key next to them still is', () => {
+    expect(scan(join('postgres', '://user:', 'password1Aq9', '@db/app')).counts.secret).toBe(1);
+    expect(scan(join('AKIA', 'IOSFODNN7', 'EXAMPLF')).counts.secret).toBe(1);
+  });
+});
+
 describe('secret: other detectors inside a secret', () => {
   it('does not count an ID number or card inside a key or token', () => {
     expect(count(join('gh', 'p_', 'ab20433218148', body(23)))).toEqual({ secret: 1 });

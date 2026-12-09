@@ -29,6 +29,8 @@ const RE_CARD = /(?<![\d-])(?:\d{15,19}|\d{4}(?:[ -]\d{1,6}){2,4})(?!\d)/g;
 const RE_EMAIL = /(?<![\w.%+-])[\w.%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}/g;
 const RE_PHONE = /(?<![\d+])(?:\+?90|0)? ?5\d{2} ?\d{3} ?\d{2} ?\d{2}(?!\d)/g;
 
+const RE_ASSET_NAME = /@\dx\.[A-Za-z]{2,5}$|\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js|map)$/i;
+
 const VKN_CONTEXT = ['vkn', 'vergi no', 'vergi kimlik', 'v.d.', 'vergi dairesi', 'tax id'];
 
 /** Case- and Turkish-dotted/dotless-i–insensitive normalisation for keyword matching. */
@@ -73,20 +75,27 @@ export function scan(input: string, opts?: { maxChars?: number }): ScanResult {
     const end = m.index + m[0].length;
     if (isValidVkn(m[0]) && hasVknContext(text, m.index, end)) add('vkn', m.index, end);
   }
+  // Digit groups in the middle of a spaced IBAN can pass the card check; they are the IBAN.
+  const ibans: Match[] = [];
   for (const m of text.matchAll(RE_IBAN)) {
-    if (isValidIban(m[0].replace(/ /g, '').toUpperCase())) add('iban', m.index, m.index + m[0].length);
+    if (!isValidIban(m[0].replace(/ /g, '').toUpperCase())) continue;
+    add('iban', m.index, m.index + m[0].length);
+    ibans.push({ type: 'iban', start: m.index, end: m.index + m[0].length });
   }
+  const inIban = (start: number, end: number) => ibans.some((i) => start < i.end && end > i.start);
   // Card candidates may swallow neighbouring numbers; try shorter prefixes, then later starts.
   const cardRe = new RegExp(RE_CARD);
   for (let m = cardRe.exec(text); m !== null; m = cardRe.exec(text)) {
     const len = validCardPrefix(m[0]);
-    if (len > 0) add('card', m.index, m.index + len);
+    if (len > 0 && !inIban(m.index, m.index + len)) add('card', m.index, m.index + len);
     cardRe.lastIndex = m.index + Math.max(len, 1);
   }
 
   for (const s of secrets) add('secret', s.start, s.end);
 
-  bulk(text, RE_EMAIL, 'email_bulk', (v) => (/\.[A-Za-z]{2,}$/.test(v) ? v.toLowerCase() : null), matches, counts, inSecret);
+  // "logo@2x.png" is an image file name, not an address.
+  const address = (v: string) => (/\.[A-Za-z]{2,}$/.test(v) && !RE_ASSET_NAME.test(v) ? v.toLowerCase() : null);
+  bulk(text, RE_EMAIL, 'email_bulk', address, matches, counts, inSecret);
   bulk(text, RE_PHONE, 'phone_bulk', (v) => v.replace(/\D/g, '').slice(-10), matches, counts, inSecret);
 
   matches.sort((a, b) => a.start - b.start);

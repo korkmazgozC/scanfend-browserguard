@@ -15,6 +15,12 @@ const RE_TOKEN =
 /** scheme://user:password@host… — the whole URL is reported. */
 const RE_URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/[^\s:/@]{1,64}:[^\s/@]{1,128}@\S{0,256}/g;
 
+// What documentation prints in place of a secret: the provider's sample access key, and a
+// connection string whose password is a placeholder ("password", "<password>", "${DB_PASS}").
+const RE_DOC_SAMPLE_KEY = /^A[KS]IA[A-Z0-9]{9}EXAMPLE$/;
+const RE_PLACEHOLDER_PASSWORD =
+  /^[^:]{1,22}:\/\/[^:]{1,64}:(?:<[^>@]{1,40}>|\$\{[^}@]{1,40}\}|\{\{?[^}@]{1,40}\}?\}|\[[^\]@]{1,40}\]|%[A-Za-z_]{1,40}%|(?:your[_-]?)?(?:password|passwd|pass|pwd|secret|parola|sifre|şifre)|x{3,}|\*{3,}|changeme|example)@/i;
+
 export interface Span {
   start: number;
   end: number;
@@ -43,8 +49,12 @@ export function findSecrets(text: string): Span[] {
   const spans: Span[] = [];
   for (const m of text.matchAll(RE_PEM_HEADER)) spans.push({ start: m.index, end: pemEnd(text, m.index + m[0].length) });
   for (const m of text.matchAll(RE_PUTTY)) spans.push({ start: m.index, end: puttyEnd(text, m.index + m[0].length) });
-  for (const m of text.matchAll(RE_TOKEN)) spans.push({ start: m.index, end: m.index + m[0].length });
-  for (const m of text.matchAll(RE_URL_CREDENTIALS)) spans.push({ start: m.index, end: m.index + m[0].length });
+  for (const m of text.matchAll(RE_TOKEN)) {
+    if (!RE_DOC_SAMPLE_KEY.test(m[0])) spans.push({ start: m.index, end: m.index + m[0].length });
+  }
+  for (const m of text.matchAll(RE_URL_CREDENTIALS)) {
+    if (!RE_PLACEHOLDER_PASSWORD.test(m[0])) spans.push({ start: m.index, end: m.index + m[0].length });
+  }
 
   // A token inside a key block (or a JWT inside a URL) is the same secret: keep the outer span.
   spans.sort((a, b) => a.start - b.start);

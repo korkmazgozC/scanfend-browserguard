@@ -64,12 +64,15 @@ ile doğrulanmalı (fixture'a konmaz, tek seferlik manuel kontrol).
 2. Önek: `4` (Visa), `51–55` / `2221–2720` (Mastercard), `34` / `37` (Amex, 15 hane),
    `9792` (Troy), `6` (Discover/UnionPay, 16–19 hane).
 3. Luhn kontrolü.
+4. Geçerli bir IBAN'ın içinde kalan aday kart sayılmaz (boşluklu yazılmış IBAN'ın orta grupları
+   önek ve Luhn kontrolünü geçebilir).
 
 ## Toplu e-posta / telefon
 
 - `email_bulk`: metinde ≥ 5 **farklı** e-posta adresi (basit, doğrusal desen).
 - `phone_bulk`: ≥ 5 farklı TR cep telefonu: `(?:\+?90|0)?\s?5\d{2}\s?\d{3}\s?\d{2}\s?\d{2}`.
 - Sayım tek bir değer olarak (1) raporlanır; tek tek adres sayısı raporlanmaz.
+- Görsel dosya adları (`logo@2x.png`, `…@site.svg`) e-posta adresi sayılmaz.
 
 ## Gizli anahtar ve token (`secret`, ADR-0017)
 
@@ -82,6 +85,8 @@ ile doğrulanmalı (fixture'a konmaz, tek seferlik manuel kontrol).
   `xox[abposr]-`, `AIza` + 35, `[sr]k_live_`, `sk-` + 20+, JWT (`eyJ….eyJ….…`).
 - Parolalı adres: `şema://kullanıcı:parola@…` (adresin tamamı).
 - Açık anahtar (`ssh-ed25519`, `ssh-rsa`, `BEGIN PUBLIC KEY`) ve sertifika **yakalanmaz**.
+- Belgelerdeki yer tutucular **yakalanmaz**: parolası `password`, `<password>`, `${DB_PASS}`,
+  `{{password}}`, `xxx`, `***`, `changeme` olan adresler ve `…EXAMPLE` ile biten örnek erişim anahtarı.
 - Gizli bilginin içindeki rakamlar ve e-posta biçimli parçalar diğer türlere sayılmaz.
 - Varsayılan eylem `warn`; bu türden önce kaydedilmiş politikalarda da `warn` (`configuredAction`).
 
@@ -105,6 +110,8 @@ Notlar:
   `"2654235111"` → 0.
 - Ek negatif testler: `05321234567` (telefon, TCKN değil), `12345678901` (kontrol hatası),
   `00000000000`, metin içinde `TR82 0082 1010 3413 1647 5255 34` (boşluklu IBAN → 1).
+- `TR67 0007 6084 2684 6563 2122 33` (üretilmiş geçerli IBAN): orta grupları `6084 2684 6563 2122`
+  kart önek ve Luhn kontrolünü geçer; sonuç yalnızca `iban: 1` olmalı.
 
 ## Property-based testler
 
