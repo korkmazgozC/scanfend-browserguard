@@ -6,9 +6,12 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-09
+
 ### Fixed
 
 - Extension (personal use): a sign-in on an ordinary site with the same password as the Google or Microsoft sign-in could not be completed. The card now offers to keep using the password on that site; the site is added to the allowed list. Not offered on a page that looks like a fake sign-in page, and never in a managed browser (ADR-0015).
+- Extension: the first password captured on a sign-in page could be stored twice, once with a salt that was then replaced; the salt is now created once.
 
 ## [0.8.2] - 2026-12-03
 
