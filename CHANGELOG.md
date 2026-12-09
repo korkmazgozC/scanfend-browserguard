@@ -6,8 +6,11 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-10
+
 ### Fixed
 
+- Dependencies: preact 11.3.0, tldts 7.6.4 and the development tooling group.
 - Console: a slow answer for an earlier filter can no longer replace the list of the current one (events, devices). Heartbeat is no longer offered as an event filter.
 - CI: every GitHub Action is pinned to a commit (the tag is kept as a comment; Dependabot updates both).
 - Extension: password, DLP and clipboard protection also run in frames without an address of their own (about:blank, srcdoc) and for password fields inside web components. The look-alike sign-in check runs again when a page draws its form late.
