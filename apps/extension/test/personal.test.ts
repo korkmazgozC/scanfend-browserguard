@@ -66,6 +66,14 @@ describe('personal mode (no managed configuration)', () => {
     expect(fake.store.localPolicy).toBeUndefined();
   });
 
+  it('two reports of the first password at once share one salt and store one hash', async () => {
+    const IDP = { id: EXT_ID, url: 'https://accounts.google.com/signin', tab: { id: 4 }, frameId: 0 };
+    delete fake.store.pwSalt;
+    delete fake.store.pwHashes;
+    await Promise.all([send({ kind: 'pwCapture', password: 'Correct-Horse-9!' }, IDP), send({ kind: 'pwCapture', password: 'Correct-Horse-9!' }, IDP)]);
+    expect(fake.store.pwHashes).toHaveLength(1);
+  });
+
   it('offers to keep using a reused password on a site, and remembers the choice (top frame only)', async () => {
     const IDP = { id: EXT_ID, url: 'https://accounts.google.com/signin', tab: { id: 4 }, frameId: 0 };
     const SITE = { id: EXT_ID, url: 'https://orcid.example.org/signin?x=1', tab: { id: 5 }, frameId: 0 };

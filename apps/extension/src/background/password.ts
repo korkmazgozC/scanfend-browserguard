@@ -16,12 +16,22 @@ function fromB64(s: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }
 
-async function deviceSalt(): Promise<Uint8Array<ArrayBuffer>> {
-  const stored = await getItem('pwSalt');
-  if (stored) return fromB64(stored);
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  await setItem('pwSalt', toB64(salt));
-  return salt;
+let saltLock: Promise<unknown> = Promise.resolve();
+/**
+ * Serialized: one click on a sign-in button reports the password twice (click and submit), and
+ * two first-time callers would otherwise each create a salt and store hashes that never match.
+ */
+function deviceSalt(): Promise<Uint8Array<ArrayBuffer>> {
+  const run = async () => {
+    const stored = await getItem('pwSalt');
+    if (stored) return fromB64(stored);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    await setItem('pwSalt', toB64(salt));
+    return salt;
+  };
+  const next = saltLock.then(run, run);
+  saltLock = next.catch(() => undefined);
+  return next;
 }
 
 export async function hashPassword(password: string, iterations = PBKDF2_ITERATIONS): Promise<string> {

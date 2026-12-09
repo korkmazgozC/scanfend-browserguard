@@ -68,13 +68,16 @@ test.describe('a reused password on an ordinary site (personal mode)', () => {
   const allowList = (sw: Worker) =>
     sw.evaluate(async () => ((await chrome.storage.local.get('localPolicy')).localPolicy as { password: { allowDomains: string[] } } | undefined)?.password.allowDomains);
 
-  test.beforeEach(async ({ page, context }) => {
+  test.beforeEach(async ({ page, context, sw }) => {
     await context.route('https://dergi.sbg-test.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: SITE }));
     await page.goto('https://login.microsoftonline.com/');
     await page.fill('#i0116', 'user@example.com');
     await page.fill('#i0118', pw);
     await page.click('#idSIButton9');
-    await page.waitForTimeout(2000); // PBKDF2 in the service worker
+    // PBKDF2 runs in the service worker and can take seconds on a slow machine.
+    await expect
+      .poll(() => sw.evaluate(async () => (((await chrome.storage.local.get('pwHashes')).pwHashes as string[] | undefined) ?? []).length), { timeout: 30_000 })
+      .toBe(1);
   });
 
   test('the user can keep using it: the site is remembered and sign-in goes through', async ({ page, sw }) => {
