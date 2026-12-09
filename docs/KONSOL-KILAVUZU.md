@@ -55,6 +55,9 @@ Kayıtlı her cihaz için:
 72 saattir kalp atışı gelmeyen cihaz **kırmızı** görünür. Bu, eklentinin kaldırıldığını veya
 cihazın kapalı olduğunu gösterebilir.
 
+Liste en kötü durumdaki cihazlarla başlar ve 100'er cihaz yüklenir; **Daha fazla yükle** sonraki
+sayfayı getirir. Üstteki özet sayılar kurumun bütün cihazlarını kapsar.
+
 ## 5. Eklentiler
 
 Cihazlarda kurulu tarayıcı eklentileri, günde bir kez toplanır. Her eklenti için ad, kimlik, sürüm,
@@ -101,7 +104,9 @@ Rapor sekmesindeki ikinci kart; yalnızca **sahip** ve **yönetici** görür. D�
 son 30 gündür (en fazla 90). Türkçe veya İngilizce PDF'te:
 
 1. **Teknik tedbirler:** her koruma, desteklediği KVKK tedbir alanı, dönem sonundaki durumu ve
-   dönemdeki olay sayısı;
+   dönemdeki olay sayısı. Durum, dönemin sonunda yürürlükte olan politikadan okunur; 0.8.5'ten önce
+   kaydedilmiş politikalar için geçmiş tutulmadığından o dönemlerde bugünkü politika basılır ve
+   belgede bu not yer alır;
 2. **Politika geçmişi:** dönemdeki değişiklikler (sürüm, tarih, değişen bölümler, değiştiren
    yöneticinin e-postası) ve denetim kaydı hash zincirinin doğrulama sonucu;
 3. **Olay özetleri:** veri türü × eylem ve diğer korumaların toplamları (yalnızca sayılar);

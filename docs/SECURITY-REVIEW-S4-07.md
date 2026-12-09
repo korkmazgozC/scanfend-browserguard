@@ -192,6 +192,10 @@ Google girişi tanımlı olduğundan kimlikli konsol oturumu canlı kurulamadı;
 incelemesiyle değerlendirildi. Canlı kimlikli konsol testi için `PENTEST-KONSOL-PLANI.md` §1'deki
 sahte IdP ortamı kullanılır (02.12.2026'da 44 vaka otomatik koşuldu).
 
+**Uçtan uca kod incelemesi (09–10.12.2026):** tespit ve yanlış alarm, eklenti doğruluğu, API ve
+konsol ayrı ayrı okundu. Bulunanlar 0.8.4 ve 0.8.5'te kapatıldı (CHANGELOG, `TESPIT-OLCUMU.md`,
+ADR-0025, ADR-0026). Kapatılmamış bulgular bu depoda tutulmaz.
+
 ### §7 Zafiyet bildirimi
 
 `/.well-known/security.txt`: `Contact` ve `Preferred-Languages` vardı. Şimdi `Expires` da var

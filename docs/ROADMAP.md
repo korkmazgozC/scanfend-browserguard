@@ -99,7 +99,7 @@ Bir görev 1 günden uzun sürecekse önce alt görevlere böl ve buraya yaz.
     (son görülme yoksa kayıt zamanı): **Aktif** < 15 dk, **Sessiz** 15 dk–72 sa (tarayıcı kapalı olabilir),
     **Eklenti kapalı olabilir** > 72 sa (kırmızı, üstte uyarı bandı), **İptal edildi**. Eşikler kullanıcı
     tarafından seçildi; tek kaynak `@sbg/contracts` `deviceHealth`, SQL aynı sabitleri kullanır. Liste en kötü
-    durum önce, en fazla 500 cihaz; özet sayılar kiracının tüm cihazları üzerinden. Birim, PostgreSQL entegrasyon
+    durum önce, 100'er cihazlık sayfalarla (0.8.5); özet sayılar kiracının tüm cihazları üzerinden. Birim, PostgreSQL entegrasyon
     (eşikler + RLS) ve tarayıcıda doğrulandı (`docs/screenshots/console-devices.jpg`). Cihaz iptali (revoke) bu
     görevin kapsamında değil.
 - [x] **S4-03 Gölge AI Raporu PDF** (PRD'deki 6 bölüm), `monitor_only` modu
@@ -248,5 +248,11 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     iptal; yeni `admins:read`, `tokens:read`, `tokens:write` (MFA) izinleri; Origin, sıkı gövde,
     yönetici başına hız sınırı, CLI ile aynı denetim eylemleri. Göç gerekmedi.
   - Açık: gerçek IdP ile elle deneme; tarayıcıda elle görsel kontrol.
+- [x] **F2-21 Kod incelemesi sonrası sertleştirme** (0.8.4 ve 0.8.5; ADR-0025, ADR-0026)
+  - Yapıldı: yanlış alarm düzeltmeleri ve ölçüm seti (25 sahte, 35 normal sayfa; `TESPIT-OLCUMU.md`);
+    logodan marka tanıma; ClickFix'te gerçek görünürlük ölçümü; kapalı shadow root; kiracı silme
+    (`infra/erase-tenant.sh`); politika geçmişi; türetilmiş SIEM anahtarı ve alım sırasına göre
+    aktarım; cihaz listesinde sayfalama. Göç 0012–0015.
+  - Açık: canlı sunucuda güncelleme denemesi; kiracı başına sıralı olay alımının yük altında ölçümü.
 
 Diğer: bağımsız pentest.

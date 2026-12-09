@@ -55,6 +55,9 @@ For each enrolled device you see:
 A device with no heartbeat for 72 hours shows **red**. This may mean the extension was removed or
 the device is off.
 
+The list starts with the devices in the worst state and loads 100 at a time; **Load more** fetches
+the next page. The summary numbers at the top cover all devices of the organisation.
+
 ## 5. Extensions
 
 Browser extensions installed on the devices, collected once a day. Each row shows the name, id,
@@ -101,7 +104,9 @@ The second card on the Report tab; only **owners** and **admins** see it. The pe
 the last 30 days (up to 90). The Turkish or English PDF contains:
 
 1. **Technical measures:** each protection, the KVKK measure area it supports, its state at the end
-   of the period and its event count;
+   of the period and its event count. The state is read from the policy in force at the end of the
+   period; policies saved before 0.8.5 have no history, so for those periods today's policy is
+   printed and the document says so;
 2. **Policy history:** changes in the period (version, date, changed sections, email of the admin
    who made it) and the audit log hash chain verification result;
 3. **Event summary:** data type × action and totals for the other protections (counts only);

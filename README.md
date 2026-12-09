@@ -33,14 +33,14 @@ event counts; it never receives content.
 | --- | --- |
 | **AI data loss prevention** | Scans text, files (Word, Excel, PowerPoint, OpenDocument, PDF) and images (on-device OCR) pasted, dropped, typed or uploaded into ChatGPT, Gemini, Copilot, Claude and the other catalogued AI tools. Per data type: monitor, warn with a reason, mask or block. |
 | **Messaging DLP** | The same rules in the WhatsApp Web and Telegram Web message box. |
-| **Phishing protection** | Microsoft and Google sign-in look-alikes, Turkish brand impersonation, adversary-in-the-middle (Evilginx-style) sign-in proxies and an organisation blocklist. |
+| **Phishing protection** | Microsoft and Google sign-in look-alikes (including copies that show the brand only as a logo, recognised on the device by its colours), Turkish brand impersonation, adversary-in-the-middle (Evilginx-style) sign-in proxies and an organisation blocklist. |
 | **Password reuse** | Stops the corporate password being submitted on outside sites; compared in memory as a one-way hash, never stored or sent. |
-| **ClickFix** | Blocks pages that write a command to the clipboard and tell the user to run it. |
+| **ClickFix** | Blocks pages that write a command to the clipboard and tell the user to run it. Install commands a page prints readably can be copied; hidden ones cannot. |
 | **IBAN-change fraud** | Warns in Gmail and Outlook on the web when an email announces a new bank account, including from look-alike sender domains. |
 | **Visibility** | Shadow AI usage report, browser extension inventory with risk scores, device health. |
 | **Integrations** | SIEM export over HTTPS webhook (signed JSON) or Syslog over TLS (CEF). |
 | **Awareness** | Harmless phishing and ClickFix drills with aggregate results only. |
-| **Compliance** | KVKK Article 12 evidence pack (PDF) and a tamper-evident audit log. |
+| **Compliance** | KVKK Article 12 evidence pack (PDF, with the policy in force at the end of the period), a tamper-evident audit log, and operator-only tenant erasure for erasure requests. |
 | **Multi-tenant** | MSSP console: one sign-in for several customer organisations. |
 
 ## Privacy

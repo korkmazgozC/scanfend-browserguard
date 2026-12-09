@@ -33,14 +33,14 @@ politikayı dağıtır ve olay sayılarını toplar; içerik hiçbir zaman sunuc
 | --- | --- |
 | **Yapay zekada veri sızıntısı önleme (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer yapay zeka araçlarına yapıştırılan, sürüklenen, yazılan veya yüklenen metni, dosyaları (Word, Excel, PowerPoint, OpenDocument, PDF) ve görselleri (cihazda OCR) tarar. Veri türü başına: izle, gerekçe isteyerek uyar, maskele veya engelle. |
 | **Mesajlaşmada DLP** | Aynı kurallar WhatsApp Web ve Telegram Web mesaj kutusunda. |
-| **Kimlik avı koruması** | Microsoft ve Google giriş sayfası taklitleri, Türk marka taklitleri, araya giren (Evilginx türü) vekil giriş sayfaları ve kurumun engel listesi. |
+| **Kimlik avı koruması** | Microsoft ve Google giriş sayfası taklitleri (markayı yalnızca logo olarak gösterenler dahil; logo cihazda renklerinden tanınır), Türk marka taklitleri, araya giren (Evilginx türü) vekil giriş sayfaları ve kurumun engel listesi. |
 | **Şifre tekrar kullanımı** | Kurumsal şifrenin dış sitelerde gönderilmesini durdurur; şifre bellekte tek yönlü özetle karşılaştırılır, saklanmaz ve gönderilmez. |
-| **ClickFix** | Panoya komut yazıp kullanıcıdan çalıştırmasını isteyen sayfaları engeller. |
+| **ClickFix** | Panoya komut yazıp kullanıcıdan çalıştırmasını isteyen sayfaları engeller. Sayfanın okunur biçimde gösterdiği kurulum komutları kopyalanabilir; gizlenmiş komutlar kopyalanamaz. |
 | **IBAN değişikliği dolandırıcılığı** | Gmail ve web Outlook'ta yeni banka hesabı bildiren e-postalarda, benzer görünen gönderen alan adları dahil, uyarı verir. |
 | **Görünürlük** | Gölge yapay zeka kullanım raporu, risk puanlı tarayıcı eklentisi envanteri, cihaz durumu. |
 | **Entegrasyonlar** | HTTPS webhook (imzalı JSON) veya TLS üzerinden Syslog (CEF) ile SIEM aktarımı. |
 | **Farkındalık** | Zararsız kimlik avı ve ClickFix tatbikatları; yalnızca toplu sonuçlar. |
-| **Uyum** | KVKK 12. madde kanıt paketi (PDF) ve değiştirilemez denetim kaydı. |
+| **Uyum** | KVKK 12. madde kanıt paketi (PDF, dönem sonundaki politikayla), değiştirilemez denetim kaydı ve silme talepleri için yalnızca operatörün çalıştırabildiği kiracı silme. |
 | **Çok kiracılı yapı** | MSSP konsolu: birden çok müşteri kurumu tek girişle yönetme. |
 
 ## Gizlilik
