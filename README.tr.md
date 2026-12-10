@@ -33,7 +33,7 @@ politikayı dağıtır ve olay sayılarını toplar; içerik hiçbir zaman sunuc
 | --- | --- |
 | **Yapay zekada veri sızıntısı önleme (DLP)** | ChatGPT, Gemini, Copilot, Claude ve katalogdaki diğer yapay zeka araçlarına yapıştırılan, sürüklenen, yazılan veya yüklenen metni, dosyaları (Word, Excel, PowerPoint, OpenDocument, PDF) ve görselleri (cihazda OCR) tarar. Veri türü başına: izle, gerekçe isteyerek uyar, maskele veya engelle. |
 | **Mesajlaşmada DLP** | Aynı kurallar WhatsApp Web ve Telegram Web mesaj kutusunda. |
-| **Kimlik avı koruması** | Microsoft ve Google giriş sayfası taklitleri (markayı yalnızca logo olarak gösterenler dahil; logo cihazda renklerinden tanınır), Türk marka taklitleri (e-Devlet ve banka logoları cihazda biçimlerinden tanınır), araya giren (Evilginx türü) vekil giriş sayfaları ve kurumun engel listesi. |
+| **Kimlik avı koruması** | Microsoft ve Google giriş sayfası taklitleri (markayı yalnızca logo olarak gösterenler dahil; logo cihazda renklerinden tanınır), Türk marka taklitleri (e-Devlet ve banka logoları cihazda biçimlerinden tanınır), araya giren (Evilginx türü) vekil giriş sayfaları ve kurumun engel listesi. İsteğe bağlı: sunucu, T.C. Siber Güvenlik Başkanlığı'nın (USOM) zararlı alan adı listesini günde bir kez çekip engel listesine ekler (varsayılan kapalı). |
 | **Şifre tekrar kullanımı** | Kurumsal şifrenin dış sitelerde gönderilmesini durdurur; şifre bellekte tek yönlü özetle karşılaştırılır, saklanmaz ve gönderilmez. |
 | **ClickFix** | Panoya komut yazıp kullanıcıdan çalıştırmasını isteyen sayfaları engeller. Sayfanın okunur biçimde gösterdiği kurulum komutları kopyalanabilir; gizlenmiş komutlar kopyalanamaz. |
 | **IBAN değişikliği dolandırıcılığı** | Gmail ve web Outlook'ta yeni banka hesabı bildiren e-postalarda, benzer görünen gönderen alan adları dahil, uyarı verir. |
@@ -95,6 +95,11 @@ Hesap veya sunucu gerekmez; her sürümde tekrarlayın. Mağaza yayını planlan
    Betik gizli anahtarları üretir, yığını başlatır, kurumu oluşturur, ilk sahibi davet eder ve
    `tenantId`, `apiBaseUrl` ile kayıt jetonunu yazar. Giriş Google veya Microsoft Entra ID (OIDC)
    ile yapılır. İşletim, güncelleme ve yedekleme: [`infra/README.md`](infra/README.md).
+   İnternetten erişilemeyen sunucularda kurumun kendi TLS sertifikası kullanılabilir
+   (`--tls-cert`, `--tls-key`). Ulusal zararlı alan adı listesi `infra/.env` içinde
+   `SBG_INTEL_TR_NATIONAL=true` ile açılır; kaynağın kullanım koşulları için
+   [ADR-0029](docs/adr/0029-ulusal-zararli-baglanti-listesi.md). Bu ikisi ve logo tanımanın Türk
+   markaları 0.8.5 sonrası sürümlerdedir.
 2. **Eklenti.** İmzalı paketi [`deploy/`](deploy/) altındaki şablonlarla (GPO / Intune, Google
    Admin, macOS) zorunlu kurun. Eklenti kimliği `nboopkbmmaeimchbhnadgfjmaobiobpl`, güncelleme
    adresi `https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml`.

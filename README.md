@@ -33,7 +33,7 @@ event counts; it never receives content.
 | --- | --- |
 | **AI data loss prevention** | Scans text, files (Word, Excel, PowerPoint, OpenDocument, PDF) and images (on-device OCR) pasted, dropped, typed or uploaded into ChatGPT, Gemini, Copilot, Claude and the other catalogued AI tools. Per data type: monitor, warn with a reason, mask or block. |
 | **Messaging DLP** | The same rules in the WhatsApp Web and Telegram Web message box. |
-| **Phishing protection** | Microsoft and Google sign-in look-alikes (including copies that show the brand only as a logo, recognised on the device by its colours), Turkish brand impersonation (e-Devlet and bank logos are recognised on the device by their shape), adversary-in-the-middle (Evilginx-style) sign-in proxies and an organisation blocklist. |
+| **Phishing protection** | Microsoft and Google sign-in look-alikes (including copies that show the brand only as a logo, recognised on the device by its colours), Turkish brand impersonation (e-Devlet and bank logos are recognised on the device by their shape), adversary-in-the-middle (Evilginx-style) sign-in proxies and an organisation blocklist. Optional: the server fetches the malicious-domain list of Türkiye's national cyber security agency (USOM) once a day and adds it to the blocklist (off by default). |
 | **Password reuse** | Stops the corporate password being submitted on outside sites; compared in memory as a one-way hash, never stored or sent. |
 | **ClickFix** | Blocks pages that write a command to the clipboard and tell the user to run it. Install commands a page prints readably can be copied; hidden ones cannot. |
 | **IBAN-change fraud** | Warns in Gmail and Outlook on the web when an email announces a new bank account, including from look-alike sender domains. |
@@ -95,6 +95,11 @@ planned.
    The script generates secrets, starts the stack, creates the organisation, invites the first
    owner and prints `tenantId`, `apiBaseUrl` and an enrolment token. Sign-in uses Google or
    Microsoft Entra ID (OIDC). Operations, upgrades and backups: [`infra/README.md`](infra/README.md).
+   Servers the internet cannot reach can use the organisation's own TLS certificate (`--tls-cert`,
+   `--tls-key`). The national malicious-domain list is switched on with
+   `SBG_INTEL_TR_NATIONAL=true` in `infra/.env`; for the source's terms of use see
+   [ADR-0029](docs/adr/0029-ulusal-zararli-baglanti-listesi.md) (Turkish). These two, and logo
+   recognition for Turkish brands, are in releases after 0.8.5.
 2. **Extension.** Force-install the signed package with the templates in [`deploy/`](deploy/)
    (GPO / Intune, Google Admin, macOS). Extension id `nboopkbmmaeimchbhnadgfjmaobiobpl`, update URL
    `https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml`.
