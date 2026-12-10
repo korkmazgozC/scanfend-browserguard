@@ -99,7 +99,7 @@ planned.
    `--tls-key`). The national malicious-domain list is switched on with
    `SBG_INTEL_TR_NATIONAL=true` in `infra/.env`; for the source's terms of use see
    [ADR-0029](docs/adr/0029-ulusal-zararli-baglanti-listesi.md) (Turkish). These two, and logo
-   recognition for Turkish brands, are in releases after 0.8.5.
+   recognition for Turkish brands, are available from 0.9.0.
 2. **Extension.** Force-install the signed package with the templates in [`deploy/`](deploy/)
    (GPO / Intune, Google Admin, macOS). Extension id `nboopkbmmaeimchbhnadgfjmaobiobpl`, update URL
    `https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml`.
@@ -119,7 +119,7 @@ Firefox 140 or later (signed `.xpi` when published).
 - Release files carry signed build provenance (SLSA): you can check yourself that a download was
   built in CI from this repository at that tag:
   `gh attestation verify scanfend-browser-guard-<version>.zip --repo korkmazgozC/scanfend-browserguard`
-  (releases after 0.8.5).
+  (from 0.9.0).
 - The extension requests no new permission without an architecture decision record; content
   scripts never write HTML into pages and accept no commands from them.
 - Threat model and controls: [`docs/SECURITY.md`](docs/SECURITY.md). Security review history:

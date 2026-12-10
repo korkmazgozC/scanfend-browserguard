@@ -6,6 +6,8 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
 ### Added
 
 - Server: optional national malicious-domain list (ADR-0029). With `SBG_INTEL_TR_NATIONAL=true` in `infra/.env` the new `intel` service fetches the domain list of T.C. Siber Güvenlik Başkanlığı (formerly USOM) once a day over HTTPS, and devices receive the newest entries (default: the last 180 days, at most 45,000) through the existing blocklist endpoint. Off by default; the extension is unchanged and never contacts the source; only a date filter leaves the server. A tenant's own entries are always kept; `gov.tr` names, common sign-in providers, the server's own host, each tenant's identity-provider hosts, bare registry suffixes and bare hosting platforms are never blocked by this list. An operator that serves the list to other organisations should read the source's terms first (see the ADR). Migration 0016.

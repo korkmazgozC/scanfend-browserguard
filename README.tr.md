@@ -99,7 +99,7 @@ Hesap veya sunucu gerekmez; her sürümde tekrarlayın. Mağaza yayını planlan
    (`--tls-cert`, `--tls-key`). Ulusal zararlı alan adı listesi `infra/.env` içinde
    `SBG_INTEL_TR_NATIONAL=true` ile açılır; kaynağın kullanım koşulları için
    [ADR-0029](docs/adr/0029-ulusal-zararli-baglanti-listesi.md). Bu ikisi ve logo tanımanın Türk
-   markaları 0.8.5 sonrası sürümlerdedir.
+   markaları 0.9.0 ile gelmiştir.
 2. **Eklenti.** İmzalı paketi [`deploy/`](deploy/) altındaki şablonlarla (GPO / Intune, Google
    Admin, macOS) zorunlu kurun. Eklenti kimliği `nboopkbmmaeimchbhnadgfjmaobiobpl`, güncelleme
    adresi `https://github.com/korkmazgozC/scanfend-browserguard/releases/latest/download/updates.xml`.
@@ -121,7 +121,7 @@ Firefox 140 ve üstü (yayımlandığında imzalı `.xpi`).
 - Sürüm dosyaları imzalı kaynak kanıtı (SLSA build provenance) taşır: indirdiğiniz dosyanın bu
   depodan, bu etiketten, CI'da derlendiğini kendiniz doğrulayabilirsiniz:
   `gh attestation verify scanfend-browser-guard-<sürüm>.zip --repo korkmazgozC/scanfend-browserguard`
-  (0.8.5 sonrası sürümler).
+  (0.9.0 ve sonrası).
 - Eklenti, mimari karar kaydı (ADR) olmadan yeni izin istemez; içerik betikleri sayfaya HTML
   yazmaz ve sayfadan komut almaz.
 - Tehdit modeli ve kontroller: [`docs/SECURITY.md`](docs/SECURITY.md). Güvenlik incelemesi
