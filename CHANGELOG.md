@@ -6,6 +6,8 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-10
+
 ### Fixed
 
 - Console, Devices: the extension and browser versions no longer stay at the values from the day a device enrolled (ADR-0030). The extension now reports both with every event batch in two request headers (`x-sbg-ext-version`, `x-sbg-browser-version`), and the server updates the device row. The same two values were already sent at enrolment; the event schema, permissions and endpoints are unchanged. A device corrects itself within a minute of updating to this version; a server that does not know the headers ignores them.
