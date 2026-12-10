@@ -1,4 +1,4 @@
-import type { DeviceInfo } from '@sbg/contracts';
+import { type DeviceInfo, type DeviceVersions, ReportedVersion } from '@sbg/contracts';
 import { getItem, removeItem, setItem, type DeviceCreds } from '../shared/storage.js';
 import { readManagedConfig } from './config.js';
 import { enroll } from './transport.js';
@@ -34,6 +34,22 @@ export async function deviceInfo(): Promise<DeviceInfo> {
     os: (ua?.platform ?? 'unknown').slice(0, 32),
     ...(email ? { userEmail: email } : {}),
   };
+}
+
+/**
+ * ADR-0030: the versions running now, sent with every event batch. A value that is unknown or
+ * has an unexpected shape is left out; never throws (the queue must keep sending).
+ */
+export function deviceVersions(): DeviceVersions {
+  try {
+    const brands = (navigator as Navigator & { userAgentData?: UaData }).userAgentData?.brands ?? [];
+    const browser = (brands.find((b) => b.brand === 'Microsoft Edge') ?? brands.find((b) => b.brand === 'Google Chrome' || b.brand === 'Chromium'))?.version;
+    const ext = ReportedVersion.safeParse(chrome.runtime.getManifest().version);
+    const br = ReportedVersion.safeParse(browser);
+    return { ...(ext.success ? { extensionVersion: ext.data } : {}), ...(br.success ? { browserVersion: br.data } : {}) };
+  } catch {
+    return {};
+  }
 }
 
 const BASE_RETRY_MS = 60_000;

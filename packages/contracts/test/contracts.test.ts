@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConsolePlan, DEFAULT_POLICY, configuredAction, effectiveAction, activeSeats, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
+import { ConsolePlan, DEFAULT_POLICY, DeviceVersions, ReportedVersion, configuredAction, effectiveAction, activeSeats, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
 
 const base = { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', type: 'heartbeat', ts: '2026-11-24T10:00:00.000Z' };
 
@@ -33,6 +33,14 @@ describe('Event', () => {
     expect(EventBatch.safeParse({ events: [] }).success).toBe(false);
     expect(EventBatch.safeParse({ events: Array(201).fill(base) }).success).toBe(false);
     expect(EventBatch.safeParse({ events: Array(200).fill(base) }).success).toBe(true);
+  });
+});
+
+describe('device versions (ADR-0030)', () => {
+  it('accepts plain version strings only', () => {
+    for (const ok of ['0.9.0', '158', '158.0.7000.12', '1.0.0-beta_2']) expect(ReportedVersion.safeParse(ok).success).toBe(true);
+    for (const bad of ['', 'unknown version', '.1', 'a\nb', '<x>', 'x'.repeat(33), 1]) expect(ReportedVersion.safeParse(bad).success).toBe(false);
+    expect(DeviceVersions.safeParse({ extensionVersion: '0.9.0', other: 'x' }).success).toBe(false);
   });
 });
 

@@ -235,6 +235,25 @@ describe('transport signing', () => {
     const bad = { id: crypto.randomUUID(), type: 'dlp', ts: new Date().toISOString(), text: 'leak' } as unknown as Event;
     await expect(postEvents(creds, { events: [bad] })).rejects.toThrow();
   });
+  it('sends the running versions as headers, never in the body (ADR-0030)', async () => {
+    const { postEvents } = await import('../src/background/transport.js');
+    const creds = { deviceId: '0b9d6c35-3a3f-4a43-9f8a-2b1b9b3f0c11', deviceSecret: 'k'.repeat(43), apiBaseUrl: 'https://api.example.test', tenantId: TENANT };
+    const beat = { id: crypto.randomUUID(), type: 'heartbeat' as const, ts: new Date().toISOString() };
+    const headersOf = () => (fetchMock.mock.calls.at(-1)?.[1]?.headers ?? {}) as Record<string, string>;
+    await postEvents(creds, { events: [beat] }, { extensionVersion: '0.9.0', browserVersion: '158' });
+    expect(headersOf()).toMatchObject({ 'x-sbg-ext-version': '0.9.0', 'x-sbg-browser-version': '158' });
+    expect(bodies.at(-1)).toBe(JSON.stringify({ events: [beat] }));
+    // Anything that is not a plain version string is left out altogether.
+    await postEvents(creds, { events: [beat] }, { extensionVersion: 'a b\r\nX: y' });
+    expect(Object.keys(headersOf()).some((h) => h.startsWith('x-sbg-'))).toBe(false);
+    await postEvents(creds, { events: [beat] });
+    expect(Object.keys(headersOf()).some((h) => h.startsWith('x-sbg-'))).toBe(false);
+  });
+  it('reads the running versions without throwing', async () => {
+    const { deviceVersions } = await import('../src/background/enroll.js');
+    const v = deviceVersions();
+    expect(v.extensionVersion === undefined || /^[\w.-]{1,32}$/.test(v.extensionVersion)).toBe(true);
+  });
   it('refuses plain-http API URLs (except localhost)', async () => {
     const { postEvents } = await import('../src/background/transport.js');
     const creds = { deviceId: '0b9d6c35-3a3f-4a43-9f8a-2b1b9b3f0c11', deviceSecret: 'k'.repeat(43), apiBaseUrl: 'http://api.example.test', tenantId: TENANT };

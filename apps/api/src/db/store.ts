@@ -1,6 +1,6 @@
 // Data access for the device-facing API. Routes depend on the `Store` interface only, so auth and
 // validation are unit-testable with an in-memory store; PgStore is the production implementation.
-import { SEAT_WINDOW_MS, planState, seatAllowance, type DeviceInfo, type Event } from '@sbg/contracts';
+import { SEAT_WINDOW_MS, planState, seatAllowance, type DeviceInfo, type DeviceVersions, type Event } from '@sbg/contracts';
 import type pg from 'pg';
 import { createWithTenant, type WithTenant } from './with-tenant.js';
 import { extensionRisk } from '../lib/extension-risk.js';
@@ -42,7 +42,8 @@ export interface Store {
   /** Stored policy body (unvalidated) or null when the tenant has none. */
   getPolicy(tenantId: string): Promise<unknown>;
   /** Idempotent insert; returns the number of newly stored events. */
-  ingestEvents(device: DeviceAuthRecord, events: readonly Event[]): Promise<number>;
+  /** `versions` (ADR-0030): what the device runs now; a missing value leaves the stored one. */
+  ingestEvents(device: DeviceAuthRecord, events: readonly Event[], versions?: DeviceVersions): Promise<number>;
   /**
    * The tenant's own domains (all of them, up to `limit`) and, for the room that is left, global
    * domains the tenant does not list itself: hand-curated rows first, then newest first.
@@ -130,9 +131,15 @@ export class PgStore implements Store {
     });
   }
 
-  async ingestEvents(device: DeviceAuthRecord, events: readonly Event[]): Promise<number> {
+  async ingestEvents(device: DeviceAuthRecord, events: readonly Event[], versions: DeviceVersions = {}): Promise<number> {
     return this.withTenant(device.tenantId, async (c) => {
-      await c.query('UPDATE devices SET last_seen_at = now() WHERE id = $1', [device.deviceId]);
+      await c.query(
+        `UPDATE devices SET last_seen_at = now(),
+                extension_version = coalesce($2, extension_version),
+                browser_version = coalesce($3, browser_version)
+         WHERE id = $1`,
+        [device.deviceId, versions.extensionVersion ?? null, versions.browserVersion ?? null],
+      );
       if (events.length === 0) return 0;
 
       const inserted = await c.query<{ id: string }>(

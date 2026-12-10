@@ -146,6 +146,18 @@ describe('API routes (in-memory store)', () => {
       expect(tooMany.statusCode).toBe(400);
     });
 
+    it('records the versions the device reports in its headers (ADR-0030)', async () => {
+      const send = (headers: Record<string, string>) =>
+        signedInject(app, { method: 'POST', url: '/api/v1/events', body: { events: [makeEvent({ type: 'heartbeat' })] }, headers, ...device });
+      expect((await send({ 'x-sbg-ext-version': '0.9.0', 'x-sbg-browser-version': '158' })).statusCode).toBe(200);
+      expect(store.versions.get(device.deviceId)).toEqual({ extensionVersion: '0.9.0', browserVersion: '158' });
+      // A value of the wrong shape is ignored; the batch is still accepted and the old value stays.
+      const odd = await send({ 'x-sbg-ext-version': '<script>', 'x-sbg-browser-version': 'x'.repeat(33) });
+      expect(odd.statusCode).toBe(200);
+      expect((await send({})).statusCode).toBe(200);
+      expect(store.versions.get(device.deviceId)).toEqual({ extensionVersion: '0.9.0', browserVersion: '158' });
+    });
+
     it('rejects unknown fields on the batch with 400', async () => {
       const extraOnBatch = await signedInject(app, {
         method: 'POST',

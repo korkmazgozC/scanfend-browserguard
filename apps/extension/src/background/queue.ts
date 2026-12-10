@@ -3,6 +3,7 @@
 import { MAX_BATCH, type Event } from '@sbg/contracts';
 import { SENT_LOG_MAX, type SentItem } from '../shared/messages.js';
 import { getItem, setItem, type DeviceCreds } from '../shared/storage.js';
+import { deviceVersions } from './enroll.js';
 import { TransportError, postEvents } from './transport.js';
 
 export const MAX_QUEUE = 5000;
@@ -67,7 +68,7 @@ export function flush(getCreds: () => Promise<DeviceCreds | undefined>, now: () 
       const batch = ((await getItem('queue')) ?? []).slice(0, MAX_BATCH);
       if (batch.length === 0) break;
       try {
-        await postEvents(creds, { events: batch });
+        await postEvents(creds, { events: batch }, deviceVersions());
         await setItem('sentLog', rememberSent((await getItem('sentLog')) ?? [], batch));
       } catch (err) {
         // A 400 can never succeed on retry (poison batch): drop it instead of blocking the queue.

@@ -1,7 +1,7 @@
 // In-memory Store for unit tests (no database). Mirrors the PgStore contract, including the
 // "tenant only from the device row" rule: every method is keyed by the tenant id it is given.
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { Event } from '@sbg/contracts';
+import type { DeviceVersions, Event } from '@sbg/contracts';
 import type { BlocklistParts, DeviceAuthRecord, EnrollOutcome, EnrollmentMatch, NewDevice, Store } from '../../src/db/store.js';
 import { sealSecret } from '../../src/lib/secret-box.js';
 
@@ -68,7 +68,11 @@ export class FakeStore implements Store {
     return this.policies.get(tenantId) ?? null;
   }
 
-  async ingestEvents(device: DeviceAuthRecord, events: readonly Event[]): Promise<number> {
+  /** Last versions reported per device (ADR-0030). */
+  readonly versions = new Map<string, DeviceVersions>();
+
+  async ingestEvents(device: DeviceAuthRecord, events: readonly Event[], versions: DeviceVersions = {}): Promise<number> {
+    this.versions.set(device.deviceId, { ...this.versions.get(device.deviceId), ...versions });
     let n = 0;
     for (const e of events) {
       const key = `${device.tenantId}:${e.id}:${e.ts}`;

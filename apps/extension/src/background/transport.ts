@@ -2,11 +2,13 @@
 // built from a Zod schema here, so nothing outside the documented contracts can be sent.
 import {
   Blocklist,
+  DeviceVersions,
   EnrollRequest,
   EnrollResponse,
   EventBatch,
   Policy,
   PolicyResponse,
+  VERSION_HEADERS,
   canonicalRequest,
 } from '@sbg/contracts';
 import type { z } from 'zod';
@@ -109,10 +111,21 @@ export async function fetchPolicy(creds: DeviceCreds, etag?: string): Promise<Po
   return { status: 'ok', etag: body.etag, policy: policy.data };
 }
 
-export async function postEvents(creds: DeviceCreds, batch: EventBatch): Promise<void> {
+/** ADR-0030: only the two version strings, and only when they have the expected shape. */
+function versionHeaders(versions: DeviceVersions): Record<string, string> {
+  const parsed = DeviceVersions.safeParse(versions);
+  if (!parsed.success) return {};
+  const { extensionVersion, browserVersion } = parsed.data;
+  return {
+    ...(extensionVersion !== undefined ? { [VERSION_HEADERS.extension]: extensionVersion } : {}),
+    ...(browserVersion !== undefined ? { [VERSION_HEADERS.browser]: browserVersion } : {}),
+  };
+}
+
+export async function postEvents(creds: DeviceCreds, batch: EventBatch, versions: DeviceVersions = {}): Promise<void> {
   // Re-parse: the strict schema guarantees no field outside the Event contract is sent.
   const body = JSON.stringify(EventBatch.parse(batch));
-  const res = await signedFetch(creds, 'POST', '/api/v1/events', body);
+  const res = await signedFetch(creds, 'POST', '/api/v1/events', body, versionHeaders(versions));
   if (!res.ok) throw new TransportError('events_failed', res.status);
 }
 

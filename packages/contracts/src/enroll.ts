@@ -11,6 +11,18 @@ export const DeviceInfo = z
   .strict();
 export type DeviceInfo = z.infer<typeof DeviceInfo>;
 
+/**
+ * ADR-0030: the versions a device runs now, sent as request headers with every event batch so the
+ * console does not keep showing the versions from the day of enrolment. Headers, not event
+ * fields: a server that does not know them ignores them instead of rejecting the batch.
+ */
+export const VERSION_HEADERS = { extension: 'x-sbg-ext-version', browser: 'x-sbg-browser-version' } as const;
+export const ReportedVersion = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/);
+export const DeviceVersions = z
+  .object({ extensionVersion: ReportedVersion.optional(), browserVersion: ReportedVersion.optional() })
+  .strict();
+export type DeviceVersions = z.infer<typeof DeviceVersions>;
+
 export const EnrollRequest = z
   .object({
     tenantId: z.string().uuid(),

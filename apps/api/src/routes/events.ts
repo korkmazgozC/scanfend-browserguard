@@ -1,5 +1,5 @@
 import { AI_CATALOG, catalogDomain, messagingDomain } from '@sbg/ai-catalog';
-import { CLOCK_SKEW_MS, DATA_TYPES, Event, MAX_BATCH } from '@sbg/contracts';
+import { CLOCK_SKEW_MS, DATA_TYPES, type DeviceVersions, Event, MAX_BATCH, ReportedVersion, VERSION_HEADERS } from '@sbg/contracts';
 import { redactReason } from '@sbg/detectors-tr';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';
@@ -62,6 +62,17 @@ function sanitize(event: Event): Event | undefined {
   };
 }
 
+/** ADR-0030: a header that is missing, repeated or oddly shaped is ignored, never an error. */
+function reportedVersions(headers: Record<string, string | string[] | undefined>): DeviceVersions {
+  const one = (name: string) => {
+    const parsed = ReportedVersion.safeParse(headers[name]);
+    return parsed.success ? parsed.data : undefined;
+  };
+  const extensionVersion = one(VERSION_HEADERS.extension);
+  const browserVersion = one(VERSION_HEADERS.browser);
+  return { ...(extensionVersion !== undefined ? { extensionVersion } : {}), ...(browserVersion !== undefined ? { browserVersion } : {}) };
+}
+
 export interface EventsDeps {
   store: Store;
   deviceAuth: preHandlerAsyncHookHandler;
@@ -96,7 +107,7 @@ export function registerEvents(app: FastifyInstance, deps: EventsDeps): void {
       return e.type !== 'heartbeat' && ts >= t - RETENTION_MS && ts <= t + CLOCK_SKEW_MS;
     });
 
-    const stored = await deps.store.ingestEvents(device, events);
+    const stored = await deps.store.ingestEvents(device, events, reportedVersions(request.headers));
     return { accepted: valid.length, stored, rejected };
   });
 }

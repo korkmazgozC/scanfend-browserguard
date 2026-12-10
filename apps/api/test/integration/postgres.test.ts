@@ -423,6 +423,19 @@ describe.skipIf(!HAS_DOCKER)('PostgreSQL integration (RLS, roles, API)', () => {
       expect(ext.rows).toEqual([{ ext_id: 'abc', risk_score: 50 }]);
       const seen = await owner.query<{ last_seen_at: Date | null }>('SELECT last_seen_at FROM devices WHERE id = $1', [B.deviceId]);
       expect(seen.rows[0]?.last_seen_at).not.toBeNull();
+
+      // ADR-0030: the versions reported with a batch replace those from enrolment; a batch
+      // without them (an older extension) leaves the stored values.
+      const versions = async () =>
+        (await owner.query<{ extension_version: string; browser_version: string }>('SELECT extension_version, browser_version FROM devices WHERE id = $1', [B.deviceId])).rows[0];
+      const before = await versions();
+      const beat = (headers: Record<string, string>) =>
+        signedInject(app, { method: 'POST', url: '/api/v1/events', deviceId: B.deviceId, secret: B.deviceSecret, body: { events: [makeEvent({ type: 'heartbeat' })] }, headers });
+      expect((await beat({ 'x-sbg-ext-version': '9.9.9' })).statusCode).toBe(200);
+      expect(await versions()).toEqual({ extension_version: '9.9.9', browser_version: before?.browser_version });
+      expect((await beat({ 'x-sbg-browser-version': '200' })).statusCode).toBe(200);
+      expect((await beat({})).statusCode).toBe(200);
+      expect(await versions()).toEqual({ extension_version: '9.9.9', browser_version: '200' });
       // Stored under B only.
       const leaked = await owner.query("SELECT 1 FROM events WHERE tenant_id = $1 AND type = 'ai_usage'", [A.id]);
       expect(leaked.rowCount).toBe(0);

@@ -278,5 +278,9 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
     liste sürümünü taşır. Birim ve PostgreSQL entegrasyon testleri. Göç 0016.
   - Açık: compose servisinin canlı sunucuda denenmesi; gerçek tarayıcıda on binlerce kayıtla ölçüm;
     konsolda liste durumu.
+- [x] **F2-26 Cihaz sürümlerinin güncel tutulması** (ADR-0030; kullanıcı onayı 2026-12-10)
+  - Kabul: eklenti her olay gönderiminde eklenti ve tarayıcı sürümünü başlıkla bildirir; sunucu
+    cihaz satırını günceller; biçime uymayan veya eksik başlık isteği bozmaz ve eski değeri korur;
+    olay şeması değişmez. Birim ve PostgreSQL entegrasyon testleri.
 
 Diğer: bağımsız pentest.
