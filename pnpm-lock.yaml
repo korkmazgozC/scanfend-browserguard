@@ -163,8 +163,8 @@ importers:
         specifier: 2.37.3
         version: 2.37.3
       fastify:
-        specifier: 5.12.8
-        version: 5.12.8
+        specifier: 5.12.9
+        version: 5.12.9
       openid-client:
         specifier: 6.9.1
         version: 6.9.1
@@ -345,8 +345,8 @@ importers:
         specifier: 0.3.10
         version: 0.3.10
       fastify:
-        specifier: 5.12.8
-        version: 5.12.8
+        specifier: 5.12.9
+        version: 5.12.9
 
 packages:
 
@@ -1445,8 +1445,8 @@ packages:
   fast-uri@4.2.3:
     resolution: {integrity: sha512-I1PXwP5eAhlNlcdpjt9CgB59op2ZvZfxw+BkqGFVIUOgNpCVTcTqp3HhTX7brxj5vsip+nSY4nTvff+eIA76hg==}
 
-  fastify@5.12.8:
-    resolution: {integrity: sha512-moP8exb2sCHLUbJkwp+I6C0padhy4D8lp0SdmzY7HhSdZuqm7O/u3o2aq7u8okaQ//33QDzj3G/u+FsSdB8Qzw==}
+  fastify@5.12.9:
+    resolution: {integrity: sha512-xyRcl5HTE58OhsiIVJv6spliW8tS8dRkBTrty6C39fFzFE2yx3hh1GFlEajmBTMzI9GPaPRw5M2p6iKy4c9PZg==}
 
   fastq@1.20.3:
     resolution: {integrity: sha512-XKv5nnLs6nLF71NgiKJLIZFLkPyIEuOselLG7ujZnGrRfQK8HpvY+WqKhAJUAdLomwVHErVS4LfxFlPq0/FTAw==}
@@ -3429,7 +3429,7 @@ snapshots:
 
   fast-uri@4.2.3: {}
 
-  fastify@5.12.8:
+  fastify@5.12.9:
     dependencies:
       '@fastify/ajv-compiler': 4.0.8
       '@fastify/error': 4.3.0
