@@ -186,14 +186,14 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
       - name: SBOM (repository, CycloneDX)
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: .
           format: cyclonedx-json
           output-file: sbom-repo.cdx.json
           upload-artifact: false
       - name: SBOM (API image, CycloneDX)
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: sbg-api:ci
           format: cyclonedx-json
