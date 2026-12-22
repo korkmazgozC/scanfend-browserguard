@@ -8,6 +8,6 @@
     "@sbg/contracts": "workspace:*",
     "@sbg/extension": "workspace:*",
     "@types/chrome": "0.3.10",
-    "fastify": "5.12.8"
+    "fastify": "5.12.10"
   }
 }
