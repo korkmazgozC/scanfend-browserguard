@@ -64,7 +64,7 @@ export function isOtherControl(el: Element, field: HTMLInputElement): boolean {
 
 export function installPasswordGuard(host: string): void {
   // Last check result for the current field value (kept only in this isolated world's memory).
-  let last: { value: string; reuse: boolean | undefined; canAllow?: boolean } | undefined;
+  let last: { value: string; reuse: boolean | undefined; canAllow?: boolean; managed?: boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let blockedValue: string | undefined;
   let bypass = false;
@@ -89,8 +89,9 @@ export function installPasswordGuard(host: string): void {
   const monitorOnly = () => policyRef.current.mode === 'monitor_only';
 
   /**
-   * A browser nobody manages has no administrator to list the user's other sites, so there the
-   * user may keep the password on this site (ADR-0015). Never on a page that looks like phishing.
+   * The user may keep the password on this site: always in a browser nobody manages (ADR-0015),
+   * and in a managed one unless the organisation's policy blocks reuse (ADR-0031). Never on a
+   * page that looks like phishing.
    */
   function mayAllow(value: string): boolean {
     if (last?.value !== value || last.canAllow !== true) return false;
@@ -110,14 +111,17 @@ export function installPasswordGuard(host: string): void {
       return false;
     }
     if (mayAllow(value)) {
+      const managed = last?.managed === true;
       const choice = await showCard({
         variant: 'block',
         title: t('pw_reuse_personal_title'),
-        body: t('pw_reuse_personal_body', [host]),
+        body: t(managed ? 'pw_reuse_managed_body' : 'pw_reuse_personal_body', [host]),
         altLabel: t('btn_pw_allow_site'),
         okLabel: t('btn_pw_clear'),
       });
       if (choice.proceed && (await allowPasswordSite())) {
+        // The organisation sees that the user chose to continue (nothing is kept in personal mode).
+        sendEvent({ type: 'password_reuse', action: 'warn_override', channel: 'submit' });
         blockedValue = undefined;
         last = { value, reuse: false }; // the worker now answers the same for this host
         return true;
@@ -137,7 +141,9 @@ export function installPasswordGuard(host: string): void {
     if (last?.value === value && last.reuse !== undefined) return last.reuse;
     last = { value, reuse: undefined };
     const reply = await checkPassword(value);
-    if (last.value === value) last = { value, reuse: reply?.reuse, ...(reply?.canAllow === true ? { canAllow: true } : {}) };
+    if (last.value === value) {
+      last = { value, reuse: reply?.reuse, ...(reply?.canAllow === true ? { canAllow: true } : {}), ...(reply?.managed === true ? { managed: true } : {}) };
+    }
     return reply?.reuse;
   }
 

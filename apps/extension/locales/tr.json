@@ -51,6 +51,10 @@
     "message": "$DOMAIN$ sitesine, Google veya Microsoft girişinizde kullandığınız şifreyi yazdınız. Sahte bir sayfa bu şifreyle o hesabınıza da girebilir. Bu siteye güveniyorsanız devam edebilirsiniz; site hatırlanır ve bu şifre için bir daha sorulmaz. Listeyi eklenti ayarlarından değiştirebilirsiniz.",
     "placeholders": { "domain": { "content": "$1" } }
   },
+  "pw_reuse_managed_body": {
+    "message": "$DOMAIN$ sitesine iş hesabınızın giriş şifresini yazdınız. Sahte bir sayfa bu şifreyle iş hesabınıza da girebilir. Bu siteye güveniyorsanız devam edebilirsiniz; site hatırlanır ve bu seçiminiz kurumunuza bildirilir (şifreniz bildirilmez). En güvenlisi bu sitede farklı bir şifre kullanmaktır.",
+    "placeholders": { "domain": { "content": "$1" } }
+  },
   "btn_pw_allow_site": { "message": "Bu sitede kullanmaya devam et" },
   "btn_pw_clear": { "message": "Şifreyi sil" },
 

@@ -51,8 +51,11 @@ altındaki şirketler. Alıcı: BT müdürü / KVKK sorumlusu. Kullanıcı: tüm
   `accounts.google.com`) şifre gönderilirken, cihaza özgü tuzla PBKDF2-SHA256 (600.000
   iterasyon) özeti `chrome.storage.local` içinde saklanır.
 - İzinli olmayan bir alan adında şifre alanına yazılan değer gönderilmeden önce özetlenir;
-  eşleşirse gönderim engellenir, kullanıcıya uyarı, sunucuya `password_reuse` olayı (alan
+  eşleşirse gönderim durdurulur, kullanıcıya uyarı, sunucuya `password_reuse` olayı (alan
   adı ile, şifre veya özet olmadan).
+- Sahte görünmeyen bir sitede kullanıcı kartta "bu sitede kullanmaya devam et"i seçebilir; site
+  cihazda hatırlanır ve seçim `warn_override` olarak kaydedilir. Yönetici politikada
+  `password.reuse: block` ile bu seçeneği kapatabilir (ADR-0031; kişisel modda ADR-0015 eki).
 
 ### F5 — Sahte sayfa ve engel listeleri
 - Politikadan gelen engel listesi (yöneticinin eklediği sahte alan adları + ücretsiz phishing listeleri)

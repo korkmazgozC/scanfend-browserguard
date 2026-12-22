@@ -72,8 +72,11 @@ export type ContentMessage = z.infer<typeof ContentMessage>;
 
 export const PolicyReply = z.object({ policy: Policy }).strict();
 export type PolicyReply = z.infer<typeof PolicyReply>;
-/** `canAllow`: this browser is not managed, so the card may offer to keep using the password here. */
-export const PwCheckReply = z.object({ reuse: z.boolean(), canAllow: z.boolean().optional() }).strict();
+/**
+ * `canAllow`: the card may offer to keep using the password on this site (a personal browser, or
+ * a managed one whose policy does not block reuse, ADR-0031). `managed` picks the wording.
+ */
+export const PwCheckReply = z.object({ reuse: z.boolean(), canAllow: z.boolean().optional(), managed: z.boolean().optional() }).strict();
 export type PwCheckReply = z.infer<typeof PwCheckReply>;
 export const BecCheckReply = z.object({ known: z.boolean(), lookalike: z.boolean(), sibling: z.boolean().optional() }).strict();
 export type BecCheckReply = z.infer<typeof BecCheckReply>;

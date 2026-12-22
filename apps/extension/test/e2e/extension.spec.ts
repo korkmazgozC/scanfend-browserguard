@@ -467,6 +467,62 @@ test.describe('Password reuse', () => {
     expect(await page.evaluate(() => (window as unknown as { submitted: number }).submitted)).toBe(0);
   });
 
+  test.describe('on an ordinary site in a managed browser (ADR-0031)', () => {
+    const pw = 'Kurumsal-Sifre-2026!';
+    const SITE =
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fan shop</title></head><body><h1>Members</h1>' +
+      '<form id="f"><input id="u" type="text" name="user"><input id="p" type="password" name="pass"><button id="go" type="submit">Enter</button></form>' +
+      '<script>window.submitted = 0; document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); window.submitted++; });</script></body></html>';
+    const submitted = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { submitted: number }).submitted);
+    const queuedReuse = (sw: Worker) =>
+      sw.evaluate(async () => {
+        const { queue } = (await chrome.storage.local.get('queue')) as { queue?: { type: string; action?: string }[] };
+        return (queue ?? []).filter((e) => e.type === 'password_reuse').map((e) => e.action ?? '');
+      });
+
+    test.beforeEach(async ({ page, context, sw }) => {
+      await context.route('https://magaza.sbg-test.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: SITE }));
+      await page.goto('https://login.microsoftonline.com/');
+      await page.fill('#i0116', 'user@example.com');
+      await page.fill('#i0118', pw);
+      await page.click('#idSIButton9');
+      await expect
+        .poll(() => sw.evaluate(async () => (((await chrome.storage.local.get('pwHashes')).pwHashes as string[] | undefined) ?? []).length), { timeout: 30_000 })
+        .toBe(1);
+    });
+
+    test('the user may continue: the site is remembered and the choice is reported', async ({ page, sw }) => {
+      await page.goto('https://magaza.sbg-test.com/');
+      await page.locator('#p').pressSequentially(pw);
+      await expect.poll(() => cardShown(page), { timeout: 10_000 }).toBe(1);
+      await expect(page.locator('#p')).toHaveValue(pw); // kept until the user decides
+      await page.keyboard.press('Shift+Tab'); // focus starts on "Clear the password"
+      await page.keyboard.press('Enter');
+      await expect.poll(() => cardShown(page)).toBe(0);
+      await expect.poll(() => queuedReuse(sw)).toEqual(['warn_override']);
+      await page.click('#go');
+      await expect.poll(() => submitted(page)).toBe(1);
+
+      await page.reload();
+      await page.locator('#p').pressSequentially(pw);
+      await page.click('#go');
+      await expect.poll(() => submitted(page)).toBe(1);
+      expect(await cardShown(page)).toBe(0);
+    });
+
+    test('a policy that blocks reuse clears the field and offers nothing', async ({ page, sw }) => {
+      await sw.evaluate(async (policy) => {
+        await chrome.storage.local.set({ policy: { policy, etag: 'test-reuse-block' } });
+      }, { ...DEFAULT_TEST_POLICY, password: { ...DEFAULT_TEST_POLICY.password, reuse: 'block' } });
+      await page.goto('https://magaza.sbg-test.com/');
+      await page.locator('#p').pressSequentially(pw);
+      await expect.poll(() => cardShown(page), { timeout: 10_000 }).toBe(1);
+      await expect(page.locator('#p')).toHaveValue('');
+      await expect.poll(() => queuedReuse(sw)).toEqual(['block']);
+      expect(await submitted(page)).toBe(0);
+    });
+  });
+
   test('a page cannot test its own guesses against the corporate password (code review)', async ({ page }) => {
     const pw = 'Kurumsal-Sifre-2026!';
     await page.goto('https://login.microsoftonline.com/');
@@ -506,6 +562,10 @@ test.describe('Password reuse', () => {
     await page.goto('https://portal.sbg-test.com/');
     const inShadow = page.locator('#host #p');
     await inShadow.pressSequentially(pw);
+    // An ordinary page in the top frame: the card lets the user decide (ADR-0031); the default
+    // button clears the field.
+    await expect.poll(() => cardShown(page), { timeout: 10_000 }).toBe(1);
+    await page.keyboard.press('Enter');
     await expect(inShadow).toHaveValue('', { timeout: 10_000 });
 
     await page.goto('https://portal.sbg-test.com/?frame');
@@ -531,7 +591,8 @@ test.describe('Password reuse', () => {
     await page.evaluate(() => (window as unknown as { field: HTMLInputElement }).field.focus());
     await page.keyboard.type(pw);
     await expect.poll(() => cardShown(page), { timeout: 10_000 }).toBe(1); // the reuse card: the field was seen
-    expect(await value()).toBe('');
+    await page.keyboard.press('Enter'); // the default button: clear the password
+    await expect.poll(value).toBe('');
   });
 
   test('Enter pressed before the check is ready still submits a clean password', async ({ page, context }) => {

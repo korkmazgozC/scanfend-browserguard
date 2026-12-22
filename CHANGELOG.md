@@ -6,6 +6,10 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+### Changed
+
+- Extension, password protection in a managed browser (ADR-0031): the sign-in password typed on another site is no longer refused outright. On a site that does not look like phishing the card now lets the user keep using the password there; the site is remembered on the device and the choice is reported as a `password_reuse` event with the action `warn_override`. The default button still clears the password. An administrator who wants the old behaviour selects **Block** under password protection in the console (new optional policy field `password.reuse`). Pages that look like phishing, and fields inside frames, are blocked as before. No new permission or event field. Extensions before this version always block, and they reject a policy that sets Block and keep their last policy until they update.
+
 ## [0.9.1] - 2026-12-10
 
 ### Fixed

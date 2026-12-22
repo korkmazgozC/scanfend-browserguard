@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConsolePlan, DEFAULT_POLICY, DeviceVersions, ReportedVersion, configuredAction, effectiveAction, activeSeats, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
+import { ConsolePlan, DEFAULT_POLICY, DeviceVersions, passwordReuseAction, ReportedVersion, configuredAction, effectiveAction, activeSeats, Event, EventBatch, PLAN_GRACE_MS, Policy, PolicyInput, SEAT_WINDOW_MS, changedSections, planState, seatAllowance, strictestAction } from '../src/index.js';
 
 const base = { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', type: 'heartbeat', ts: '2026-11-24T10:00:00.000Z' };
 
@@ -33,6 +33,18 @@ describe('Event', () => {
     expect(EventBatch.safeParse({ events: [] }).success).toBe(false);
     expect(EventBatch.safeParse({ events: Array(201).fill(base) }).success).toBe(false);
     expect(EventBatch.safeParse({ events: Array(200).fill(base) }).success).toBe(true);
+  });
+});
+
+describe('password reuse action (ADR-0031)', () => {
+  it('is warn unless the policy says block; other values are refused', () => {
+    expect(passwordReuseAction(DEFAULT_POLICY)).toBe('warn');
+    const withReuse = (reuse: unknown) => ({ ...DEFAULT_POLICY, password: { ...DEFAULT_POLICY.password, reuse } });
+    expect(passwordReuseAction(Policy.parse(withReuse('block')))).toBe('block');
+    expect(passwordReuseAction(Policy.parse(withReuse('warn')))).toBe('warn');
+    expect(Policy.safeParse(withReuse('monitor')).success).toBe(false);
+    // The default policy carries no field, so extensions before 0.9.2 still accept it.
+    expect('reuse' in DEFAULT_POLICY.password).toBe(false);
   });
 });
 

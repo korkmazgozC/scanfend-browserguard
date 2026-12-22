@@ -1,6 +1,6 @@
 // Service worker entry. No state is kept in memory between wake-ups; everything is in
 // chrome.storage.local and driven by chrome.alarms (ARCHITECTURE "Service worker uykusu").
-import type { Event } from '@sbg/contracts';
+import { type Event, passwordReuseAction } from '@sbg/contracts';
 import { isWebmailHost } from '../shared/bec.js';
 import {
   ContentMessage,
@@ -264,21 +264,27 @@ async function handle(msg: ContentMessage, sender: chrome.runtime.MessageSender)
       const allowed = hostInList(host, policy.password.idpDomains) || hostInList(host, policy.password.allowDomains);
       const tabId = sender.tab?.id;
       if (!policy.password.enabled || allowed || tabId === undefined) return { reuse: false };
-      const personal = !(await isManaged());
-      if (personal && host !== undefined && ((await getItem('pwKeptSites')) ?? []).includes(host)) return { reuse: false };
+      const managed = await isManaged();
+      // ADR-0031: in a managed browser the organisation's policy decides whether the user may
+      // keep the password on a site; a kept site counts only while it does.
+      const mayKeep = !managed || passwordReuseAction(policy) === 'warn';
+      if (mayKeep && host !== undefined && ((await getItem('pwKeptSites')) ?? []).includes(host)) return { reuse: false };
       const budget = pwBudget(tabId);
       if (budget !== 'ok') {
         if (budget === 'first_denial') await recordError('pw_rate_limited');
         return { reuse: false };
       }
       const reuse = await isReusedPassword(msg.password);
-      return reuse && personal && sender.frameId === 0 ? { reuse, canAllow: true } : { reuse };
+      if (!reuse || !mayKeep || sender.frameId !== 0) return { reuse };
+      return managed ? { reuse, canAllow: true, managed: true } : { reuse, canAllow: true };
     }
     // The user's own choice on the reuse card. Kept apart from the policy's allow list on purpose:
     // that list also marks a host as official for the phishing checks, this one only stops the
-    // password card. Exact host, top frame of a tab, never in a managed browser.
+    // password card. Exact host, top frame of a tab; in a managed browser only when the
+    // organisation's policy lets the user decide (ADR-0031).
     case 'pwAllowSite': {
-      if (sender.frameId !== 0 || sender.tab === undefined || !host || (await refreshManagedMode())) return { ok: false };
+      if (sender.frameId !== 0 || sender.tab === undefined || !host) return { ok: false };
+      if (!policy.password.enabled || ((await refreshManagedMode()) && passwordReuseAction(policy) === 'block')) return { ok: false };
       const run = async () => {
         const kept = (await getItem('pwKeptSites')) ?? [];
         if (!kept.includes(host)) await setItem('pwKeptSites', [...kept, host].slice(-500));

@@ -322,6 +322,23 @@ export function PolicyPage({ me }: { me: ConsoleMe }) {
               {errors[key] !== undefined && <span className="error">{errors[key]}</span>}
             </label>
           ))}
+          <label className="field">
+            <span>{t('policy_pw_reuse')}</span>
+            <select
+              name="password.reuse"
+              value={p.password.reuse ?? 'warn'}
+              onChange={(e) => {
+                // Warn is the default: stored as an absent field, which older extensions accept.
+                const password = { ...p.password };
+                delete password.reuse;
+                set({ ...p, password: e.target.value === 'block' ? { ...password, reuse: 'block' } : password });
+              }}
+            >
+              <option value="warn">{t('policy_pw_reuse_warn')}</option>
+              <option value="block">{t('policy_action_block')}</option>
+            </select>
+          </label>
+          <p className="hint">{t('policy_pw_reuse_hint')}</p>
         </fieldset>
 
         <fieldset disabled={disabled}>

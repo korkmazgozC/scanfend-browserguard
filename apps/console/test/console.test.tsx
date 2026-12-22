@@ -257,6 +257,9 @@ describe('policy page (S4-01)', () => {
     const unmaskable = host.querySelector('select[name="dlp.unmaskableFiles"]') as HTMLSelectElement;
     expect(unmaskable.value).toBe('block');
     await act(async () => setValue(unmaskable, 'warn'));
+    const reuse = host.querySelector('select[name="password.reuse"]') as HTMLSelectElement;
+    expect(reuse.value).toBe('warn');
+    await act(async () => setValue(reuse, 'block'));
     const aitm = host.querySelector('select[name="phishing.aitm"]') as HTMLSelectElement;
     expect(aitm.value).toBe('block');
     await act(async () => setValue(aitm, 'warn'));
@@ -266,7 +269,7 @@ describe('policy page (S4-01)', () => {
     expect(saved).toBe(true);
     expect(bodies[0]).toMatchObject({
       expectedVersion: 3,
-      policy: { mode: 'monitor_only', dlp: { actions: { tckn: 'mask' }, allowedAiTools: ['chatgpt'], oversize: 'warn', unmaskableFiles: 'warn' }, phishing: { aitm: 'warn' } },
+      policy: { mode: 'monitor_only', dlp: { actions: { tckn: 'mask' }, allowedAiTools: ['chatgpt'], oversize: 'warn', unmaskableFiles: 'warn' }, password: { reuse: 'block' }, phishing: { aitm: 'warn' } },
     });
     expect(host.querySelector('[role="status"]')?.textContent).toContain('sürüm 4');
   });

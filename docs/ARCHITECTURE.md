@@ -274,7 +274,8 @@ export const Policy = z.object({
     oversize: z.enum(['warn', 'block']).optional(), // 5 MB üstü metin (tam taranamaz); yoksa block
     messaging: z.boolean().optional(),        // ADR-0011: WhatsApp/Telegram Web'de de uygula; yoksa açık
   }),
-  password: z.object({ enabled: z.boolean(), idpDomains: z.array(z.string()), allowDomains: z.array(z.string()) }),
+  password: z.object({ enabled: z.boolean(), idpDomains: z.array(z.string()), allowDomains: z.array(z.string()),
+    reuse: z.enum(['warn', 'block']).optional() }),   // ADR-0031: yoksa warn (kullanıcı o sitede devam edebilir)
   phishing: z.object({ enabled: z.boolean(), blocklistVersion: z.string() }),
   clickfix: z.object({ enabled: z.boolean(), action: z.enum(['warn', 'block']) }),
   bec: z.object({ enabled: z.boolean() }).optional(), // ADR-0009; yoksa etkin

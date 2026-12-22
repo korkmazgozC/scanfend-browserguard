@@ -282,5 +282,9 @@ Fark yaratan, Türkiye'ye özgü özellikler (kullanıcı kararıyla bu sırada)
   - Kabul: eklenti her olay gönderiminde eklenti ve tarayıcı sürümünü başlıkla bildirir; sunucu
     cihaz satırını günceller; biçime uymayan veya eksik başlık isteği bozmaz ve eski değeri korur;
     olay şeması değişmez. Birim ve PostgreSQL entegrasyon testleri.
+- [x] **F2-27 Yönetilen tarayıcıda şifre tekrar kullanımında kullanıcı kararı** (ADR-0031; kullanıcı kararı 2026-12-22)
+  - Kabul: varsayılan `warn`; sahte görünmeyen sitede kullanıcı devam edebilir, site hatırlanır,
+    seçim `warn_override` olarak kaydedilir; `password.reuse: block` eski davranışı verir; sahte
+    görünen sayfada ve alt çerçevede seçenek yok; konsolda seçim. Birim ve uçtan uca testler.
 
 Diğer: bağımsız pentest.

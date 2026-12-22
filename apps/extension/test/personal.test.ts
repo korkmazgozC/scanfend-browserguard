@@ -109,16 +109,41 @@ describe('personal mode (no managed configuration)', () => {
     expect(fake.store.pwKeptSites).toBeUndefined();
   });
 
-  it('a managed browser never offers or accepts it', async () => {
+  it('a managed browser offers it unless the organisation blocks reuse (ADR-0031)', async () => {
     const SITE = { id: EXT_ID, url: 'https://orcid.example.org/signin', tab: { id: 6 }, frameId: 0 };
+    const withReuse = (reuse?: 'warn' | 'block') => ({
+      policy: { ...DEFAULT_POLICY, password: { ...DEFAULT_POLICY.password, ...(reuse ? { reuse } : {}) } },
+      etag: 't',
+    });
     fake.managed = MANAGED;
     fake.store.managedMode = true;
-    expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: false });
-    fake.store.pwKeptSites = ['orcid.example.org']; // left over from personal use: ignored
-    expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: true });
-    expect(fake.store.localPolicy).toBeUndefined();
-    fake.managed = {};
-    fake.store.managedMode = false;
+    delete fake.store.pwKeptSites;
+    try {
+      // Default (field absent) and an explicit warn: the user may keep the password on the site.
+      for (const reuse of [undefined, 'warn'] as const) {
+        fake.store.policy = withReuse(reuse);
+        delete fake.store.pwKeptSites;
+        expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: true, canAllow: true, managed: true });
+        expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, { ...SITE, frameId: 3 })).toEqual({ reuse: true });
+        expect(await send({ kind: 'pwAllowSite' }, { ...SITE, frameId: 3 })).toEqual({ ok: false });
+        expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: true });
+        expect(fake.store.pwKeptSites).toEqual(['orcid.example.org']);
+        expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: false });
+      }
+      // The organisation blocks reuse: nothing is offered or accepted, and a site kept earlier
+      // no longer counts.
+      fake.store.policy = withReuse('block');
+      expect(await send({ kind: 'pwCheck', password: 'Correct-Horse-9!' }, SITE)).toEqual({ reuse: true });
+      delete fake.store.pwKeptSites;
+      expect(await send({ kind: 'pwAllowSite' }, SITE)).toEqual({ ok: false });
+      expect(fake.store.pwKeptSites).toBeUndefined();
+      expect(fake.store.localPolicy).toBeUndefined();
+    } finally {
+      delete fake.store.policy;
+      delete fake.store.pwKeptSites;
+      fake.managed = {};
+      fake.store.managedMode = false;
+    }
   });
 
   it('keeps no event queue and makes no network call', async () => {

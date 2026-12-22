@@ -41,7 +41,20 @@ export const Policy = z
         messaging: z.boolean().optional(),
       })
       .strict(),
-    password: z.object({ enabled: z.boolean(), idpDomains: DomainList, allowDomains: DomainList }).strict(),
+    password: z
+      .object({
+        enabled: z.boolean(),
+        idpDomains: DomainList,
+        allowDomains: DomainList,
+        /**
+         * The sign-in password typed on another site in a managed browser (ADR-0031). Absent =
+         * warn: the user may keep using it on that site, and the choice is reported. `block`
+         * refuses, as every extension before 0.9.2 does; those reject a policy that sets the
+         * field, so warn is stored as absent.
+         */
+        reuse: z.enum(['warn', 'block']).optional(),
+      })
+      .strict(),
     phishing: z
       .object({
         enabled: z.boolean(),
@@ -82,6 +95,11 @@ export const DEFAULT_POLICY: Policy = {
   phishing: { enabled: true, blocklistVersion: '0' },
   clickfix: { enabled: true, action: 'block' },
 };
+
+/** ADR-0031: what a managed browser does when the sign-in password is typed on another site. */
+export function passwordReuseAction(policy: Policy): 'warn' | 'block' {
+  return policy.password.reuse ?? 'warn';
+}
 
 /**
  * Action for data types added after a policy was saved (ADR-0017): a policy from an older console

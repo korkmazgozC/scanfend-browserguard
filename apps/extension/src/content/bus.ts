@@ -58,7 +58,7 @@ export async function checkPassword(password: string, timeoutMs = PW_CHECK_TIMEO
   return reply.success ? reply.data : undefined;
 }
 
-/** Personal mode: remember that the user keeps using this password on this site. */
+/** Remember that the user keeps using this password on this site (ADR-0015, ADR-0031). */
 export async function allowPasswordSite(): Promise<boolean> {
   const reply = SaveReply.safeParse(await send({ kind: 'pwAllowSite' }));
   return reply.success && reply.data.ok;
