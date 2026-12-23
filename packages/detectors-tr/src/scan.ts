@@ -46,11 +46,21 @@ function hasVknContext(text: string, start: number, end: number): boolean {
 
 /** Longest prefix of a card candidate (ending on a group boundary) that is a valid card, or 0. */
 function validCardPrefix(candidate: string): number {
+  // Count the digits as the prefix shrinks, so that only prefixes of a card length are validated.
+  let digits = 0;
+  for (let i = 0; i < candidate.length; i++) if (isDigit(candidate.charAt(i))) digits++;
   for (let end = candidate.length; end >= 15; end--) {
-    if (/\d/.test(candidate.charAt(end))) continue;
-    if (isValidCard(candidate.slice(0, end))) return end;
+    const onBoundary = !isDigit(candidate.charAt(end));
+    if (onBoundary && CARD_LENGTHS.has(digits) && isValidCard(candidate.slice(0, end))) return end;
+    if (isDigit(candidate.charAt(end - 1))) digits--;
   }
   return 0;
+}
+
+const CARD_LENGTHS: ReadonlySet<number> = new Set([15, 16, 19]);
+
+function isDigit(ch: string): boolean {
+  return ch >= '0' && ch <= '9';
 }
 
 export function scan(input: string, opts?: { maxChars?: number }): ScanResult {

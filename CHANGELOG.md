@@ -6,6 +6,10 @@ Release notes with download instructions: `docs/releases/`.
 
 ## [Unreleased]
 
+### Changed
+
+- Detectors: the card scan validates only prefixes that have a card length, so text made of many short digit groups is scanned faster. Results are unchanged.
+
 ## [0.9.2] - 2026-12-22
 
 ### Changed
